@@ -1,0 +1,32 @@
+# Private research notes stay local; curated material lives in docs/
+research/
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Node
+node_modules/
+
+# Data and caches
+data/raw/
+data/cache/
+*.sqlite
+*.duckdb
+*.parquet
+.DS_Store
+Thumbs.db
