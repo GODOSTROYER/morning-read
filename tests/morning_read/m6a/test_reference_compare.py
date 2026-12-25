@@ -11,8 +11,11 @@ bug in one of them (audit 2 finding 125). Two kinds of comparison:
 The random people and postings are invented and seeded. The real people are the 40 dev people.
 """
 
+import ast
 import os
 import random
+import subprocess
+import sys
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from typing import Any
@@ -87,6 +90,27 @@ def disagreements(people: Iterable[PrefState], jobs: list[Job]) -> list[str]:
     return found
 
 
+def test_the_reference_checker_does_not_reach_the_matchers_checks() -> None:
+    """Otherwise the comparison below, and the count of rule breaks, would be the matcher
+    checking itself."""
+    program = "import sys, evals.reference_checks; print(*sorted(sys.modules))"
+    env = os.environ | {"PYTHONPATH": str(SETTINGS.root)}
+    run = subprocess.run(
+        [sys.executable, "-c", program],
+        cwd=SETTINGS.root, env=env, capture_output=True, text=True, check=True,
+    )  # fmt: skip
+    loaded = set(run.stdout.split())
+    assert "evals.reference_checks" in loaded
+    matcher_side = {"checks", "engine", "gate", "exposure", "risk", "replay"}
+    assert not loaded & {f"morning_read.{name}" for name in matcher_side}
+    # An import inside a function would not have run above.
+    tree = ast.parse((SETTINGS.root / "evals/reference_checks.py").read_text("utf-8"))
+    named = {node.module or "" for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+    named |= {a.name for node in ast.walk(tree) if isinstance(node, ast.Import) for a in node.names}
+    ours = {name for name in named if name.split(".")[0] in ("morning_read", "evals")}
+    assert ours == {"morning_read.prefs.state", "morning_read.schemas", "morning_read.text"}
+
+
 def report(found: list[str]) -> str:
     smallest = sorted(found, key=len)[:3]
     return f"{len(found)} disagreements; the smallest:\\n" + "\\n".join(smallest)
@@ -103,7 +127,7 @@ CITY_NAMES = [
     "India", "Bharat", "Germany", "IN",
 ]  # fmt: skip
 COUNTRY_NAMES = [None, None, "India", "India", "IN", "bharat", "Germany", "Deutschland",
-                 "Singapore", "Atlantis"]  # fmt: skip
+                 "Singapore", "Atlantis", "Bengaluru", "Bangalore", "Berlin"]  # fmt: skip
 COMPANY_NAMES = ["Acme", "ACME", " acme ", "Acme  Labs", "Acme Labs", "Paytm", "", "  "]
 MODES = ["onsite", "hybrid", "remote"]
 TYPES = ["full_time", "internship", "contract", "part_time"]
@@ -263,6 +287,12 @@ def test_the_invented_pairs_reach_every_rule(world: tuple[list[PrefState], list[
         reached["8 not in the table"] += any(p.city and not CITIES.resolve(p.city) for p in places)
         reached["14 country in the city slot"] += any(
             p.country is None and p.city == "India" for p in places
+        )
+        reached["15 city in the country slot"] += any(
+            p.country in ("Bengaluru", "Bangalore") and p.city is None for p in places
+        )
+        reached["15 city in the country slot, and a city"] += any(
+            p.country in ("Bengaluru", "Bangalore") and p.city for p in places
         )
         reached["finding 124"] += any(p.country and p.city == "India" for p in places)
     assert all(reached.values()), [name for name, count in reached.items() if not count]

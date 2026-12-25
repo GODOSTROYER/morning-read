@@ -300,9 +300,34 @@ def test_a_country_name_beside_its_country_is_not_a_listed_city() -> None:
         assert checked(person(**PUNE), location=both, work_mode="remote")["location"] == "pass"
         moves = person(home_city="Pune", relocation=True)
         assert checked(moves, location=both)["location"] == "pass"
+    # The shape that a reader's answer can still have after tidying.
+    assert checked(person(**PUNE), location=[place("India", "Germany")])["location"] == "unknown"
     abroad = [place("Germany", "Deutschland")]
     assert checked(person(**PUNE), location=abroad)["location"] == "fail"
     assert checked(person(home_city="Whitefield"), location=abroad)["location"] == "unknown"
+
+
+def test_a_city_name_in_the_country_slot_stands_for_its_own_country() -> None:
+    """Proposed amendment 15 (pre-freeze review S3)."""
+    at = {"Pune": person(**PUNE), "Bengaluru": person(home_city="Bengaluru")}
+    at |= {"Berlin": person(home_city="Berlin"), "moves": person(home_city="Pune", relocation=True)}
+    for name in ("Bengaluru", "Bangalore"):
+        for someone in at.values():
+            for mode in ("onsite", "remote"):
+                # Alone, it is that city.
+                assert checked(someone, location=[place(name, None)], work_mode=mode) == checked(
+                    someone, location=[place("India", "Bengaluru")], work_mode=mode
+                )
+                # Beside a city, it says only which country.
+                for city in ("Chennai", "Pune", "Nowhereville"):
+                    assert checked(
+                        someone, location=[place(name, city)], work_mode=mode
+                    ) == checked(someone, location=[place("India", city)], work_mode=mode)
+    assert checked(at["Pune"], location=[place("Bengaluru", "Chennai")], work_mode="remote")["location"] == "pass"  # fmt: skip
+    # Singapore is a country as well, and in the country slot it is the country.
+    settled = person(home_city="Singapore")
+    assert checked(settled, location=[place("Singapore", None)])["location"] == "unknown"
+    assert checked(settled, location=[place("Singapore", "Singapore")])["location"] == "pass"
 
 
 def test_amendment_9_only_ruled_out_cities_on_record() -> None:
