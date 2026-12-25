@@ -83,6 +83,15 @@ MIN_RUN = 6
 PLACEHOLDER = re.compile(r"^sha256:([0-9a-f])\1{63}$")
 # A fixture names each block by its hash, under the block's own name. A hash quotes nothing.
 HASH_REF = re.compile(r"^sha256:[0-9a-f]{64}$")
+# History is never rewritten, so one old file version that the scan flags wrongly is cleared here
+# by its git blob id, with the single finding it may raise. The first fields report used the key
+# "text" for a status line written by this repository's own code ("checked by a person: 0 of 50").
+# Any other finding on that version, and the same finding on any other version, still fails.
+READ_AND_CLEARED: dict[tuple[str, str], str] = {
+    ("reports/fields.json", "62ceb2a8476f21fc3cd03c60c59de2abc476c240"): (
+        "a text with no content_hash and no known source"
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -443,7 +452,8 @@ def check(root: Path) -> tuple[list[str], list[str]]:
         with_spans = []
         for path, blob in trees[commit]:
             for problem in (*path_problems(path), *past[path, blob].problems):
-                add(where, path, problem)
+                if READ_AND_CLEARED.get((path, blob)) != problem:
+                    add(where, path, problem)
             if past[path, blob].spans:
                 with_spans.append((path, blob))
         if frozenset(with_spans) not in seen:

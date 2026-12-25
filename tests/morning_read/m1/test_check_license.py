@@ -434,6 +434,39 @@ def test_a_folder_without_git_is_an_error_not_a_pass(
     assert run(tmp_path, capsys)[0] == 2
 
 
+def test_a_cleared_file_version_is_one_blob_with_one_finding_and_no_quoted_text() -> None:
+    """History is never rewritten, so a wrong finding on an old file version is cleared by name.
+
+    Each cleared version must exist in this repository, raise exactly the finding it was cleared
+    for, and hold nothing under a text key but the line our own code wrote.
+    """
+    root = REPO
+    assert set(check_license.READ_AND_CLEARED) == {
+        ("reports/fields.json", "62ceb2a8476f21fc3cd03c60c59de2abc476c240")
+    }
+    for (path, blob), finding in check_license.READ_AND_CLEARED.items():
+        done = subprocess.run(
+            ["git", "-C", str(root), "cat-file", "-p", blob], capture_output=True, text=True
+        )
+        assert done.returncode == 0, "this test needs the full history (fetch-depth: 0)"
+        problems = check_license.inspect(path, done.stdout, check_license.Known()).problems
+        assert problems == [finding]
+        assert json.loads(done.stdout)["checked_by_a_person"] == {
+            "agrees": 0,
+            "checked": 0,
+            "planned": 50,
+            "text": "checked by a person: 0 of 50",
+        }
+
+
+def test_the_same_finding_on_any_other_file_version_still_fails(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    commit(repo, {"reports/fields.json": json.dumps({"note": {"text": "checked by a person"}})})
+    code, out = run(repo, capsys)
+    assert code == 1 and "no known source" in out
+
+
 def test_this_repository_passes_from_the_command_line() -> None:
     done = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, text=True)
     assert done.returncode == 0, done.stdout + done.stderr

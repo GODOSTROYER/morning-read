@@ -131,6 +131,22 @@ order they happened. Each milestone writes under its own heading. Entries are da
   them: both for code labels, and `unlabelled` when every pair has a label. A result with
   status `ok` needs an interval, or an `interval_method` or `reason` that says why there is none.
 
+- **2026-12-25. Two false findings of the licence scan, and how each was handled.**
+  (1) Posting-read fixtures name their blocks by hash in `input_refs`, and the scan read the hash
+  under the key `posting_text` as quoted text (16 findings on the first recorded reads). A value
+  that is a SHA-256 reference is now skipped; real text under that key still fails (two tests).
+  The first 360 reads were committed while the scan still reported this, because the command
+  piped the scan through `tail`, which hid its exit code; nothing was pushed in that state.
+  (2) The first fields report (commit df8e8cb) stored the status line "checked by a person: 0 of
+  50" under the key `text`, which the scan reserves in `reports/` for words of people and
+  postings. The scan passed before the commit because it reads tracked and staged files only.
+  The key was renamed, but history is never rewritten here and the scan also reads history, so
+  that one file version is cleared by its git blob id for that one finding
+  (`READ_AND_CLEARED` in `scripts/check_license.py`). A test checks that the version exists,
+  raises exactly that finding and holds only that line under a text key, and that the same
+  finding on any other version still fails. From now on the scan is run after staging and its
+  exit code is checked directly.
+
 ## M3
 
 - **2026-12-25. The simulation's generative model was written down before any verdict was
