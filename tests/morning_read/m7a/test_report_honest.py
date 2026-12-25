@@ -399,3 +399,40 @@ def test_a_job_that_was_never_judged_is_certainly_bad_in_the_corrected_range(
         sends.openings, sends.sent & (sends.of(w.plainly_bad[who]) | sends.of(label == -1))
     )
     assert row.low >= 0.5 * m.bad_morning_rate(sure, sure.sent) > 0
+
+
+# --------------------------------------------------------------------------------------
+# The share of thresholds above the stated risk, beside the promise
+# --------------------------------------------------------------------------------------
+
+BOTH: Final = {
+    "threshold_above_limit": ("sim.json", "with assumed variances"),
+    "threshold_above_limit.measured_variances": ("power.json", "with measured variances"),
+}
+
+
+def test_both_shares_beside_the_promise_come_from_their_files_and_are_labelled() -> None:
+    data, page = with_people()
+    held = {r["id"]: r for r in data["metrics"] if r["label_source"] == "simulation"}
+    text = report.markdown(data)
+    for name, (file, words) in BOTH.items():
+        found, row = committed(file)["assumptions"]["threshold_promise"], held[name]
+        assert row["value"] == pytest.approx(found["share_above_alpha"], abs=1e-6)
+        assert [row["low"], row["high"]] == pytest.approx(
+            found["share_above_alpha_interval"], abs=1e-4
+        )
+        assert row["n"] == found["thresholds"] and words in row["reason"]
+        [line] = [part for part in page.split("## 3.")[1].splitlines()
+                  if part.startswith("- Drawn thresholds") and words in part.split(":")[0]]  # fmt: skip
+        assert results.shown(row) in line
+        beside = text.split("**What the stated risk promises:**")[1].split("\n## ")[0]
+        assert f"{words}: {row['value']:.4g}" in beside
+
+
+def test_a_missing_file_leaves_a_reason_for_each_share() -> None:
+    rows = by_id([*components.simulation_rows(None), *components.power_rows(None)])
+    assert {rows[name].status for name in BOTH} == {"not_run"}
+    found = committed("power.json")
+    del found["assumptions"]["threshold_promise"]
+    row = by_id(components.power_rows(found))["threshold_above_limit.measured_variances"]
+    assert row.status == "not_run" and "reports/power.json" in str(row.reason)
