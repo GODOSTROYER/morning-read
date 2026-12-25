@@ -60,6 +60,20 @@ FORBIDDEN = [
     ("ARCHITECTURE 3", "No setup is needed, since it supports Postgres."),
     ("ARCHITECTURE 5", "Haiku is not slow, and its accuracy is 96%."),
     ("R1", "This is not an attack, but we found a bug in Elip."),
+    # A denial ends where a new subject and verb begin.
+    ("R6", "With no key it is the only tool of its kind."),
+    ("R6", "Without a key this is the first tool of its kind."),
+    ("R6", "With no network the demo is the only tool of its kind."),
+    ("R6", "With no key we are the only team doing this."),
+    ("ARCHITECTURE 3", "With no setup it supports Postgres."),
+    ("ARCHITECTURE 7", "Without setup the search works with OpenSearch."),
+    # A "not" inside the claim denies something else.
+    ("R6", "It is the first tool, not a service, of its kind."),
+    ("R6", "It is the only one not needing a key of its kind."),
+    ("ARCHITECTURE 7", "It works with a cluster, or without one, of OpenSearch."),
+    ("ARCHITECTURE 5", "Haiku did not need long for its 96% accuracy."),
+    ("ARCHITECTURE 3", "It runs on SQLite, not files, and Postgres."),
+    ("ARCHITECTURE 5", "Haiku was not slow and had 96% accuracy."),
     # Plain wordings.
     ("R6", "No one has done this before."),
     ("R6", "Nobody has built this."),
@@ -73,6 +87,9 @@ FORBIDDEN = [
     ("R6", "Never before could a team replay a morning."),
     ("R1", "Tryelip misreads minimums."),
     ("R1", "We found a bug in tryelip.com last week."),
+    ("R1", "Tryelip.ai misreads minimums."),
+    ("R1", "We found a bug in tryelip.ai last week."),
+    ("R1", "The matches on www.tryelip.ai are wrong."),
     ("ARCHITECTURE 5", "Fable reads the fields with 96% accuracy."),
     ("ARCHITECTURE 5", "Reading a posting with claude-haiku-5-5 costs $0.0004."),
 ]
@@ -98,6 +115,11 @@ ALLOWED = [
     "It blocks the change if the harm is measurable.",
     "We do not say that this is the first tool of its kind.",
     "It is neither the first nor the only tool of its kind.",
+    "We do not claim it is the only tool of its kind.",
+    "No claim is made that this is the first tool of its kind.",
+    "Never say that we are the first to test this.",
+    "No part of the tool supports Postgres.",
+    "It runs without OpenSearch support.",
     "No one has graded a pair yet.",
     "The first thing to check is the limit on pay.",
     "Recorded answers never show the accuracy of Haiku.",
@@ -150,7 +172,7 @@ def test_every_published_place_is_scanned(
         ".json": json.dumps({"metrics": [{"id": "a", "reason": claim}]}),
         ".html": "<p>This is the <b>only</b>\n tool of its kind.</p>{{ x }}",
     }.get(file.suffix, claim)
-    file.write_text(text)
+    file.write_text(text, "utf-8", newline="\n")
     assert check_claims.main(["--root", str(tmp_path)]) == 1
     output = capsys.readouterr().out
     assert path in output and "R6" in output
