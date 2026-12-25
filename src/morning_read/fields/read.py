@@ -135,32 +135,62 @@ class PostingReader:
     def _blocks(self, posting: Posting) -> dict[str, str]:
         return {"posting_text": posting.block, "field_guide": load_guide(self.prompts)}
 
+    def values_only(
+        self, content_hash: str, block_hash: str, replicate: int
+    ) -> dict[str, ReaderField]:
+        """One reference read from committed hashes alone: values and states, no sources."""
+        guide = hash_text(load_guide(self.prompts))
+        refs = posting_refs(content_hash, block_hash, guide)
+        given = self._given(REFERENCE, refs, None, replicate)
+        return {
+            name: self._as_row("reference", content_hash, field, None, None)
+            for name, field in given.items()
+        }
+
     def _answer(
         self, reader: str, version: str, blocks: Mapping[str, str], posting: Posting, replicate: int
     ) -> Answer:
-        task = version.partition("@")[0]
         refs = {"posting": posting.content_hash, **{k: hash_text(v) for k, v in blocks.items()}}
-
-        def render() -> str:
-            return render_prompt(load_prompt(self.prompts, version), blocks)
-
-        schema = TASKS[task].answer_model
-        result = self.client.complete(task, version, refs, schema, render, replicate)
-        given = {
-            field["name"]: field for field in result.response.model_dump(mode="json")["fields"]
-        }
+        given = self._given(version, refs, blocks, replicate)
         rows = {name: self._row(reader, posting, field) for name, field in given.items()}
         return Answer(rows, given)
+
+    def _given(
+        self,
+        version: str,
+        refs: Mapping[str, str],
+        blocks: Mapping[str, str] | None,
+        replicate: int,
+    ) -> dict[str, Mapping[str, Any]]:
+        def render() -> str:
+            if blocks is None:
+                raise ValueError("this request has no text to send")
+            return render_prompt(load_prompt(self.prompts, version), blocks)
+
+        task = version.partition("@")[0]
+        schema = TASKS[task].answer_model
+        result = self.client.complete(task, version, refs, schema, render, replicate)
+        return {field["name"]: field for field in result.response.model_dump(mode="json")["fields"]}
 
     def _row(self, reader: str, posting: Posting, field: Mapping[str, Any]) -> ReaderField:
         ref, listed = field["quote_ref"], None
         if ref and ref["end"] > len(posting.text):
             in_title = ref["start"] <= len(posting.text) + len("\nTitle: ") + len(posting.title)
             ref, listed = None, "title" if in_title else "location"
+        return self._as_row(reader, posting.content_hash, field, ref, listed)
+
+    def _as_row(
+        self,
+        reader: str,
+        content_hash: str,
+        field: Mapping[str, Any],
+        ref: Mapping[str, Any] | None,
+        listed: str | None,
+    ) -> ReaderField:
         value = self.values.tidy(field["name"], field["value"])
         return ReaderField.model_validate(
             {
-                "content_hash": posting.content_hash,
+                "content_hash": content_hash,
                 "name": field["name"],
                 "reader": reader,
                 "value": value,

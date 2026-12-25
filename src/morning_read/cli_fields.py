@@ -1,0 +1,75 @@
+"""`mr fields build` and `mr refcheck export|import`."""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+import typer
+
+from morning_read.cli_base import explained
+from morning_read.config import SEED, Settings, load_settings
+from morning_read.corpus import read_openings
+from morning_read.fields import build, refcheck
+from morning_read.fields.read import load_guide
+from morning_read.model_client import FixtureMissing, read_jsonl
+from morning_read.schemas import ReaderField
+
+app = typer.Typer()
+fields_app = typer.Typer(no_args_is_help=True, help="Typed fields of the frozen postings.")
+refcheck_app = typer.Typer(no_args_is_help=True, help="The owner's hand check of reference fields.")
+app.add_typer(fields_app, name="fields")
+app.add_typer(refcheck_app, name="refcheck")
+
+
+@fields_app.command("build")
+def fields_build(
+    allow_missing: Annotated[
+        bool, typer.Option("--allow-missing", help="Go on without answers given up on.")
+    ] = False,
+) -> None:
+    """Merge all readings into data/frozen/fields.jsonl and reader_fields.jsonl. Needs raw text."""
+    settings = load_settings()
+    with explained():
+        try:
+            built = build.build(settings, allow_missing)
+        except FixtureMissing as error:
+            raise ValueError(f"{error}; import it, or use --allow-missing") from error
+        build.save(settings, built)
+    for line in built.missing:
+        typer.echo(f"missing: {line}")
+    typer.echo(
+        f"merged: {len(built.merged)} fields  readings: {len(built.readers)}  "
+        f"missing answers: {len(built.missing)}"
+    )
+
+
+def _drawn(settings: Settings) -> list[ReaderField]:
+    path = settings.frozen / build.READER_FILE
+    if not path.is_file():
+        raise ValueError(f"{path} does not exist yet; run `mr fields build` first")
+    return refcheck.draw([ReaderField.model_validate(row) for row in read_jsonl(path)], SEED)
+
+
+@refcheck_app.command("export")
+def refcheck_export() -> None:
+    """Write the sheet of 50 fields for the owner to check by hand."""
+    settings = load_settings()
+    with explained():
+        drawn = _drawn(settings)
+        postings = {posting.content_hash: posting for posting in build.load_postings(settings)}
+        urls = {opening.content_hash: opening.url for opening in read_openings(settings)}
+        path = refcheck.export(settings, drawn, postings, urls, load_guide(settings.prompts))
+    typer.echo(f"{path}: {len(drawn)} fields to check; see README.txt beside it")
+
+
+@refcheck_app.command("import")
+def refcheck_import() -> None:
+    """Check the sheet the owner filled in and store it. Only the owner may fill it in."""
+    settings = load_settings()
+    with explained():
+        text = (refcheck.folder(settings) / "sheet.csv").read_text("utf-8")
+        checks = refcheck.read_sheet(text, _drawn(settings))
+        if not checks:
+            raise ValueError("no row is filled in")
+        refcheck.store(settings, checks)
+    typer.echo(f"checked by a person: {len(checks)} of {refcheck.DRAWN}")

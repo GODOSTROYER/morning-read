@@ -322,6 +322,49 @@ order they happened. Each milestone writes under its own heading. Entries are da
 
 ## M4
 
+- **2026-12-25. What a reader of a posting gets.** The canonical text, then a `Title:` and a
+  `Location:` line at the end, so offsets into the text stay as they are. A quote from one of the
+  two last lines is stored as `ats_field: title` or `location`, without offsets.
+- **2026-12-25. Finding a recorded answer without posting text.** `content_hash` covers title and
+  place as well, so it is not the hash of the text block. `fixtures/posting_refs.jsonl` holds, per
+  opening, the hashes of its blocks (`posting_text`, and `read_a`, `read_b` where a third read was
+  needed). `test_the_same_keys_with_and_without_raw_text` proves that they give the same keys. The
+  file sits under `fixtures/`, so `mr remove` cleans it and `LOCK.json` need not list it.
+- **2026-12-25. `field_guide`** is `prompts/field_guide.md`. Its hash is in every key, so after the
+  first import an edit would orphan every answer.
+- **2026-12-25. When two reference reads differ.** Everything but skills must be equal; conditions
+  on an alternative count as present or absent, since they are free words. Two skill lists agree if
+  they share at least half of all names in them, and the reference then keeps the names in both.
+  Exact equality would have sent nearly every posting to a third read. Accuracy on skills uses the
+  same rule, and the mean overlap is printed beside it. A field nobody settled is `ambiguous`.
+- **2026-12-25. Merge.** Structured data wins if it states a value. For years and pay, a value the
+  rules state and the model does not share gives `ambiguous`; where the rules state nothing, the
+  model stands. A skill minimum and "not stated" do not contradict each other. For other fields the
+  rules fill in only what the model left as not stated.
+- **2026-12-25. Quotes that overlap** keep offsets and hash; the text is dropped from the less
+  important field, as it is past 100 words per posting. So no long passage is ever stored.
+- **2026-12-25. Missing answers** stop `mr fields build`. `--allow-missing` is for answers given up
+  after three rejected tries; it prints each one, and the report counts postings without two reads.
+- **2026-12-25. `data/skills.yaml`** is a general list of tools and skills. Its writer had seen
+  `evals/truth/tables.yaml`, which people are drawn from, but no posting text.
+- **2026-12-25. Sentence scores, every run.** Gate: 40 of 40 open-ended sentences without a
+  ceiling. Target: 152 of the other 160 exact. The first number in the text, as a baseline, gets
+  23 and 10.
+  1. The reader as committed in 1b28545, before anyone had looked at a result: gate 33 (failed),
+     others 117 (MISSED). This is the only held-out score.
+  2. Gate 39, others 132. Between: bugs seen in the misses of run 1. "five-plus" and "two and a
+     half" not read; "growth marketing" and "data engineering" taken for company growth and data;
+     "programming" matching "program"; text about the company hiding a later requirement; a split
+     at the dot in ".NET"; "Google Analytics" taken for a line of work; an optional clause
+     reaching past its semicolon.
+  3. Gate 40 (PASS), others 133 (MISSED). Between: "under their belt" counts as experience, and
+     "years of experience in ... operations" is no longer dropped as a company fact.
+
+  The remaining misses are wordings the rules do not cover. They were left, because adding them
+  would be tuning to the 160. Runs 2 and 3 are not held out, and must not be quoted as such.
+- **2026-12-25. Hand check.** `mr refcheck export` draws 50 fields by seed. No row has been filled:
+  0 of 50.
+
 ## M6
 
 ### Check rulebook: what the spec left open, fixed before either implementation was written

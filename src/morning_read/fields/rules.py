@@ -693,26 +693,35 @@ def _hash(text: str) -> str:
     return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def span_problems(rows: Iterable[MergedField], text_of: Callable[[str], str | None]) -> list[str]:
+def span_problems(
+    rows: Iterable[MergedField | ReaderField], text_of: Callable[[str], str | None]
+) -> list[str]:
     """Every stored quote that does not fit its hash, its limits or, if at hand, the posting."""
     problems = []
     for row in rows:
         where = f"{row.content_hash[:19]} {row.name}"
-        if row.span is not None:
-            if _hash(row.span) != row.span_hash:
+        if isinstance(row, MergedField):
+            words, start, end, digest = row.span, row.start, row.end, row.span_hash
+        else:
+            ref = row.quote_ref
+            words, start, end, digest = (
+                (None, ref.start, ref.end, ref.span_hash) if ref else (None, None, None, None)
+            )
+        if words is not None:
+            if _hash(words) != digest:
                 problems.append(f"{where}: the hash is not that of the span")
-            problem = span_problem(row.span)
+            problem = span_problem(words)
             if problem:
                 problems.append(f"{where}: {problem}")
         text = text_of(row.content_hash)
-        if text is not None and row.start is not None and row.end is not None:
-            source = text[row.start : row.end]
-            if _hash(source) != row.span_hash or (row.span is not None and row.span != source):
+        if text is not None and start is not None and end is not None:
+            source = text[start:end]
+            if _hash(source) != digest or (words is not None and words != source):
                 problems.append(f"{where}: the posting says something else there")
         if (
             row.state == "stated"
             and row.name != "skills"
-            and not (row.ats_field or row.start is not None)
+            and not (row.ats_field or start is not None)
         ):
             problems.append(f"{where}: stated with no source")
     return problems

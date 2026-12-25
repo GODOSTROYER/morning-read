@@ -192,7 +192,7 @@ def _joined(figures: list[Figure], sentence: str) -> list[Figure]:
 
 _EXPERIENCE: Final = re.compile(
     r"\b(?:experienced?|exp|expertise|yoe|background|track record|hands[- ]on|seniority|"
-    r"post[- ]qualification|worked|spent|tenure)\b",
+    r"post[- ]qualification|worked|spent|tenure|under (?:your|their) belt)\b",
     re.I,
 )
 _ASKS: Final = re.compile(
@@ -213,7 +213,7 @@ _NOT_AFTER: Final = re.compile(
     r"cycle|streak|journey|history|vest|probation|notice|internship|retention|period)|"
     r"(?:full[- ]time )?(?:degree|course))\b|"
     # "of growth" ends the thought. "of growth marketing" is a line of work.
-    r"of (?:\w+ ){0,3}(?:growth|funding|runway|operations?|business|history|existence|success|"
+    r"of (?!(?:\w+ ){0,2}experience)(?:\w+ ){0,3}(?:growth|funding|runway|operations?|business|history|existence|success|"
     r"innovation|trust|data|revenue|profitability|vesting|heritage|leave|study|education|schooling|"
     r"college|university|partnership|commitment|service agreement|excellence|bond)"
     r"(?=\s*(?:$|[^\w\s]|(?:and|in|at|to|for|with|from|behind|on|as|before|under)\b)))",

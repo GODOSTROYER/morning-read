@@ -7,6 +7,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from evals.fields_report import load_sentences, score_sentences, sentence_lines
 from morning_read.config import load_settings
 from morning_read.fields.rules import RulesReader
 from morning_read.text import find_quote
@@ -54,6 +55,8 @@ def years(text: str) -> tuple[str, list[tuple[float | None, float | None, bool]]
         ("Candidates need 4 years and above of selling experience.", 4),
         ("6 years of experience in supply chain", 6),
         ("5-7+ years of experience in design", 5),
+        ("People with 4+ years under their belt, please", 4),
+        ("9+ years of work experience in hospital operations", 9),
         ("ten-plus years of experience in audit", 10),
         ("5+ years of data engineering experience", 5),
         ("7+ years of experience in growth marketing", 7),
@@ -233,3 +236,12 @@ def test_a_skill_minimum_never_sets_the_overall_one(
     assert years(skill) == ("skill", [(n, None, False)])
     parts = [skill, job] if first else [job, skill]
     assert years(join.join(parts)) == ("overall", [(m, None, False)])
+
+
+def test_every_held_out_open_sentence_has_no_ceiling() -> None:
+    scores = score_sentences(load_sentences(load_settings().root), READER)
+    print("\n".join(sentence_lines(scores)))
+    assert scores["open_ended"]["max_null"] == 40
+    # The other 160 have a target, not a gate: PASS or MISSED is printed and never fails.
+    assert scores["other"]["result"] in ("PASS", "MISSED")
+    assert scores["other"]["hits"] == sum(scores["other"]["by_form"].values())

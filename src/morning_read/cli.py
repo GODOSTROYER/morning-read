@@ -8,7 +8,7 @@ from typing import Annotated
 import httpx
 import typer
 
-from morning_read import cli_capture, cli_jth, packs, preflight
+from morning_read import cli_capture, cli_fields, cli_jth, packs, preflight
 from morning_read.cli_base import explained, today
 from morning_read.config import Settings, load_settings
 from morning_read.model_client import TASKS, lock_prompt, prompt_problems, write_file
@@ -19,6 +19,7 @@ prompts_app = typer.Typer(no_args_is_help=True, help="Prompt templates and their
 app.add_typer(packs_app, name="packs")
 app.add_typer(prompts_app, name="prompts")
 app.add_typer(cli_capture.app)
+app.add_typer(cli_fields.app)
 app.add_typer(cli_jth.app)
 
 
