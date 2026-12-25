@@ -105,3 +105,58 @@ def test_the_example_in_the_architecture() -> None:
 )
 def test_ordinary_work_words_are_not_private(text: str) -> None:
     assert not is_private(text)
+
+
+# Reasons that no list of words foresees. "drevenia", "florrick" and "quillism" are not words.
+REASONS = [
+    ("Remote only due to HIV", "HIV", "Remote only"),
+    ("only remote with my lupus", "lupus", "only remote"),
+    ("I need remote for my bipolar disorder", "bipolar disorder", "need remote"),
+    ("Being Dalit I want only Pune", "Dalit", "want only Pune"),
+    ("Hybrid only because of my PCOS", "PCOS", "Hybrid only"),
+    ("I'm trans, so remote only", "trans", "remote only"),
+    ("Remote only because of drevenia", "drevenia", "Remote only"),
+    ("I can't relocate due to my florrick", "florrick", "can't relocate"),
+    ("Only hybrid for my drevenia", "drevenia", "Only hybrid"),
+    ("Remote only with my florrick acting up", "florrick", "Remote only"),
+    ("Being quillist I want only Pune", "quillist", "want only Pune"),
+    ("Remote only on account of a florrick", "florrick", "Remote only"),
+    ("Because of drevenia I want only remote", "drevenia", "only remote"),
+    ("No contract work because I have drevenia", "drevenia", "No contract work"),
+    ("I won't move cities because my florrick is here", "florrick", "won't move cities"),
+]
+
+
+@pytest.mark.parametrize(("text", "gone", "kept"), REASONS)
+def test_a_reason_goes_whatever_it_is(text: str, gone: str, kept: str) -> None:
+    reading = parse_message(text, "p0001", "2026-12-25", CITIES)
+    assert reading.reason_dropped
+    quotes = [event.source_quote or "" for event in reading.events]
+    assert any(kept in quote for quote in quotes), quotes
+    everything = " ".join([*quotes, *reading.not_understood]).lower()
+    assert not any(word in everything for word in gone.lower().split()), everything
+    whole = PrefEvent.model_validate({**reading.events[0].model_dump(), "source_quote": text})
+    tidied = Tidy(CITIES, ()).event(whole)
+    assert tidied.reason_dropped
+    assert not any(word in (tidied.source_quote or "").lower() for word in gone.lower().split())
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["I had an abortion", "I am Catholic", "I'm trans", "PCOS is hard", "I have endometriosis",
+     "It is because of my drevenia"],
+)  # fmt: skip
+def test_a_reason_alone_is_never_echoed(text: str) -> None:
+    reading = parse_message(text, "p0001", "2026-12-25", CITIES)
+    assert reading.reason_dropped and not reading.not_understood
+    shown = Tidy(CITIES, ()).phrase(text)
+    assert shown is None or not any(w in shown for w in ("drevenia", "abortion", "Catholic"))
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Remote only for my next role", "Hybrid with my current team works", "I prefer being remote",
+     "I don't want being on-site", "At least 20 LPA for my level"],
+)  # fmt: skip
+def test_ordinary_uses_of_the_same_words_are_kept_whole(text: str) -> None:
+    assert limit_quote(text)[1] is False

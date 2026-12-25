@@ -224,10 +224,12 @@ class Cities:
 
     def find(self, text: str) -> list[PlaceMention]:
         """Every known place named in a text, in order."""
+        # The pattern ignores case more freely than `casefold` does: it takes "İstanbul" for
+        # "Istanbul". Such a spelling is not in the table, so it is no known place.
         return [
             PlaceMention(m.start(), m.end(), self._places[_plain(m.group())])
             for m in self._pattern.finditer(text)
-            if _plain(m.group()) not in self._not_places
+            if _plain(m.group()) in self._places and _plain(m.group()) not in self._not_places
         ]
 
 

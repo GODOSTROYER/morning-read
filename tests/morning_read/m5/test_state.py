@@ -84,7 +84,9 @@ def expected_values(log: list[Said], at: str) -> dict[str, Any]:
         if op == "set":
             have, never = sorted(value), ()
         elif op == "add":
-            have = sorted(set(have or []) | set(value))
+            # "Contract is fine too" from someone who set no limit leaves everything allowed.
+            start = have if have is not None else set(EVERY.get(field, ())) - set(never)
+            have = sorted(set(start) | set(value))
             never = tuple(sorted(set(never) - set(value)))
         else:
             start = have if have is not None else EVERY.get(field)
@@ -336,3 +338,99 @@ def test_other_people_are_not_touched() -> None:
     prefs = Preferences(stored)
     prefs.record(PERSON, [event("home_city", "Jaipur")], "2026-12-02")
     assert not prefs.undo("p0002") and prefs.events("p0002") == stored["p0002"]
+
+
+# --- found by the review ---
+
+
+@pytest.mark.parametrize(
+    ("field", "value"), [("employment_types_ok", "contract"), ("work_modes_ok", "remote")]
+)
+def test_fine_too_narrows_nothing_when_nothing_was_said(field: str, value: str) -> None:
+    prefs = start(event(field, [value], "add"))
+    state = prefs.current_state(PERSON, "2026-12-02")
+    assert state.get(field) == sorted(EVERY[field])  # type: ignore[arg-type]
+    waiting = start(event(field, [value], "add", "pending"))
+    asked = waiting.current_state(PERSON, "2026-12-02").pending[0]
+    waiting.answer(PERSON, asked.event_id, True, "2026-12-02")
+    assert waiting.current_state(PERSON, "2026-12-02").get(field) == sorted(EVERY[field])  # type: ignore[arg-type]
+
+
+def test_a_first_conversation_lists_what_is_accepted() -> None:
+    told = [event("work_modes_ok", ["hybrid"], "add"), event("work_modes_ok", ["remote"], "add")]
+    events, _ = record((), told, PERSON, "2026-12-02", whole_story=True)
+    assert current_state(events, PERSON, "2026-12-02").get("work_modes_ok") == ["hybrid", "remote"]
+
+
+def test_a_replaced_question_is_told() -> None:
+    prefs = start(event("employment_types_ok", ["full_time"]))
+    prefs.record(
+        PERSON, [event("employment_types_ok", ["contract"], "add", "pending")], "2026-12-02"
+    )
+    prefs.record(
+        PERSON, [event("employment_types_ok", ["full_time"], "remove", "pending")], "2026-12-02"
+    )
+    state = prefs.current_state(PERSON, "2026-12-02")
+    assert len(state.pending) == 1 and [e.value for e in state.set_aside] == [["contract"]]
+    assert state.question is not None
+    assert "contract" in state.question.text and "set aside" in state.question.text
+
+
+def test_no_open_question_ever_disappears_untold() -> None:
+    rng = random.Random(11)
+    at, replaced = "2026-12-20", 0
+    for _ in range(SEQUENCES // 4):
+        events: tuple[PrefEvent, ...] = ()
+        for _ in range(rng.randint(2, 6)):
+            before = current_state(events, PERSON, at)
+            new = random_event(rng, at)
+            events, _ = record(events, [new], PERSON, at)
+            after = current_state(events, PERSON, at)
+            held = {e.event_id for e in after.pending}
+            for old in [*before.pending, *before.set_aside]:
+                if old.event_id in held or old.field != new.field:
+                    continue
+                now = [e for e in after.pending if e.field == old.field]
+                if not now:  # a clear statement about the same thing settled it
+                    assert after.get(old.field) is not None or after.facts.get(old.field)
+                    continue
+                same = now[0].op == old.op and isinstance(old.value, list)
+                merged = same and set(old.value) <= set(now[0].value)  # type: ignore[arg-type]
+                merged = merged or (now[0].op, now[0].value) == (old.op, old.value)
+                assert merged or old.event_id in {e.event_id for e in after.set_aside}
+                replaced += not merged
+    assert replaced > 50
+
+
+def test_a_clear_statement_settles_the_open_question() -> None:
+    prefs = start(event("home_city", "Bengaluru"))
+    prefs.record(PERSON, [event("home_city", "Jaipur", status="pending")], "2026-12-02")
+    assert prefs.record(PERSON, [event("home_city", "Pune")], "2026-12-03") == "apply"
+    state = prefs.current_state(PERSON, "2026-12-03")
+    assert state.get("home_city") == "Pune" and not state.pending and state.question is None
+
+
+def test_the_question_is_about_the_oldest_change() -> None:
+    prefs = start(event("home_city", "Bengaluru"))
+    prefs.record(PERSON, [event("home_city", "Jaipur", status="pending")], "2026-12-02")
+    prefs.record(PERSON, [event("pay_floor_lpa", 30.0, status="pending")], "2026-12-03")
+    question = prefs.current_state(PERSON, "2026-12-03").question
+    assert question is not None and question.field == "home_city"
+
+
+def test_a_ruled_out_city_is_never_allowed_whatever_its_spelling() -> None:
+    told = [event("home_city", "Pune"), event("cities_ok", ["Bangalore", "Mumbai"]),
+            event("cities_ok", ["Mumbai"], "remove"), event("cities_ok", ["Bengaluru"], "remove")]  # fmt: skip
+    state = start(*told).current_state(PERSON, "2026-12-02")
+    plain, resolved = (
+        cities_allowed(state),
+        cities_allowed(state, lambda n: {"Bangalore": "Bengaluru"}.get(n, n)),
+    )
+    assert plain is not None and "Mumbai" not in plain.cities
+    assert resolved is not None and resolved.cities == ("Pune",)
+
+
+def test_only_ruled_out_cities_leave_no_list_but_stay_on_record() -> None:
+    state = start(event("cities_ok", ["Mumbai"], "remove")).current_state(PERSON, "2026-12-02")
+    assert cities_allowed(state) is None
+    assert state.facts["cities_ok"].ruled_out == ("Mumbai",)

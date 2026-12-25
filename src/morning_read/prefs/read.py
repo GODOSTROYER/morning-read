@@ -54,11 +54,16 @@ class PrefReader:
     at: str
     """The date given to every event."""
 
-    def person(self, person_id: str, text: str, prompt_version: str) -> RecordedReading:
-        """Read one redacted conversation, the output of `text.person_text`."""
+    def person(
+        self, person_id: str, text: str, prompt_version: str, *, replicate: int = 0
+    ) -> RecordedReading:
+        """Read one redacted conversation, the output of `text.person_text`. `replicate` picks
+        a further recording of the same text by another reader."""
         answer = cast(
             ReadPersonStored,
-            self._ask("read_person", prompt_version, person_refs(text), {"person_text": text}),
+            self._ask(
+                "read_person", prompt_version, person_refs(text), {"person_text": text}, replicate
+            ),
         )
         events = []
         for number, wish in enumerate(answer.events, 1):
@@ -99,13 +104,18 @@ class PrefReader:
         return self._reading(events, answer.not_understood, answer.action)
 
     def _ask(
-        self, task: str, version: str, refs: Mapping[str, str], blocks: Mapping[str, str]
+        self,
+        task: str,
+        version: str,
+        refs: Mapping[str, str],
+        blocks: Mapping[str, str],
+        replicate: int = 0,
     ) -> object:
         def render() -> str:
             return render_prompt(load_prompt(self.prompts, version), blocks)
 
         schema = TASKS[task].answer_model
-        return self.client.complete(task, version, refs, schema, render).response
+        return self.client.complete(task, version, refs, schema, render, replicate).response
 
     def _event(
         self,

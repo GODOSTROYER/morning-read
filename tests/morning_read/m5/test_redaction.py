@@ -100,3 +100,10 @@ def test_cues_survive_redaction() -> None:
         turn = Turn(turn=1, speaker="person", text=sentence)
         assert person_text([turn], NAMES[0], COLLEGES) == f"1. person: {sentence}"
     assert json.dumps(tables["cues"]["people"]) == "20"
+
+
+def test_first_name_or_surname_alone_is_removed() -> None:
+    first, last = NAMES[0].split()
+    for said in (first, last, last.upper(), f"{last}'s"):
+        text = person_text([Turn(turn=1, speaker="agent", text=f"Hi {said}!")], NAMES[0], COLLEGES)
+        assert last.lower() not in text.lower() and first.lower() not in text.lower()

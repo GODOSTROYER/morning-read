@@ -21,12 +21,14 @@ from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Final, Literal, cast
 
-from morning_read.prefs.private import is_private, limit_quote, pieces, trim
+from morning_read.prefs.private import has_reason, is_private, limit_quote, parts, reasons, trim
 from morning_read.schemas import MAX_SPAN_CHARS, PrefEvent, PrefName, PrefOp, PrefValue, Strength
 from morning_read.text import Cities, span_problem
 
 Span = tuple[int, int]
 MAX_MESSAGE: Final = 2000
+NOT_ALL_READ: Final = "only the first 2,000 characters were read"
+"""Stands last in `not_understood` when a message was cut. It is not a quote."""
 """Characters read. What follows is reported as not understood."""
 MAX_CLAUSE: Final = 300
 """Nobody states a limit in a longer clause. It is quoted, not read."""
@@ -745,12 +747,6 @@ def _years_in(m: re.Match[str]) -> float:
 
 def _total_years(low: str) -> tuple[float, Span] | None:
     """A stated total. "3 years of Java" is a skill, not a total."""
-    if m := re.search(
-        r"\b(?:i'm a fresher|i am a fresher|fresher|no (?:work |job |prior |professional )?"
-        r"experience|zero experience)\b",
-        low,
-    ):
-        return 0.0, m.span()
     if corrected := _CORRECTED.search(low):
         m = cast("re.Match[str]", _TOTAL.match(low, corrected.end()))
         return _years_in(m), m.span()
@@ -758,7 +754,7 @@ def _total_years(low: str) -> tuple[float, Span] | None:
         before, after = low[max(0, m.start() - 45) : m.start()], low[m.end() : m.end() + 45]
         follows = re.match(
             r"\s*(?:of\s+)?(?:total\s+|overall\s+|work\s+|working\s+|professional\s+|relevant\s+|"
-            r"full-time\s+|industry\s+)*(?:experience|exp\b|work\b|under my belt|in (?:the )?"
+            r"full-time\s+|industry\s+|internship\s+)*(?:experience|exp\b|work\b|under my belt|in (?:the )?"
             r"(?:industry|total|all|sales|product|tech|data|software)|as an?\b|total|overall|"
             r"into my career|(?:in|into it|of it|in it)(?=[\s,]*(?:now)?[\s]*(?:[.,!;]|$))|now\b|so far|"
             r"behind me)",
@@ -833,10 +829,14 @@ def parse_message(
 ) -> Reading:
     """Read one typed message. `today` dates the events and closes "until March"."""
     if len(text) > MAX_MESSAGE:
-        rest = text[MAX_MESSAGE:].strip()[:MAX_SPAN_CHARS]
-        read = parse_message(text[:MAX_MESSAGE], person_id, today, cities, turn)
-        shown = tuple(part for part in [rest] if part and not is_private(part))
-        return replace(read, not_understood=(*read.not_understood, *shown))
+        cut = max(text.rfind(" ", 0, MAX_MESSAGE + 1), text.rfind("\n", 0, MAX_MESSAGE + 1))
+        cut = cut if cut > 0 else MAX_MESSAGE
+        read = parse_message(text[:cut], person_id, today, cities, turn)
+        return Reading(
+            read.events,
+            (*read.not_understood, NOT_ALL_READ),
+            read.reason_dropped or has_reason(text[cut:]),
+        )
     low = _straight(text)
     events: list[PrefEvent] = []
     unread: list[str] = []
@@ -861,12 +861,17 @@ def parse_message(
         if not sentence.strip():
             continue
         found = _clauses(sentence, start, cities)
+        hidden = [(start + a, start + b) for a, b in reasons(sentence)]
         asks = sentence.rstrip().endswith("?") and not re.match(
             r"\W*(?:can|could|would|will) you|\W*please", _straight(sentence)
         )
         scoped = re.search(SCOPED, _straight(sentence)) is not None
         first, private_here = len(events), False
         for clause in found:
+            end_of = clause.start + len(clause.text)
+            if any(a <= clause.start and end_of <= b for a, b in hidden):
+                private_here = True  # a clause cut from "because my ..." is still the reason
+                continue
             if used and any(
                 a < clause.start + len(clause.text) and clause.start < b for a, b in used
             ):
@@ -886,8 +891,10 @@ def parse_message(
             unread += [] if scoped else phrases
             private_here |= private
             clauses.append(clause)
-        if scoped and (phrase := limit_quote(sentence)[0]):
-            unread.append(phrase)  # a condition is never kept by the events, so say so
+        if scoped:  # a condition is never kept by the events, so say so
+            phrase, private = limit_quote(sentence)
+            unread += [phrase] if phrase else []
+            private_here |= private
         # The reason explains the wish beside it, or the whole message if it stands alone.
         if private_here:
             dropped = True
@@ -909,7 +916,13 @@ def _experience(low: str, today: str) -> tuple[tuple[float, Span] | None, list[S
     if total:
         return total, [total[1]]
     months, spans = months_worked(low, today)
-    return ((round(months / 12, 1), spans[0]), spans) if spans else (None, [])
+    if spans:  # dated work counts, also for someone who calls it "no experience"
+        return (round(months / 12, 1), spans[0]), spans
+    if none := re.search(
+        r"\b(?:fresher|no (?:work |job |prior |professional )?experience|zero experience)\b", low
+    ):
+        return (0.0, none.span()), [none.span()]
+    return None, []
 
 
 def _experience_quote(text: str, used: Sequence[Span], core: Span) -> tuple[str | None, bool]:
@@ -917,6 +930,15 @@ def _experience_quote(text: str, used: Sequence[Span], core: Span) -> tuple[str 
     if not span_problem(whole) and not is_private(whole):
         return whole, False
     return text[core[0] : core[1]], is_private(whole)
+
+
+# "No full-time job yet" is a fact about the past, not a refusal.
+_NEVER_HAD: Final = (
+    r"\b(?:(?:no|never|not|n't|without)\b[^.]{0,40}?\b(?:jobs?|roles?|work|positions?|experience)\b"
+    r"[^.]{0,15}?\b(?:yet|so far|(?:till|until|as of) now|before)\b"
+    r"|(?:never|haven't|hadn't|have not)\s+(?:\w+\s+)?(?:had|held|done|worked)\b.*"
+    r"|(?:have no|don't have|had no|without)\s+(?:any |a )?(?:[\w-]+ ){0,2}experience\b)"
+)
 
 
 def _read_clause(clause: Clause, cities: Cities) -> None:
@@ -930,7 +952,9 @@ def _read_clause(clause: Clause, cities: Cities) -> None:
     if modes.items and kinds.items:  # "full-time office" is one thing, about the office
         kinds = _Marked(kinds.low, tuple(k for k in kinds.items if not any(
             a <= k[0][0] < b for (a, b), _ in modes.items)))  # fmt: skip
-    if not past:
+    if never_had := re.search(_NEVER_HAD, clause.low):
+        clause.used.append(never_had.span())
+    elif not past:
         _list_wish(clause, "work_modes_ok", modes, MODE)
         _list_wish(clause, "employment_types_ok", kinds, KIND)
     _read_pay(clause)
@@ -1008,7 +1032,7 @@ def _leftover(clause: Clause, after_reason: bool) -> tuple[list[str], bool]:
     known: Collection[str] = _FILLER if clause.found or clause.used else _CHAT
     phrases: list[str] = []
     private = False
-    for start, end in pieces(clause.text):
+    for start, end, hidden in parts(clause.text):
         words = [
             m
             for m in re.finditer(r"[^\W_]+(?:['\-/.][^\W_]+)*%?", clause.low[start:end])
@@ -1018,7 +1042,7 @@ def _leftover(clause: Clause, after_reason: bool) -> tuple[list[str], bool]:
         ]
         if not words:
             continue
-        if is_private(clause.text[start:end]) or (
+        if hidden or (
             after_reason and not clause.found and re.match(r"\W*(?:he|she|they|it)\b", clause.low)
         ):
             private = True
@@ -1090,7 +1114,9 @@ class Tidy:
 
     def phrase(self, text: str) -> str | None:
         """A phrase that may be shown as not understood, or None if it is private."""
-        return None if is_private(text) else text
+        if is_private(text):
+            return None
+        return limit_quote(text)[0] if reasons(text) else text
 
     @staticmethod
     def _each(value: object, change: Callable[[str], str]) -> object:

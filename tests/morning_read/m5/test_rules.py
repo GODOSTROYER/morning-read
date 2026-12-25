@@ -7,6 +7,8 @@ import pytest
 
 from morning_read.config import load_settings
 from morning_read.prefs.rules import (
+    MAX_MESSAGE,
+    NOT_ALL_READ,
     Reading,
     _small_talk,
     _straight,
@@ -254,7 +256,7 @@ def test_a_conversation_is_read_turn_by_turn() -> None:
     ]
     prefs = Preferences({})
     reading = parse_conversation(turns, PERSON, TODAY, CITIES)
-    prefs.record(PERSON, reading.events, TODAY)
+    prefs.record(PERSON, reading.events, TODAY, whole_story=True)
     state = prefs.current_state(PERSON, TODAY)
     assert state.get("home_city") == "Delhi NCR" and state.get("relocation") is False
     assert state.get("work_modes_ok") == ["hybrid", "remote"]
@@ -355,7 +357,7 @@ ALL_MODES = ["hybrid", "onsite", "remote"]
 def test_limits_as_people_say_them(text: str, field: str, value: object) -> None:
     prefs = Preferences({})
     reading = parse_conversation([(2, text)], PERSON, TODAY, CITIES)
-    prefs.record(PERSON, reading.events, TODAY)
+    prefs.record(PERSON, reading.events, TODAY, whole_story=True)
     state = prefs.current_state(PERSON, TODAY)
     assert state.get(field) == value  # type: ignore[arg-type]
     assert not state.pending
@@ -363,3 +365,65 @@ def test_limits_as_people_say_them(text: str, field: str, value: object) -> None
 
 def test_staying_somewhere_for_now_is_not_a_limit() -> None:
     assert not [e for e in parse("I'm staying here for now.").events if e.status == "active"]
+
+
+# --- found by the review ---
+
+
+@pytest.mark.parametrize(
+    ("text", "years"),
+    [
+        ("No work experience. Internships: June 2023 to Aug 2023, Jan 2024 to Mar 2024.", 0.5),
+        ("Fresher. Interned May 2024 to July 2024 and Jan 2025 to March 2025.", 0.5),
+        ("I'm a fresher with two internships, June 2023 to Aug 2023 and Jan 2024 to Mar 2024, "
+         "but no full-time job yet.", 0.5),
+        ("Never had a full-time job. Intern from Jan 2025 to June 2025.", 0.5),
+        ("No work experience yet, I did B.Tech from Aug 2021 to May 2025.", 0.0),
+    ],
+)  # fmt: skip
+def test_dated_internships_beat_no_experience(text: str, years: float) -> None:
+    events = parse(text).events
+    assert [e.value for e in events if e.field == "years_experience"] == [years]
+    assert not [e for e in events if e.field == "employment_types_ok"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["no full-time job yet", "I've never had a full-time job", "I haven't had a permanent role yet",
+     "I have no contract experience so far"],
+)  # fmt: skip
+def test_not_having_had_a_job_is_no_wish(text: str) -> None:
+    assert not [e for e in parse(text).events if e.field == "employment_types_ok"]
+
+
+def test_a_refused_kind_of_job_is_still_a_wish() -> None:
+    assert found("No contract jobs, please") == [
+        ("employment_types_ok", "remove", ["contract"], "active")
+    ]
+
+
+@pytest.mark.parametrize("name", ["İstanbul", "Mumbaı", "I live in İndore", "DELHİ", "PUNE ſ"])  # noqa: RUF001
+def test_odd_letters_never_break_the_reader(name: str) -> None:
+    reading = parse(name)
+    assert reading.events or reading.not_understood
+
+
+def test_a_long_message_says_that_its_end_was_not_read() -> None:
+    long = "I live in Pune. " + "Nothing else to add here really. " * 70
+    for end, private in (("Never below 30 LPA", False), ("My father has cancer.", True)):
+        reading = parse(f"{long} {end}")
+        assert reading.not_understood[-1] == NOT_ALL_READ
+        assert "2,000" in NOT_ALL_READ
+        assert reading.reason_dropped is private
+        assert end not in " ".join(reading.not_understood)
+        assert ("home_city", "Pune") in [(e.field, e.value) for e in reading.events]
+    assert NOT_ALL_READ not in parse("I live in Pune.").not_understood
+
+
+def test_the_cut_never_splits_a_word() -> None:
+    text = "x" * (MAX_MESSAGE - 3) + " Pune is fine"
+    assert not parse(text).events
+
+
+def test_back_in_a_city_is_only_a_possible_change() -> None:
+    assert found("I'm back in Jaipur") == [("home_city", "set", "Jaipur", "pending")]
