@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Final, Literal, Protocol, cast
 
@@ -35,6 +35,7 @@ class Tidier(Protocol):
 
     def event(self, event: PrefEvent) -> PrefEvent: ...
     def phrase(self, text: str) -> str | None: ...
+    def holds_reason(self, text: str) -> bool: ...
 
 
 @dataclass(frozen=True)
@@ -101,7 +102,9 @@ class PrefReader:
             )
             for number, wish in enumerate(found, 1)
         ]
-        return self._reading(events, answer.not_understood, answer.action)
+        read = self._reading(events, answer.not_understood, answer.action)
+        # The answer quotes only the wish, so it cannot show that the message also gave a reason.
+        return replace(read, reason_dropped=read.reason_dropped or self.tidy.holds_reason(text))
 
     def _ask(
         self,

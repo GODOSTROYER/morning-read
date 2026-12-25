@@ -64,6 +64,10 @@ class Clause:
     low: str
     found: list[Found] = field(default_factory=list)
     used: list[Span] = field(default_factory=list)
+    typed: bool = True
+    """False for a turn of a conversation. See `prefs.private.reasons`."""
+    refused: bool = False
+    """Understood too little to act on: the whole clause is quoted as not understood."""
 
     def search(self, pattern: str) -> re.Match[str] | None:
         return re.search(pattern, self.low)
@@ -599,13 +603,51 @@ def _lakh_a_year(m: re.Match[str]) -> tuple[float, bool] | None:
     return (lakh, clear) if 0 < lakh <= 1000 else None
 
 
+_ANY_PAY: Final = (
+    r"\b(?:no (?:minimum|floor)(?: pay| salary)?|(?:pay|salary|money) (?:doesn't|does not) "
+    r"matter|any (?:pay|salary) (?:is|works)(?: \w+)?)\b"
+)
+_CHANGE_PAY: Final = (
+    r"\b(?:add|raise|raising|increas\w+|lower(?:ing)?(?! than)|reduc\w+|cut|decreas\w+|bump\w*|bring|drop|up|"
+    r"hike|push|go up|go down|come down)\b"
+)
+_ABOVE: Final = r"(?:above|over|beyond|past|exceed\w*|(?:more|higher|greater) than)"
+_BELOW: Final = r"(?:below|under|(?:less|lower) than)"
+_NONE: Final = r"\b(?:\w+n't|not|no|never|cannot|nothing|without)\b"
+
+
+def _no_floor(low: str, figure: re.Match[str]) -> bool:
+    """Whether a figure is a step ("by 5 lakh"), a ceiling ("won't go above") or a floor given up
+    ("could go lower than"). None of them says what the least pay is."""
+    begin = figure.start() + len(figure.group()) - len(figure.group().lstrip())
+    before, after = low[:begin].rstrip(), low[figure.end() :]
+    if re.search(
+        r"\b(?:by|another|extra|additional)(?: (?:about|around|roughly|at least))?$", before
+    ):
+        return True
+    if re.match(r"\s*(?:more|less|higher|lower|extra|on top|additional)\b", after):
+        return True
+    if change := re.search(_CHANGE_PAY, before):
+        rest = before[change.end() :]
+        if figure["high"] or not re.search(r"\b(?:to|at)\b|[:=]", rest):
+            return True
+    if figure["high"] and re.search(r"\b(?:chang\w+|mov\w+|tak\w+|switch\w*)\b.*\bfrom$", before):
+        return True
+    near = r"(?: (?:about|around|even|a|the|say))*$"
+    if re.search(rf"{_NONE}[^.]*\b{_ABOVE}{near}", before):
+        return True
+    neutral = re.sub(FINE_AFTER_ALL, "open", before)
+    gives_way = (
+        r"\b(?:can|could|would|i'd|may|might|will|willing|happy|ok|okay|fine|open|ready|go|going)\b"
+    )
+    return bool(
+        re.search(rf"{gives_way}[^.]*\b{_BELOW}{near}", neutral) and not re.search(_NONE, neutral)
+    )
+
+
 def _read_pay(clause: Clause) -> None:
     low = clause.low
-    if drop := re.search(
-        r"\b(?:no (?:minimum|floor)(?: pay| salary)?|(?:pay|salary|money) (?:doesn't|does not) "
-        r"matter|any (?:pay|salary) (?:is|works)(?: \w+)?)\b",
-        low,
-    ):
+    if drop := re.search(_ANY_PAY, low):
         clause.add("pay_floor_lpa", "remove", None, "prefer", drop.span(), drop.span())
         return
     if re.search(r"\$|€|£|\busd\b|\beur\b|\bdollars?\b", low):
@@ -619,6 +661,9 @@ def _read_pay(clause: Clause) -> None:
         r"up to|upto|said|told|earlier|at most|maximum|max|hike|bonus|joining|esops?|stock)\b",
         low,
     ) and not re.search(r"\b(?:at least|minimum|below|less than|under|floor|expect\w*)\b", low):
+        return
+    if any(_no_floor(low, m) for m, _ in figures):
+        clause.refused = True
         return
     m, (lakh, clear) = figures[-1]
     hard = re.search(
@@ -835,8 +880,9 @@ def parse_message(
         return Reading(
             read.events,
             (*read.not_understood, NOT_ALL_READ),
-            read.reason_dropped or has_reason(text[cut:]),
+            read.reason_dropped or has_reason(text[cut:], typed=turn is None),
         )
+    typed = turn is None
     low = _straight(text)
     events: list[PrefEvent] = []
     unread: list[str] = []
@@ -861,13 +907,14 @@ def parse_message(
         if not sentence.strip():
             continue
         found = _clauses(sentence, start, cities)
-        hidden = [(start + a, start + b) for a, b in reasons(sentence)]
+        hidden = [(start + a, start + b) for a, b in reasons(sentence, typed=typed)]
         asks = sentence.rstrip().endswith("?") and not re.match(
             r"\W*(?:can|could|would|will) you|\W*please", _straight(sentence)
         )
         scoped = re.search(SCOPED, _straight(sentence)) is not None
         first, private_here = len(events), False
         for clause in found:
+            clause.typed = typed
             end_of = clause.start + len(clause.text)
             if any(a <= clause.start and end_of <= b for a, b in hidden):
                 private_here = True  # a clause cut from "because my ..." is still the reason
@@ -892,7 +939,7 @@ def parse_message(
             private_here |= private
             clauses.append(clause)
         if scoped:  # a condition is never kept by the events, so say so
-            phrase, private = limit_quote(sentence)
+            phrase, private = limit_quote(sentence, typed=typed)
             unread += [phrase] if phrase else []
             private_here |= private
         # The reason explains the wish beside it, or the whole message if it stands alone.
@@ -941,8 +988,43 @@ _NEVER_HAD: Final = (
 )
 
 
+# "I wouldn't say no to Chennai", "no job without remote": two negatives, whose sum this reader
+# would get wrong. "I don't need remote" says that it is not required, not that it is unwanted.
+_NEGATIVE: Final = (
+    r"(?:\w+n't|cannot|not|never|nothing|nowhere|nobody|hardly|without|"
+    r"no(?! (?:i|i'm|i'd|i'll|we|thanks|thank|please|problem|issues?)\b))"
+)
+_AGAIN: Final = (
+    r"(?:\w+n't|cannot|not(?! (?:even|at all)\b)|never|no|nothing|without|against|averse|opposed|avoid\w*|"
+    r"refus\w+|reject\w*|declin\w+|rul(?:e|ing) out|turn(?:ing)? down|exclud\w+|skip\w*|hat(?:e|ing)|"
+    r"dislik\w+|object\w*|say no|leav(?:e|ing) out)"
+)
+_REQUIRED: Final = (
+    r"(?:need(?:s|ed)?|requir\w+|insist\w*|have to be|has to be|must|mandatory|necessary|necessity|"
+    r"essential|important|compulsory|crucial|critical|deal[- ]?breaker|fuss(?:ed|y)|bother(?:ed)?|"
+    r"matters?|care)"
+)
+_GAP: Final = r"(?:\s+(?!(?:as|since|because|and|but|or|nor|so|if|than)\b)[\w']+)"
+_TWICE: Final = re.compile(
+    rf"\b(?P<one>{_NEGATIVE}){_GAP}{{0,6}}?\s+(?P<two>{_AGAIN})\b"
+    rf"|\b(?:\w+n't|not|never|no){_GAP}{{0,2}}?\s+{_REQUIRED}\b"
+)
+
+
+def _twice_negated(low: str, cities: Cities) -> bool:
+    low = re.sub(_ANY_PAY, "open", re.sub(FINE_AFTER_ALL, "open", low))
+    for table in (_MODES, _KINDS):
+        low = _words_painted(low, table, MODE).low
+    low = _paint(low, [((m.start, m.end), "") for m in cities.find(low)], MODE).low
+    # "No relocation no contract" refuses two things; it does not take the first refusal back.
+    return any(m["one"] is None or m["one"] != m["two"] for m in _TWICE.finditer(low))
+
+
 def _read_clause(clause: Clause, cities: Cities) -> None:
     if len(clause.text) > MAX_CLAUSE or private_only(clause.text, clause.low, cities):
+        return
+    if _twice_negated(clause.low, cities):
+        clause.refused = True
         return
     _read_city(clause, cities)
     _read_moving(clause, cities)
@@ -982,7 +1064,9 @@ def _make_tentative(before: Clause, marker: Clause, events: list[PrefEvent], tod
 def _to_event(
     clause: Clause, item: Found, person_id: str, today: str, turn: int | None
 ) -> tuple[PrefEvent, bool]:
-    quote, private = limit_quote(clause.text, clause.text[item.core[0] : item.core[1]])
+    quote, private = limit_quote(
+        clause.text, clause.text[item.core[0] : item.core[1]], typed=clause.typed
+    )
     event = _event(
         item.name, item.op, item.value, item.strength, item.certain, item.core,
         _until(clause.low, today), person_id, today, turn,
@@ -1029,10 +1113,15 @@ def _leftover(clause: Clause, after_reason: bool) -> tuple[list[str], bool]:
     """The phrases of a clause that no rule used, and whether a private one was left out."""
     if not _tokens(clause.low) or _small_talk(clause.low):
         return [], False
+    if clause.refused:
+        phrase, private = limit_quote(clause.text, typed=clause.typed)
+        if phrase is None and not private:  # too long for a quote: it is cut when shown
+            phrase = trim(clause.text)
+        return [phrase] if phrase else [], private
     known: Collection[str] = _FILLER if clause.found or clause.used else _CHAT
     phrases: list[str] = []
     private = False
-    for start, end, hidden in parts(clause.text):
+    for start, end, hidden in parts(clause.text, typed=clause.typed):
         words = [
             m
             for m in re.finditer(r"[^\W_]+(?:['\-/.][^\W_]+)*%?", clause.low[start:end])
@@ -1108,7 +1197,7 @@ class Tidy:
         elif event.field == "skills":
             changes["value"] = self._each(event.value, lambda name: " ".join(name.lower().split()))
         if event.source_quote is not None:
-            quote, private = limit_quote(event.source_quote)
+            quote, private = limit_quote(event.source_quote, typed=event.turn is None)
             changes |= {"source_quote": quote, "reason_dropped": event.reason_dropped or private}
         return _with(event, **changes)
 
@@ -1117,6 +1206,10 @@ class Tidy:
         if is_private(text):
             return None
         return limit_quote(text)[0] if reasons(text) else text
+
+    def holds_reason(self, text: str) -> bool:
+        """Whether a whole message gives a private reason, quoted or not."""
+        return has_reason(text)
 
     @staticmethod
     def _each(value: object, change: Callable[[str], str]) -> object:

@@ -30,6 +30,11 @@ _HEALTH: Final = (
     r"psoriasis|eczema|vertigo|insomnia|sciatica|scoliosis|spondyl\w+|transplant\w*|"
     r"menopaus\w+|menstrua\w+|infertil\w+|abortion\w*|dyslexi\w*|deaf|blind|disorder\w*|"
     r"disease\w*|syndrome\w*|infection\w*|chronic\w*|"
+    r"crutch\w*|walking stick|impair\w*|hearing (?:aids?|loss|problems?)|hard of hearing|eyesight|"
+    r"(?:poor|low|weak|bad|partial) vision|(?:limited|reduced|poor) mobility|limp|prosthe\w+|"
+    r"amput\w+|pals(?:y|ies)|polio|seizures?|glaucoma|cataracts?|an(?:a)?emi\w+|ulcers?|colitis|"
+    r"gastri\w+|hernia|gout|fibromyalgia|osteo\w+|insulin|obes\w+|dizz\w+|stammer\w*|"
+    r"stutter\w*|panic attacks?|trauma\w*|hormon\w+|"
     r"nurs(?:e|ing) (?:him|her|them)|sleep disorder|blood pressure|allerg\w+|immun\w+|rehab\w*"
 )
 _FAMILY: Final = (
@@ -47,6 +52,9 @@ _BELIEF: Final = (
     r"fasting|ramadan|ramzan|namaz|jumm?a|sabbath|puja|pilgrim\w*|hajj|hindu\w*|muslims?|"
     r"islam\w*|christian\w*|sikhs?|jains?|jainism|buddhis\w+|jew(?:s|ish)|castes?|diwali|eid|"
     r"catholic\w*|protestant\w*|parsis?|zoroastrian\w*|atheis\w+|dalits?|brahmins?|adivasis?|obc|"
+    r"baptists?|lutheran\w*|methodists?|pentecostal\w*|evangelical\w*|orthodox|mormons?|sunnis?|"
+    r"shias?|sufis?|vaishnav\w*|jehovah\w*|shabbat|shabbos|worship\w*|bible|quran|gurbani|satsang|"
+    r"kirtan|priests?|pastors?|imams?|christmas|muharram|karva chauth|"
     r"scheduled (?:caste|tribe)|navratri|easter|lent|monastery|ashram|spiritual\w*|halal|kosher"
 )
 _OTHER: Final = (
@@ -96,23 +104,47 @@ _NOT_A_STATE: Final = (
     r"called|made|away|stuck|only|so|too|very|clear|specific|realistic|fussy|an? (?:\w+ )?"
     r"(?:engineer|developer|manager|analyst|designer|scientist|lead|fresher|contractor|intern))\b"
 )
-_REASON: Final = re.compile(
-    rf"(?<!\w)(?:due to|because of|owing to|on account of|(?:for|with) my(?! {_WORKY})|"
-    rf"because (?:my(?! {_WORKY})|our|i['’]m|i['’]ve|i (?:am|have|had|got|suffer|was)|i['’]ve got)"
-    rf"(?! (?:only|just|not|looking|open|willing|happy)\b)|being (?!{_NOT_A_STATE}))(?!\w)?"
-    r"[^,;:.!?\n]*?(?=[,;:.!?\n]|$|\s(?:(?:and|but|so)\s)?(?:i|i['’](?:d|m|ll|ve)|only|please|we)\s)",
-    re.I,
+# "Only Pune as I live there" and "as I said" explain nothing private.
+_PLAIN_REASON: Final = (
+    r"(?:(?:already|also|really|just|still|now|only|do|don['’]t|do not|can|can['’]t|cannot|would|"
+    r"['’]d|will|['’]ll|won['’]t|may|might) )*"
+    r"(?:said|say|mentioned|told|wrote|think|believe|know|understand|see|live|stay|work|worked|earn|"
+    r"make|get paid|want|wish|prefer|like|love|enjoy|hope|plan|expect|need|moved|move|relocate|"
+    r"commute|travel|drive|own|rent|speak|studied|study|graduated|joined|started|finished|build|built|"
+    r"code|manage|lead|led|learn|switch\w*|chang\w+|could|can|applied|looked|find|found|"
+    r"began|begin|start|grow|grew|run|ran|handle\w*|spen[dt]|held|took|take|set|ship\w*|sold|sell|"
+    r"report\w*|train\w*|focus\w*|speciali[sz]\w*|teach|taught|write|test|design\w*|develop\w*|"
+    r"have (?:\d|\w+ (?:years|months)|experience|worked|a (?:job|house|home|flat|car)))\b"
 )
+_OPENERS: Final = (
+    rf"due to|because of|owing to|on account of|(?:for|with) my(?! {_WORKY})|"
+    rf"because (?:my(?! {_WORKY})|our|i['’]m|i['’]ve|i (?:am|have|had|got|suffer|was)|i['’]ve got)"
+    rf"(?! (?:only|just|not|looking|open|willing|happy)\b)|being (?!{_NOT_A_STATE})"
+)
+_FIRST_PERSON: Final = (
+    rf"(?<!far )(?<!well )(?<!long )(?<!soon )(?<!much )(?:as|since|because) i"
+    rf"(?:['’]m (?!{_NOT_A_STATE}|(?:currently|already|now|moving|looking|willing|happy|not)\b)|"
+    rf"['’]ve (?!(?:\w+ )?(?:worked|been|moved|lived|\d))|"
+    rf" (?!{_PLAIN_REASON}|(?:am|was) (?:{_NOT_A_STATE}|(?:currently|already|now|moving|looking)\b)))"
+)
+_ENDS: Final = r"[^,;:.!?\n]*?(?=[,;:.!?\n]|$|\s(?:(?:and|but|so)\s)?(?:i|i['’](?:d|m|ll|ve)|only|please|we)\s)"
+_REASON: Final = re.compile(rf"(?<!\w)(?:{_OPENERS})(?!\w)?{_ENDS}", re.I)
+_TYPED_REASON: Final = re.compile(rf"(?<!\w)(?:{_OPENERS}|{_FIRST_PERSON})(?!\w)?{_ENDS}", re.I)
+"""Also "as I ...", "since I ...". It came after the invented people were frozen, and what was
+read from their conversations does not change, so it holds for typed messages only."""
 
 
-def reasons(text: str) -> list[tuple[int, int]]:
-    """Stretches that explain a limit: "due to ...", "with my ...", "being ..."."""
-    return [m.span() for m in _REASON.finditer(text)]
+def reasons(text: str, *, typed: bool = True) -> list[tuple[int, int]]:
+    """Stretches that explain a limit: "due to ...", "with my ...", "being ...".
+
+    `typed` is false for a turn of a frozen conversation.
+    """
+    return [m.span() for m in (_TYPED_REASON if typed else _REASON).finditer(text)]
 
 
-def parts(text: str) -> list[tuple[int, int, bool]]:
+def parts(text: str, *, typed: bool = True) -> list[tuple[int, int, bool]]:
     """A text cut at every joint, each part with whether it must not be kept."""
-    hidden = reasons(text)
+    hidden = reasons(text, typed=typed)
     cuts = {0, len(text), *(cut for piece in pieces(text) for cut in piece)}
     cuts |= {cut for span in hidden for cut in span}
     return [
@@ -126,9 +158,9 @@ def is_private(text: str) -> bool:
     return bool(_PRIVATE.search(text))
 
 
-def has_reason(text: str) -> bool:
+def has_reason(text: str, *, typed: bool = True) -> bool:
     """Whether anything in a text must not be kept."""
-    return is_private(text) or bool(_REASON.search(text))
+    return is_private(text) or bool(reasons(text, typed=typed))
 
 
 def pieces(text: str) -> list[tuple[int, int]]:
@@ -146,14 +178,16 @@ def trim(text: str) -> str:
     return text.strip()
 
 
-def limit_quote(text: str, core: str | None = None) -> tuple[str | None, bool]:
+def limit_quote(
+    text: str, core: str | None = None, *, typed: bool = True
+) -> tuple[str | None, bool]:
     """The shortest part of `text` that states the work limit, and whether a reason was dropped.
 
     `core` is the phrase that must stay, such as the city. The result is always an exact part
     of `text`, or None when nothing can be kept without the reason.
     """
-    cut = parts(text)
-    dropped = has_reason(text)
+    cut = parts(text, typed=typed)
+    dropped = has_reason(text, typed=typed)
     kept = [trim(text)]
     if dropped:
         runs: list[tuple[int, int]] = []

@@ -189,7 +189,19 @@ def test_more_private_words_are_never_shown_back(text: str) -> None:
 @pytest.mark.parametrize(
     "text",
     ["As I said, remote only", "Only Pune as I live there", "Remote only since I work better so",
-     "As far as I know Pune is fine", "Pune, as I'm based there", "Hybrid as I want to meet people"],
+     "As far as I know Pune is fine", "Pune, as I'm based there", "Hybrid as I want to meet people",
+     "Contract is fine since I ran my own shop", "Hybrid as I train new joiners"],
 )  # fmt: skip
 def test_ordinary_clauses_in_the_first_person_are_kept_whole(text: str) -> None:
     assert limit_quote(text)[1] is False
+
+
+def test_what_was_read_from_a_conversation_keeps_the_earlier_rule() -> None:
+    """A frozen person's stored quotes must not move with a rule made after the freeze."""
+    said = "Remote only since I keep florrick"
+    typed = parse_message(said, "p0001", "2026-12-25", CITIES).events[0]
+    spoken = parse_message(said, "p0001", "2026-12-25", CITIES, turn=2).events[0]
+    assert (typed.source_quote, typed.reason_dropped) == ("Remote only", True)
+    assert spoken.reason_dropped is False
+    known = parse_message("Remote only as I use crutches", "p0001", "2026-12-25", CITIES, turn=2)
+    assert known.reason_dropped and "crutches" not in repr(known)
