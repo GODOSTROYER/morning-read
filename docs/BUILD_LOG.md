@@ -547,6 +547,34 @@ where they differ, and both implementations follow them.
 10. *An empty accepted list accepts nothing.* For `work_modes_ok`, `employment_types_ok`,
    `role_families` and cities, an accepted list that is present but empty fails every stated
    value. This is how impossible preferences give an empty morning with a named blocking rule.
+11. *Which reference skills count towards the 30% (code labels only).* Decided 2026-12-25 from
+   the 40 dev people alone, before a label, risk model, threshold or result existed for anyone
+   else. EVAL_PLAN 2.1 makes a pair bad under code labels when fewer than 30% of the reference
+   skills are on the card, skipped below 3 skills. Cards hold 6 to 10 names drawn from a table
+   of 117 (`evals/truth/tables.yaml`). The reference fields of the 700 real postings hold 1,620
+   distinct names in 7,162 mentions, about 10 a posting, and 62% of those mentions are names no
+   card can hold. With every name counted, the rule fires on 2,252 of the 2,370 dev pairs in
+   the person's own kind of role that break no other rule (95%), leaves 120 good pairs among
+   28,000, and leaves 18 of the 40 people without one good job. Such labels would measure the
+   gap between two vocabularies and not a person, and the risk model, the threshold and
+   "good jobs lost" would have nothing to work with.
+   **Reading adopted:** a reference skill counts when, after the alias table, it is a name in
+   the table that cards are drawn from. A name outside that table is something a card cannot
+   speak to; like a field that is not stated, it never makes a pair bad. The minimum of 3 and
+   the 30% apply to the counted names, and both numbers are unchanged. On the dev people this
+   fires on 1,033 of the 1,759 such pairs with 3 or more counted names (59%), leaves 1,339
+   good pairs and one person without any. Two other readings were measured on the same people
+   and not adopted because nothing but convenience argues for them: names in
+   `data/skills.yaml` only (71%, 1,044 good pairs), and names in either table (71%, 960).
+   `evals/score.py` prints both counts, as written and as adopted, for the dev people; they go
+   on `/limits` with this reason. This is the one place where the build reads EVAL_PLAN 2.1
+   more narrowly than its words. The owner can overrule it: that is a new freeze with its
+   reason (`docs/HANDOVER.md`).
+12. *A ruled-out city that is not in `data/cities.yaml`.* A name outside the table is compared
+   as written, after case-folding and collapsing spaces. A posting location with the same name
+   is a location the person ruled out, exactly as for a listed city: a miss for that location,
+   and one of the "ruled-out" locations of amendment 9. (Asked by the engine's author; the
+   rulebook was silent and the engine already did this.)
 
 ### Reference checker and code labels
 
