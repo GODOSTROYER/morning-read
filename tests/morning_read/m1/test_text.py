@@ -73,6 +73,19 @@ def test_hostile_input_is_handled_quickly(unit: str) -> None:
     assert time.perf_counter() - started < 2
 
 
+@pytest.mark.parametrize("code", [0xAD, 0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF])
+@pytest.mark.parametrize("around", ["8{}10 years", "<p>8{}10 years</p>", "8{0}{0}10 years"])
+def test_a_hidden_character_never_joins_two_numbers(around: str, code: int) -> None:
+    text = canonical_text(around.format(chr(code)))
+    assert text == "8-10 years" and canonical_text(text) == text
+    assert canonical_text(f"ex{chr(code)}perience") in ("experience", f"ex{chr(code)}perience")
+
+
+def test_a_hidden_character_written_as_an_entity_never_joins_two_numbers() -> None:
+    assert canonical_text("<p>8&shy;10 years</p>") == "8-10 years"
+    assert canonical_text("8&#8203;10 years") == "8-10 years"
+
+
 # --- find_quote -----------------------------------------------------------------------
 
 POSTING = "Senior role.\nYou have 7+ years of “deep” risk work.\nWe value risk work."
