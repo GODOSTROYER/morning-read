@@ -365,6 +365,21 @@ def test_report_was_made_by_the_current_code(report: dict[str, Any]) -> None:
         assert details["mean_changed_per_week"] == pytest.approx(case["changed_per_week"], rel=0.05)
 
 
+def test_no_text_in_the_reports_is_longer_than_the_licence_scan_allows() -> None:
+    """400 characters, the scan's limit for any text it does not know as ours."""
+
+    def texts(value: Any) -> list[str]:
+        if isinstance(value, dict):
+            return [text for part in value.values() for text in texts(part)]
+        if isinstance(value, list):
+            return [text for part in value for text in texts(part)]
+        return [value] if isinstance(value, str) else []
+
+    reports = [ROOT / "reports" / name for name in ("sim.json", "power.json")]
+    found = [json.loads(p.read_text(encoding="utf-8")) for p in reports if p.exists()]
+    assert found and max(len(text) for text in texts([sim.MODEL, *found])) <= 400
+
+
 def test_published_facts_beside_the_gates(report: dict[str, Any]) -> None:
     found = report["assumptions"]
     assert set(found["extra_cases"]) == {case.key for case in sim.extra_cases(S, RULE)}
