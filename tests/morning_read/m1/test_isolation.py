@@ -20,9 +20,10 @@ def test_outbound_connection_is_refused_before_it_starts() -> None:
         socket.getaddrinfo("example.invalid", 443)
 
 
-def test_an_http_client_is_blocked_too() -> None:
+def test_an_http_client_is_blocked_too_and_finds_no_proxy() -> None:
+    assert not {"http_proxy", "https_proxy", "all_proxy"} & {name.lower() for name in os.environ}
     with (
-        httpx.Client(trust_env=False) as client,
+        httpx.Client() as client,
         pytest.raises(httpx.ConnectError, match="may not reach the network"),
     ):
         client.get("https://example.invalid/")

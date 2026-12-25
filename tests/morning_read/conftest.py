@@ -10,8 +10,12 @@ from typing import Any
 
 import pytest
 
-for _name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "MR_MODEL_MODE", "MR_ROOT"):
-    os.environ.pop(_name, None)
+# A proxy often listens on loopback, so leaving it configured would leave a way out.
+_PROXIES = {"http_proxy", "https_proxy", "all_proxy"}
+_CLEARED = {"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "MR_MODEL_MODE", "MR_ROOT"}
+for _name in list(os.environ):
+    if _name in _CLEARED or _name.lower() in _PROXIES:
+        del os.environ[_name]
 
 _network_allowed = False
 _connect = socket.socket.connect
