@@ -1,6 +1,26 @@
 {
   "accuracy": {
     "employment_type": {
+      "by_source": {
+        "ats_field": {
+          "high": 0.02461606428817124,
+          "hits": 3,
+          "low": 0.0028862236052655146,
+          "n": 354,
+          "reference_not_stated": 351,
+          "reference_says_otherwise": 0,
+          "value": 0.00847457627118644
+        },
+        "posting": {
+          "high": 0.9505829061402331,
+          "hits": 321,
+          "low": 0.8955146404393171,
+          "n": 346,
+          "reference_not_stated": 25,
+          "reference_says_otherwise": 0,
+          "value": 0.9277456647398844
+        }
+      },
       "high": 0.4998969797976106,
       "hits": 324,
       "low": 0.4262227459611883,
@@ -15,6 +35,26 @@
       }
     },
     "experience_years": {
+      "by_source": {
+        "ats_field": {
+          "high": null,
+          "hits": 0,
+          "low": null,
+          "n": 0,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 0,
+          "value": null
+        },
+        "posting": {
+          "high": 0.9302931347049594,
+          "hits": 638,
+          "low": 0.8880729799668078,
+          "n": 700,
+          "reference_not_stated": 7,
+          "reference_says_otherwise": 55,
+          "value": 0.9114285714285715
+        }
+      },
       "high": 0.9302931347049594,
       "hits": 638,
       "low": 0.8880729799668078,
@@ -29,6 +69,26 @@
       }
     },
     "location": {
+      "by_source": {
+        "ats_field": {
+          "high": 0.9528454729540622,
+          "hits": 656,
+          "low": 0.9166685238846904,
+          "n": 700,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 44,
+          "value": 0.9371428571428572
+        },
+        "posting": {
+          "high": null,
+          "hits": 0,
+          "low": null,
+          "n": 0,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 0,
+          "value": null
+        }
+      },
       "high": 0.9528454729540622,
       "hits": 656,
       "low": 0.9166685238846904,
@@ -43,6 +103,26 @@
       }
     },
     "pay": {
+      "by_source": {
+        "ats_field": {
+          "high": 0.2280953723541983,
+          "hits": 0,
+          "low": 0.0,
+          "n": 13,
+          "reference_not_stated": 13,
+          "reference_says_otherwise": 0,
+          "value": 0.0
+        },
+        "posting": {
+          "high": 0.9985138019784654,
+          "hits": 684,
+          "low": 0.9872405868251625,
+          "n": 687,
+          "reference_not_stated": 2,
+          "reference_says_otherwise": 1,
+          "value": 0.9956331877729258
+        }
+      },
       "high": 0.9858824516200939,
       "hits": 684,
       "low": 0.9631949174784138,
@@ -57,6 +137,26 @@
       }
     },
     "role_family": {
+      "by_source": {
+        "ats_field": {
+          "high": null,
+          "hits": 0,
+          "low": null,
+          "n": 0,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 0,
+          "value": null
+        },
+        "posting": {
+          "high": 0.9932213285876406,
+          "hits": 691,
+          "low": 0.975746883575806,
+          "n": 700,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 9,
+          "value": 0.9871428571428571
+        }
+      },
       "high": 0.9932213285876406,
       "hits": 691,
       "low": 0.975746883575806,
@@ -71,6 +171,26 @@
       }
     },
     "skills": {
+      "by_source": {
+        "ats_field": {
+          "high": null,
+          "hits": 0,
+          "low": null,
+          "n": 0,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 0,
+          "value": null
+        },
+        "posting": {
+          "high": 0.9698171593542616,
+          "hits": 670,
+          "low": 0.9394785236143687,
+          "n": 700,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 30,
+          "value": 0.9571428571428572
+        }
+      },
       "high": 0.9698171593542616,
       "hits": 670,
       "low": 0.9394785236143687,
@@ -86,6 +206,26 @@
       }
     },
     "work_mode": {
+      "by_source": {
+        "ats_field": {
+          "high": 0.2806117599249463,
+          "hits": 58,
+          "low": 0.1788299996884085,
+          "n": 257,
+          "reference_not_stated": 180,
+          "reference_says_otherwise": 19,
+          "value": 0.22568093385214008
+        },
+        "posting": {
+          "high": 0.9860794439594693,
+          "hits": 432,
+          "low": 0.9560891746622338,
+          "n": 443,
+          "reference_not_stated": 10,
+          "reference_says_otherwise": 1,
+          "value": 0.9751693002257337
+        }
+      },
       "high": 0.7327808285832509,
       "hits": 490,
       "low": 0.6650360327155247,
@@ -102,6 +242,26 @@
   },
   "accuracy_model_only": {
     "employment_type": {
+      "by_source": {
+        "ats_field": {
+          "high": 1.0,
+          "hits": 354,
+          "low": 0.9892649140394351,
+          "n": 354,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 0,
+          "value": 1.0
+        },
+        "posting": {
+          "high": 1.0,
+          "hits": 346,
+          "low": 0.9890194294477174,
+          "n": 346,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 0,
+          "value": 1.0
+        }
+      },
       "high": 1.0,
       "hits": 700,
       "low": 0.9945421532469393,
@@ -116,6 +276,26 @@
       }
     },
     "experience_years": {
+      "by_source": {
+        "ats_field": {
+          "high": null,
+          "hits": 0,
+          "low": null,
+          "n": 0,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 0,
+          "value": null
+        },
+        "posting": {
+          "high": 0.9951477266546971,
+          "hits": 693,
+          "low": 0.9795035835273033,
+          "n": 700,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 7,
+          "value": 0.99
+        }
+      },
       "high": 0.9951477266546971,
       "hits": 693,
       "low": 0.9795035835273033,
@@ -130,6 +310,26 @@
       }
     },
     "location": {
+      "by_source": {
+        "ats_field": {
+          "high": 0.9922220951885582,
+          "hits": 690,
+          "low": 0.9739045679656114,
+          "n": 700,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 10,
+          "value": 0.9857142857142858
+        },
+        "posting": {
+          "high": null,
+          "hits": 0,
+          "low": null,
+          "n": 0,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 0,
+          "value": null
+        }
+      },
       "high": 0.9922220951885582,
       "hits": 690,
       "low": 0.9739045679656114,
@@ -144,6 +344,26 @@
       }
     },
     "pay": {
+      "by_source": {
+        "ats_field": {
+          "high": 1.0,
+          "hits": 13,
+          "low": 0.7719046276458016,
+          "n": 13,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 0,
+          "value": 1.0
+        },
+        "posting": {
+          "high": 1.0,
+          "hits": 687,
+          "low": 0.9944394494979331,
+          "n": 687,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 0,
+          "value": 1.0
+        }
+      },
       "high": 1.0,
       "hits": 700,
       "low": 0.9945421532469393,
@@ -158,6 +378,26 @@
       }
     },
     "role_family": {
+      "by_source": {
+        "ats_field": {
+          "high": null,
+          "hits": 0,
+          "low": null,
+          "n": 0,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 0,
+          "value": null
+        },
+        "posting": {
+          "high": 0.9932213285876406,
+          "hits": 691,
+          "low": 0.975746883575806,
+          "n": 700,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 9,
+          "value": 0.9871428571428571
+        }
+      },
       "high": 0.9932213285876406,
       "hits": 691,
       "low": 0.975746883575806,
@@ -172,6 +412,26 @@
       }
     },
     "skills": {
+      "by_source": {
+        "ats_field": {
+          "high": null,
+          "hits": 0,
+          "low": null,
+          "n": 0,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 0,
+          "value": null
+        },
+        "posting": {
+          "high": 0.9698171593542616,
+          "hits": 670,
+          "low": 0.9394785236143687,
+          "n": 700,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 30,
+          "value": 0.9571428571428572
+        }
+      },
       "high": 0.9698171593542616,
       "hits": 670,
       "low": 0.9394785236143687,
@@ -187,6 +447,26 @@
       }
     },
     "work_mode": {
+      "by_source": {
+        "ats_field": {
+          "high": 0.9459360920665562,
+          "hits": 236,
+          "low": 0.8783193808634346,
+          "n": 257,
+          "reference_not_stated": 19,
+          "reference_says_otherwise": 2,
+          "value": 0.9182879377431906
+        },
+        "posting": {
+          "high": 0.999601413508249,
+          "hits": 442,
+          "low": 0.987325809323511,
+          "n": 443,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 1,
+          "value": 0.9977426636568849
+        }
+      },
       "high": 0.9791548730934452,
       "hits": 678,
       "low": 0.9528732019494006,
@@ -203,6 +483,26 @@
   },
   "accuracy_rules_only": {
     "employment_type": {
+      "by_source": {
+        "ats_field": {
+          "high": 0.9845849319529214,
+          "hits": 344,
+          "low": 0.9487893089769411,
+          "n": 354,
+          "reference_not_stated": 10,
+          "reference_says_otherwise": 0,
+          "value": 0.9717514124293786
+        },
+        "posting": {
+          "high": 0.9505829061402331,
+          "hits": 321,
+          "low": 0.8955146404393171,
+          "n": 346,
+          "reference_not_stated": 25,
+          "reference_says_otherwise": 0,
+          "value": 0.9277456647398844
+        }
+      },
       "high": 0.9638313815620951,
       "hits": 665,
       "low": 0.93125655636015,
@@ -217,6 +517,26 @@
       }
     },
     "experience_years": {
+      "by_source": {
+        "ats_field": {
+          "high": null,
+          "hits": 0,
+          "low": null,
+          "n": 0,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 0,
+          "value": null
+        },
+        "posting": {
+          "high": 0.9162367574771291,
+          "hits": 627,
+          "low": 0.8708723180925914,
+          "n": 700,
+          "reference_not_stated": 7,
+          "reference_says_otherwise": 66,
+          "value": 0.8957142857142857
+        }
+      },
       "high": 0.9162367574771291,
       "hits": 627,
       "low": 0.8708723180925914,
@@ -231,6 +551,26 @@
       }
     },
     "location": {
+      "by_source": {
+        "ats_field": {
+          "high": 0.9528454729540622,
+          "hits": 656,
+          "low": 0.9166685238846904,
+          "n": 700,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 44,
+          "value": 0.9371428571428572
+        },
+        "posting": {
+          "high": null,
+          "hits": 0,
+          "low": null,
+          "n": 0,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 0,
+          "value": null
+        }
+      },
       "high": 0.9528454729540622,
       "hits": 656,
       "low": 0.9166685238846904,
@@ -245,6 +585,26 @@
       }
     },
     "pay": {
+      "by_source": {
+        "ats_field": {
+          "high": 1.0,
+          "hits": 13,
+          "low": 0.7719046276458016,
+          "n": 13,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 0,
+          "value": 1.0
+        },
+        "posting": {
+          "high": 0.9810766515785789,
+          "hits": 667,
+          "low": 0.9554623932906534,
+          "n": 687,
+          "reference_not_stated": 2,
+          "reference_says_otherwise": 18,
+          "value": 0.9708879184861717
+        }
+      },
       "high": 0.981429501785664,
       "hits": 680,
       "low": 0.9562816712757358,
@@ -259,6 +619,26 @@
       }
     },
     "role_family": {
+      "by_source": {
+        "ats_field": {
+          "high": null,
+          "hits": 0,
+          "low": null,
+          "n": 0,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 0,
+          "value": null
+        },
+        "posting": {
+          "high": 0.9540775578062209,
+          "hits": 657,
+          "low": 0.9182779880418087,
+          "n": 700,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 43,
+          "value": 0.9385714285714286
+        }
+      },
       "high": 0.9540775578062209,
       "hits": 657,
       "low": 0.9182779880418087,
@@ -273,6 +653,26 @@
       }
     },
     "skills": {
+      "by_source": {
+        "ats_field": {
+          "high": null,
+          "hits": 0,
+          "low": null,
+          "n": 0,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 0,
+          "value": null
+        },
+        "posting": {
+          "high": 0.21018290456650898,
+          "hits": 126,
+          "low": 0.15331011735544994,
+          "n": 700,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 574,
+          "value": 0.18
+        }
+      },
       "high": 0.21018290456650898,
       "hits": 126,
       "low": 0.15331011735544994,
@@ -288,6 +688,26 @@
       }
     },
     "work_mode": {
+      "by_source": {
+        "ats_field": {
+          "high": 0.8869612048380279,
+          "hits": 218,
+          "low": 0.7992793982060111,
+          "n": 257,
+          "reference_not_stated": 26,
+          "reference_says_otherwise": 13,
+          "value": 0.8482490272373541
+        },
+        "posting": {
+          "high": 0.8545047385910421,
+          "hits": 364,
+          "low": 0.7833053714022722,
+          "n": 443,
+          "reference_not_stated": 10,
+          "reference_says_otherwise": 69,
+          "value": 0.8216704288939052
+        }
+      },
       "high": 0.8573364153745319,
       "hits": 582,
       "low": 0.801902954777725,
@@ -305,8 +725,23 @@
   "checked_by_a_person": {
     "agrees": 0,
     "checked": 0,
-    "planned": 50,
-    "text": "checked by a person: 0 of 50"
+    "line": "checked by a person: 0 of 50",
+    "planned": 50
+  },
+  "findings": [
+    "The rules alone agree with the reference more often than the merged fields on: work_mode (582 against 490 of 700), employment_type (665 against 324 of 700).",
+    "The model reads alone agree with the reference more often than the merged fields on: location (690 against 656 of 700), work_mode (678 against 490 of 700), experience_years (693 against 638 of 700), pay (700 against 684 of 700), employment_type (700 against 324 of 700).",
+    "The merged fields take a value from a structured field of the listing before anything in the text. The reference readers never saw those fields, only the text with the title and the location line.",
+    "experience_years: for 60 the rules state a value that the model does not share. The merge then calls the field ambiguous and takes neither.",
+    "pay: for 1 the rules state a value that the model does not share. The merge then calls the field ambiguous and takes neither.",
+    "location: 700 values come from a listing field, and 656 agree with the reference. For 0 the reference found nothing in the text; for 44 it reads the text otherwise. Of the 0 values from the text, 0 agree.",
+    "work_mode: 257 values come from a listing field, and 58 agree with the reference. For 180 the reference found nothing in the text; for 19 it reads the text otherwise. Of the 443 values from the text, 432 agree.",
+    "pay: 13 values come from a listing field, and 0 agree with the reference. For 13 the reference found nothing in the text; for 0 it reads the text otherwise. Of the 687 values from the text, 684 agree.",
+    "employment_type: 354 values come from a listing field, and 3 agree with the reference. For 351 the reference found nothing in the text; for 0 it reads the text otherwise. Of the 346 values from the text, 321 agree."
+  ],
+  "merge_found_a_conflict": {
+    "experience_years": 60,
+    "pay": 1
   },
   "merged_states": {
     "employment_type": {
@@ -345,7 +780,7 @@
       "stated": 550
     }
   },
-  "note": "The reference was read by a model too. Accuracy is agreement with it. Two lists of skills agree if they share at least half of all names in them.",
+  "note": "The reference was read by a model too, from the text alone. Accuracy is agreement with it, and two reads by similar models may share a mistake. Two lists of skills agree if they share at least half of all names in them.",
   "postings": 700,
   "postings_with_a_reference": 700,
   "postings_without_two_reference_reads": 0,
@@ -451,6 +886,23 @@
     }
   },
   "sentences": {
+    "held_out": {
+      "commit": "1b28545",
+      "open_ended": {
+        "gate": "FAIL",
+        "max_null": 33,
+        "n": 40
+      },
+      "other": {
+        "high": 0.793924500642359,
+        "hits": 117,
+        "low": 0.6577316340908198,
+        "n": 160,
+        "result": "MISSED",
+        "target": 152,
+        "value": 0.73125
+      }
+    },
     "missed": [
       "s048",
       "s052",
@@ -480,6 +932,7 @@
       "s189",
       "s197"
     ],
+    "note": "Held out, the reader gave 33 of 40 open-ended sentences no ceiling (gate FAIL) and read 117 of the other 160 exactly (MISSED against 152). Bugs seen in those misses were then fixed. So the present 40 of 40 and 133 of 160 (MISSED against 152) are not held out.",
     "open_ended": {
       "baseline_exact": 23,
       "exact": 40,
@@ -515,6 +968,29 @@
       "result": "MISSED",
       "target": 152,
       "value": 0.83125
-    }
+    },
+    "runs": [
+      {
+        "commit": "1b28545",
+        "held_out": true,
+        "open_ended": 33,
+        "other": 117,
+        "run": 1
+      },
+      {
+        "commit": "5abcce9",
+        "held_out": false,
+        "open_ended": 39,
+        "other": 132,
+        "run": 2
+      },
+      {
+        "commit": "1b4fcea",
+        "held_out": false,
+        "open_ended": 40,
+        "other": 133,
+        "run": 3
+      }
+    ]
   }
 }

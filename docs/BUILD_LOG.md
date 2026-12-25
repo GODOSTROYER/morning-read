@@ -308,9 +308,14 @@ order they happened. Each milestone writes under its own heading. Entries are da
 - **2026-12-25. Left out of the corpus:** openings with no text, and all but one of several with
   the same content hash, since every later record is keyed by that hash.
 - **2026-12-25. Title families** are ordered phrases in `data/title_families.yaml`, read by
-  `text.TitleFamilies`. Solutions and sales engineers, account and customer success roles are
-  `gtm`; support engineers and program managers are `other`; forward deployed engineers are
-  `software`. The family used for choosing is not stored in `openings.jsonl`.
+  `text.TitleFamilies`. The phrases are meant to put solutions and sales engineers, account and
+  customer success roles under `gtm`, support engineers and program managers under `other`, and
+  forward deployed engineers under `software`. They match exact phrases only, so some titles land
+  elsewhere. Known misfiles: "Area Collection Manager ... (Frontend)", a loan-collections job, is
+  `software`; "Solution Engineering Manager" is `software`, though a solution engineer is `gtm`;
+  "Customer Experience Engineering" is `software`, though "... Engineer" is `other`. The rules
+  stay as they are, because the corpus was chosen and the posting reads were made with them. The
+  family used for choosing is not stored in `openings.jsonl`.
 - **2026-12-25. After a removal** the company cap and the count of 120 invented openings are taken
   on the size before removals, so that an employer's request cannot turn a valid corpus into an
   invalid one. The floors of 400 and 600 use the actual count.
@@ -319,6 +324,44 @@ order they happened. Each milestone writes under its own heading. Entries are da
 - **2026-12-25. Refetch tried once in a temporary copy,** a few minutes after the freeze: 700 of 700
   content hashes still matched and the raw text was restored. The repository's files were not used.
 - **2026-12-25. `people.jsonl` added to `LOCK.json`** with `mr corpus-lock`, once M5 had frozen it.
+- **2026-12-25. Review of M2: `mr remove` was wrong and is rewritten.** It could delete an invented
+  person whose only answer was about the removed opening, and it left the posting in raw payloads,
+  cached replies, manifests and packs, from which a refetch restored it. Now only hashes of
+  `posting_text`, `read_a` and `read_b` are followed, `people.jsonl` is never edited, and
+  everything under `data/raw/` and `work/` is cleaned. Packs that hold the posting are deleted
+  with their answers. `capture` and `refetch` drop ids listed in `removals.jsonl` before storing
+  anything. The command names any file that still holds the opening. Tried on a full copy of the
+  repository: nothing was left and `people.jsonl` kept its 320 rows.
+- **2026-12-25. What `mr remove` needs from the database.** `mr build-db` must write a new file, not
+  delete rows, because deleted rows can stay readable in SQLite. `remove` does not edit
+  `data/build/morning.sqlite`; it looks for the opening there and says to run `mr build-db`.
+- **2026-12-25. A malformed board no longer stops a capture,** and the manifest and the log name only
+  the kind of an error and its field, never a value.
+- **2026-12-25. `mr corpus-verify` also checks** that `captured_at` and `last_seen_live_at` are the
+  day of the capture and that every company is in `boards.yaml`.
+- **2026-12-25. Known limits of the frozen corpus, for `/limits`.** The corpus is not frozen again.
+  (1) About 32 rows repeat an earlier row of the same company and title with almost the same text,
+  so one person could be sent the same job twice. `mr near-duplicates` lists them by a fixed rule
+  (at least 94% of words shared) in `data/near_duplicates.jsonl`, ids only: 22 groups, 31 repeats.
+  Four are one Rubrik title (8273717, 8273808, 8318044, 8358790); two Zscaler rows (4989978007,
+  5043560007) differ only in offices. (2) `greenhouse:mongodb:8237571` has 51 characters of text.
+  (3) `greenhouse:coupang:8490825` and `greenhouse:datadog:6703351` are about a third Korean,
+  Japanese or Chinese characters. (4) `greenhouse:samsara:8330570` is marked "[Evergreen]", so it
+  may not be one open position.
+- **2026-12-25. `canonical_text` unescapes once.** Input that was escaped twice keeps a literal
+  `&amp;` or `&#39;`, as nine frozen texts do, and a second pass would change it. It is not
+  changed, because every offset and hash rests on it.
+- **2026-12-25. Names that only contain a place,** such as "New England", "Latin America" or
+  "Dublin, OH", are listed under `not_places` in `data/cities.yaml` and read as no place. A test
+  shows that the list changes no frozen location, no conversation and no rules reading of the 700
+  postings. The list is not complete: a city that shares its name with an unlisted one abroad is
+  still taken for the listed one.
+- **2026-12-25. Mornings use UTC days.** Two rows of morning 1 (21 December) were posted on 22
+  December in India. `mornings.KNOWN_BIAS` holds this with the three biases of DATA section 4,
+  for the page to print.
+- **2026-12-25. The order of Greenhouse `offices` is part of the content hash,** so a refetch can
+  call a posting changed when nothing a reader sees has changed. The hash stays; `mr refetch`
+  marks such rows as "changed in listed offices only" if the old raw text is on the disk.
 
 ## M4
 
@@ -361,7 +404,17 @@ order they happened. Each milestone writes under its own heading. Entries are da
      "years of experience in ... operations" is no longer dropped as a company fact.
 
   The remaining misses are wordings the rules do not cover. They were left, because adding them
-  would be tuning to the 160. Runs 2 and 3 are not held out, and must not be quoted as such.
+  would be tuning to the 160. **The held-out figures are those of run 1: 33 of 40 and 117 of 160.
+  The present 40 of 40 and 133 of 160 are not held out, because the fixes were made on this set,
+  and 133 is MISSED against 152.** `evals/sentence_runs.jsonl` logs the runs; a test scores each
+  again with the reader of its commit, and `reports/fields.json` states both.
+- **2026-12-25. Accuracy is split by source.** Rules alone beat the merged fields on `work_mode`
+  and `employment_type`, and the model reads alone beat them on more fields. Checked for a merge
+  bug: none. The merge takes the listing's structured field first (ARCHITECTURE section 4), and the
+  reference readers saw only the text, which often does not say it. (Location is different: they
+  had that line, so its 44 differences are real ones.) The merge order stays. The
+  report names the winners first, then gives each field's counts for values from a listing field
+  and from the text. No rule was changed after seeing the reference.
 - **2026-12-25. Hand check.** `mr refcheck export` draws 50 fields by seed. No row has been filled:
   0 of 50.
 

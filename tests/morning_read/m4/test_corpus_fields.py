@@ -1,17 +1,30 @@
 """The frozen fields of the real corpus. Each test skips until the file it reads exists."""
 
+import io
 import json
+import os
+import subprocess
+import sys
+import tarfile
+import tempfile
 from pathlib import Path
 
 import pytest
 
-from evals.fields_report import build_report, report_text
+from evals.fields_report import (
+    build_report,
+    load_runs,
+    load_sentences,
+    report_text,
+    score_reads,
+    score_sentences,
+)
 from morning_read.capture import raw_text
 from morning_read.config import load_settings
 from morning_read.corpus import read_openings
 from morning_read.fields.build import build, load_refs
 from morning_read.fields.read import load_guide, posting_refs
-from morning_read.fields.rules import FIELDS, merge, span_problems
+from morning_read.fields.rules import FIELDS, RulesReader, merge, span_problems
 from morning_read.model_client import FixtureStore, hash_text, read_jsonl
 from morning_read.schemas import MergedField, ReaderField
 
@@ -88,9 +101,25 @@ def test_system_and_reference_answers_are_apart() -> None:
     }
     if not all(tasks.values()):
         pytest.skip("no recorded posting reads of both kinds yet; `mr packs import` writes them")
-    for part in ("pack_id", "prompt_version", "agent_run_id"):
-        system, reference = ({getattr(row, part) for row in tasks[side]} for side in tasks)
-        assert not system & reference, part
+    manifest = {row["pack_id"]: row for row in read_jsonl(SETTINGS.manifest)}
+    used = {}
+    for side, answers in tasks.items():
+        packs = {row.pack_id for row in answers}
+        assert packs <= set(manifest), f"{side}: a pack is not in the manifest"
+        used[side] = {
+            "pack": packs,
+            "prompt": {row.prompt_version for row in answers},
+            "prompt in the manifest": {manifest[pack]["prompt_version"] for pack in packs},
+            "role": {manifest[pack]["role"] for pack in packs},
+            "agent run": {manifest[pack]["agent_run_id"] for pack in packs},
+        }
+        assert used[side]["prompt"] == used[side]["prompt in the manifest"]
+        assert all(used[side].values())
+    for part, system in used["system"].items():
+        assert not system & used["reference"][part], part
+    # A new agent for every pack, so no run read for both sides or read a posting twice.
+    everything = used["system"]["pack"] | used["reference"]["pack"]
+    assert len({manifest[pack]["agent_run_id"] for pack in everything}) == len(everything)
     first, second = (
         {
             row.pack_id
@@ -120,5 +149,56 @@ def test_the_committed_report_is_what_the_files_give() -> None:
     report = json.loads(text)
     for part in ("accuracy", "accuracy_rules_only", "reference_reads_agree"):
         assert set(report[part]) == set(FIELDS)
-    assert report["checked_by_a_person"]["text"].startswith("checked by a person: ")
+    assert report["checked_by_a_person"]["line"].startswith("checked by a person: ")
     assert report["sentences"]["open_ended"]["max_null"] == 40
+    for part in ("accuracy", "accuracy_rules_only"):
+        for row in report[part].values():
+            sources = row["by_source"].values()
+            assert sum(source["n"] for source in sources) == row["n"]
+            assert sum(source["hits"] for source in sources) == row["hits"]
+    held_out = report["sentences"]["held_out"]
+    assert held_out["open_ended"]["max_null"] == 33 and held_out["other"]["hits"] == 117
+
+
+def test_the_logged_sentence_scores_can_be_recomputed_from_git() -> None:
+    """Every logged run, the held-out one first, scored again with the reader of its commit."""
+    rows, runs = load_sentences(SETTINGS.root), load_runs(SETTINGS.root)
+    assert [run["held_out"] for run in runs] == [True, False, False]
+    code = (
+        "import json, sys; from pathlib import Path; "
+        "from morning_read.fields.rules import RulesReader; "
+        "reader = RulesReader.load(Path(sys.argv[1])); "
+        "reads = [reader.read(t)['experience_years'] for t in json.load(sys.stdin)]; "
+        "print(json.dumps([[r.state, r.value] for r in reads]))"
+    )
+    for run in runs:
+        with tempfile.TemporaryDirectory() as folder:
+            command = ["git", "archive", run["commit"], "src/morning_read", "data"]
+            done = subprocess.run(command, cwd=SETTINGS.root, capture_output=True, check=False)
+            if done.returncode:
+                pytest.skip(f"commit {run['commit']} is not in this clone; fetch the full history")
+            with tarfile.open(fileobj=io.BytesIO(done.stdout)) as archive:
+                archive.extractall(folder, filter="data")
+            reads = json.loads(
+                subprocess.run(
+                    [sys.executable, "-c", code, f"{folder}/data"],
+                    input=json.dumps([row["text"] for row in rows]),
+                    env={**os.environ, "PYTHONPATH": f"{folder}/src"},
+                    cwd=folder,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                ).stdout
+            )
+        scores = score_reads(rows, [(state, value) for state, value in reads])
+        found = (scores["open_ended"]["max_null"], scores["other"]["hits"])
+        assert found == (run["open_ended"], run["other"]), run
+
+
+def test_the_last_logged_run_is_the_reader_as_it_is() -> None:
+    scores = score_sentences(load_sentences(SETTINGS.root), RulesReader.load(SETTINGS.data))
+    last = load_runs(SETTINGS.root)[-1]
+    assert (scores["open_ended"]["max_null"], scores["other"]["hits"]) == (
+        last["open_ended"],
+        last["other"],
+    )

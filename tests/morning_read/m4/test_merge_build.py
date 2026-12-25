@@ -2,13 +2,19 @@
 
 import json
 import shutil
+import subprocess
+import sys
+from typing import Any
 
 import pytest
 
-from evals.fields_report import build_report, report_text
+from evals.fields_report import accuracy, build_report, findings, merged_reads, report_text
 from morning_read.config import Settings, load_settings
 from morning_read.fields.build import build, load_postings, save
+from morning_read.fields.read import CANARY
 from morning_read.fields.rules import FIELDS, merge, span_problems
+from morning_read.model_client import write_file
+from morning_read.schemas import ReaderField
 
 SENTENCES = "evals/sentences.jsonl"
 
@@ -17,7 +23,8 @@ SENTENCES = "evals/sentences.jsonl"
 def reported(recorded: Settings) -> Settings:
     save(recorded, build(recorded))
     (recorded.root / "evals").mkdir(exist_ok=True)
-    shutil.copy(load_settings().root / SENTENCES, recorded.root / SENTENCES)
+    for name in (SENTENCES, "evals/sentence_runs.jsonl"):
+        shutil.copy(load_settings().root / name, recorded.root / name)
     return recorded
 
 
@@ -59,7 +66,7 @@ def test_the_report(reported: Settings) -> None:
     assert report["reference_reads_agree"]["work_mode"]["hits"] == 2
     assert report["reference_reads_agree"]["pay"]["hits"] == 2
     assert report["reference_reads_agree"]["location"]["hits"] == 3
-    assert report["checked_by_a_person"]["text"] == "checked by a person: 0 of 50"
+    assert report["checked_by_a_person"]["line"] == "checked by a person: 0 of 50"
     assert json.loads(report_text(report)) == report
 
 
@@ -73,3 +80,81 @@ def test_the_report_needs_no_posting_text(reported: Settings) -> None:
 def test_the_report_says_when_there_is_nothing_to_score(project: Settings) -> None:
     with pytest.raises(ValueError, match="no merged fields yet"):
         build_report(project)
+
+
+def reading(content_hash: str, reader: str, value: str | None) -> ReaderField:
+    listed = "employmentType" if reader == "ats" else "title"
+    return ReaderField.model_validate(
+        {
+            "content_hash": content_hash,
+            "name": "employment_type",
+            "reader": reader,
+            "value": value,
+            "state": "stated" if value else "not_stated",
+            "quote_ref": None,
+            "ats_field": listed if value else None,
+            "canary": CANARY,
+        }
+    )
+
+
+def test_a_value_only_the_ats_gives_is_told_apart_from_one_in_the_text() -> None:
+    """Three postings: the text is silent in one, says otherwise in one, and is all there is."""
+    one, two, three = (f"sha256:{number:064x}" for number in range(3))
+    rows = [
+        *(reading(one, reader, None) for reader in ("rules", "model", "reference")),
+        *(reading(two, reader, "contract") for reader in ("rules", "model", "reference")),
+        *(reading(three, reader, "contract") for reader in ("rules", "model", "reference")),
+        reading(one, "ats", "full_time"),
+        reading(two, "ats", "full_time"),
+    ]
+    merged = [
+        row
+        for key in (one, two, three)
+        for row in merge(key, [r for r in rows if r.content_hash == key], None)
+        if row.name == "employment_type"
+    ]
+    found = accuracy(merged_reads(merged), rows)["employment_type"]
+    assert (found["hits"], found["n"]) == (1, 3)
+    ats, text = found["by_source"]["ats_field"], found["by_source"]["posting"]
+    assert (ats["hits"], ats["n"], text["hits"], text["n"]) == (0, 2, 1, 1)
+    assert ats["reference_not_stated"] == 1 and ats["reference_says_otherwise"] == 1
+
+
+def test_the_winner_is_named_before_any_explanation(reported: Settings) -> None:
+    lines = build_report(reported)["findings"]
+    winners = [i for i, line in enumerate(lines) if "than the merged fields" in line]
+    reasons = [i for i, line in enumerate(lines) if "never saw" in line]
+    assert reasons and all(i < min(reasons) for i in winners)
+
+    better = {"accuracy": {"pay": row(5)}, "accuracy_rules_only": {"pay": row(9)}}
+    assert findings({**better, "accuracy_model_only": {"pay": row(5)}})[0] == (
+        "The rules alone agree with the reference more often than the merged fields on: "
+        "pay (9 against 5 of 10)."
+    )
+
+
+def row(hits: int) -> dict[str, Any]:
+    source = {"hits": hits, "n": 10, "reference_not_stated": 0, "reference_says_otherwise": 0}
+    return {"hits": hits, "n": 10, "by_source": {"ats_field": source, "posting": source}}
+
+
+def test_scores_after_the_fixes_are_not_called_held_out(reported: Settings) -> None:
+    sentences = build_report(reported)["sentences"]
+    assert sentences["held_out"]["open_ended"] == {"gate": "FAIL", "max_null": 33, "n": 40}
+    held_out = sentences["held_out"]["other"]
+    assert (held_out["hits"], held_out["n"], held_out["result"]) == (117, 160, "MISSED")
+    assert "not held out" in sentences["note"]
+    assert sentences["other"]["result"] == "MISSED"
+
+
+def test_the_licence_scan_accepts_the_report(reported: Settings) -> None:
+    """The scan reads staged files only, so the report is staged in a repository of its own."""
+    root = reported.root / "clone"
+    write_file(root / "reports" / "fields.json", report_text(build_report(reported)))
+    for command in (["init", "-q"], ["add", "--", "reports/fields.json"]):
+        subprocess.run(["git", "-C", str(root), *command], check=True, capture_output=True)
+    scan = [sys.executable, str(load_settings().root / "scripts/check_license.py")]
+    done = subprocess.run([*scan, "--root", str(root)], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "checked 1 files" in done.stdout

@@ -32,6 +32,7 @@ from morning_read.schemas import Experience, MergedField, ReaderField
 from morning_read.stats import wilson
 
 SENTENCES = Path("evals") / "sentences.jsonl"
+RUNS = Path("evals") / "sentence_runs.jsonl"
 FORMS = {"open_ended": 40, "range": 40, "skill_level": 40, "alternatives": 40, "silent": 40}
 TARGET = 152
 OUT = "fields.json"
@@ -87,18 +88,47 @@ def open_ended_ok(state: str, value: Mapping[str, Any] | None) -> bool:
     )
 
 
+def load_runs(root: Path) -> list[dict[str, Any]]:
+    """Every scored run on the sentences, each with the commit that held the reader.
+
+    A test scores all of them again from git. Only the first was held out.
+    """
+    return read_jsonl(root / RUNS)
+
+
+def held_out_scores(runs: Iterable[Row]) -> dict[str, Any]:
+    first = next(run for run in runs if run["held_out"])
+    gate, hits = first["open_ended"], first["other"]
+    return {
+        "commit": first["commit"],
+        "open_ended": {"gate": "PASS" if gate == 40 else "FAIL", "max_null": gate, "n": 40},
+        "other": {
+            **share(hits, 160),
+            "target": TARGET,
+            "result": "PASS" if hits >= TARGET else "MISSED",
+        },
+    }
+
+
 def score_sentences(rows: Iterable[Row], reader: RulesReader) -> dict[str, Any]:
+    rows = list(rows)
+    reads = [reader.read(row["text"])["experience_years"] for row in rows]
+    return score_reads(rows, [(read.state, read.value) for read in reads])
+
+
+def score_reads(
+    rows: Iterable[Row], reads: Iterable[tuple[str, Mapping[str, Any] | None]]
+) -> dict[str, Any]:
     """The gate on open-ended sentences and the target on the other 160, with the baseline."""
     gate, exact, base = 0, dict.fromkeys(FORMS, 0), dict.fromkeys(FORMS, 0)
     missed: list[str] = []
-    for row in rows:
-        read = reader.read(row["text"])["experience_years"]
+    for row, (state, value) in zip(rows, reads, strict=True):
         expected = meaning(row["expected"]["state"], row["expected"]["value"])
-        right = meaning(read.state, read.value) == expected
+        right = meaning(state, value) == expected
         exact[row["form"]] += right
         base[row["form"]] += first_number(row["text"]) == expected
         if row["form"] == "open_ended":
-            gate += open_ended_ok(read.state, read.value)
+            gate += open_ended_ok(state, value)
         if not right:
             missed.append(row["sentence_id"])
     hits = sum(n for form, n in exact.items() if form != "open_ended")
@@ -126,9 +156,23 @@ def score_sentences(rows: Iterable[Row], reader: RulesReader) -> dict[str, Any]:
     }
 
 
+def with_history(scores: Mapping[str, Any], runs: Sequence[Row]) -> dict[str, Any]:
+    """The scores of the reader as it is, beside those from before anyone had seen a miss."""
+    first, gate, other = held_out_scores(runs), scores["open_ended"], scores["other"]
+    note = (
+        f"Held out, the reader gave {first['open_ended']['max_null']} of 40 open-ended sentences "
+        f"no ceiling (gate {first['open_ended']['gate']}) and read {first['other']['hits']} of the "
+        f"other 160 exactly ({first['other']['result']} against {TARGET}). Bugs seen in those "
+        f"misses were then fixed. So the present {gate['max_null']} of 40 and {other['hits']} of "
+        f"160 ({other['result']} against {TARGET}) are not held out."
+    )
+    return {**scores, "held_out": first, "note": note, "runs": list(runs)}
+
+
 def sentence_lines(scores: Mapping[str, Any]) -> list[str]:
     gate, other = scores["open_ended"], scores["other"]
     return [
+        *([scores["note"]] if "note" in scores else []),
         f"open-ended sentences with no ceiling: {gate['max_null']} of 40, gate {gate['gate']} "
         f"(exact {gate['exact']}, first number {gate['baseline_exact']})",
         f"other sentences read exactly: {other['hits']} of 160, target {TARGET}, "
@@ -165,6 +209,78 @@ def compare(reads: Reads, truth: Reads) -> dict[str, Any]:
             row["mean_overlap"] = sum(overlaps) / len(overlaps) if overlaps else None
         result[name] = row
     return result
+
+
+def accuracy(reads: Reads, readers: Sequence[ReaderField]) -> dict[str, Any]:
+    """`compare` with the reference, split by where the merged value came from.
+
+    The merge takes a structured field of the listing (`ats_field`) before anything in the text.
+    The reference readers had only the text, the title and the location line, so on other fields the
+    two may differ with neither being wrong.
+    """
+    truth = {(r.content_hash, r.name): read_of(r) for r in readers if r.reader == "reference"}
+    listed = {
+        (r.content_hash, r.name) for r in readers if r.reader == "ats" and r.state == "stated"
+    }
+    result = compare(reads, truth)
+    for source, wanted in (("ats_field", True), ("posting", False)):
+        part = {key: read for key, read in truth.items() if (key in listed) == wanted}
+        for name, row in compare(reads, part).items():
+            wrong = [
+                truth[key].state
+                for key in part
+                if key[1] == name
+                and not (key in reads and same_reading(name, reads[key], truth[key]))
+            ]
+            silent = wrong.count("not_stated")
+            result[name].setdefault("by_source", {})[source] = {
+                **{
+                    part_name: row[part_name] for part_name in ("hits", "n", "value", "low", "high")
+                },
+                "reference_not_stated": silent,
+                "reference_says_otherwise": len(wrong) - silent,
+            }
+    return result
+
+
+def findings(report: Mapping[str, Any]) -> list[str]:
+    """What the accuracy tables say, in plain words: first who wins, and only then why."""
+    merged = report["accuracy"]
+
+    def ahead(part: str) -> str:
+        return ", ".join(
+            f"{name} ({row['hits']} against {merged[name]['hits']} of {row['n']})"
+            for name, row in report[part].items()
+            if row["hits"] > merged[name]["hits"]
+        )
+
+    lines = []
+    for who, part in (("rules", "accuracy_rules_only"), ("model reads", "accuracy_model_only")):
+        if names := ahead(part):
+            lines.append(
+                f"The {who} alone agree with the reference more often than the merged fields on: "
+                f"{names}."
+            )
+    lines.append(
+        "The merged fields take a value from a structured field of the listing before anything in "
+        "the text. The reference readers never saw those fields, only the text with the title and "
+        "the location line."
+    )
+    for name, clash in report.get("merge_found_a_conflict", {}).items():
+        lines.append(
+            f"{name}: for {clash} the rules state a value that the model does not share. The merge "
+            f"then calls the field ambiguous and takes neither."
+        )
+    for name, row in merged.items():
+        ats, text = row["by_source"]["ats_field"], row["by_source"]["posting"]
+        if ats["hits"] < ats["n"]:
+            lines.append(
+                f"{name}: {ats['n']} values come from a listing field, and {ats['hits']} agree with "
+                f"the reference. For {ats['reference_not_stated']} the reference found nothing in "
+                f"the text; for {ats['reference_says_otherwise']} it reads the text otherwise. Of "
+                f"the {text['n']} values from the text, {text['hits']} agree."
+            )
+    return lines
 
 
 def reference_agreement(settings: Settings) -> tuple[dict[str, Any], int]:
@@ -204,35 +320,47 @@ def build_report(settings: Settings) -> dict[str, Any]:
     def by(name: str) -> dict[tuple[str, str], FieldRead]:
         return {(r.content_hash, r.name): read_of(r) for r in readers if r.reader == name}
 
-    truth, all_merged = by("reference"), merged_reads(merged)
+    rules = by("rules")
     agreement, short = reference_agreement(settings)
     checks = load(settings)
     states = {name: dict.fromkeys(("stated", "not_stated", "ambiguous"), 0) for name in FIELDS}
     for row in merged:
         states[row.name][row.state] += 1
-    return {
+    sentences = score_sentences(load_sentences(settings.root), RulesReader.load(settings.data))
+    report = {
         "postings": len({row.content_hash for row in merged}),
-        "postings_with_a_reference": len({content_hash for content_hash, _ in truth}),
+        "postings_with_a_reference": len(
+            {r.content_hash for r in readers if r.reader == "reference"}
+        ),
         "postings_without_two_reference_reads": short,
         "note": (
-            "The reference was read by a model too. Accuracy is agreement with it. Two lists of "
-            "skills agree if they share at least half of all names in them."
+            "The reference was read by a model too, from the text alone. Accuracy is agreement "
+            "with it, and two reads by similar models may share a mistake. Two lists of skills "
+            "agree if they share at least half of all names in them."
         ),
         "merged_states": states,
-        "accuracy": compare(all_merged, truth),
-        "accuracy_rules_only": compare(by("rules"), truth),
-        "accuracy_model_only": compare(by("model"), truth),
+        "merge_found_a_conflict": {
+            name: sum(
+                row.name == name
+                and row.state == "ambiguous"
+                and rules[row.content_hash, name].state == "stated"
+                for row in merged
+            )
+            for name in ("experience_years", "pay")
+        },
+        "accuracy": accuracy(merged_reads(merged), readers),
+        "accuracy_rules_only": accuracy(rules, readers),
+        "accuracy_model_only": accuracy(by("model"), readers),
         "reference_reads_agree": agreement,
         "checked_by_a_person": {
-            "text": f"checked by a person: {len(checks)} of {DRAWN}",
+            "line": f"checked by a person: {len(checks)} of {DRAWN}",
             "checked": len(checks),
             "planned": DRAWN,
             "agrees": sum(check.agrees for check in checks),
         },
-        "sentences": score_sentences(
-            load_sentences(settings.root), RulesReader.load(settings.data)
-        ),
+        "sentences": with_history(sentences, load_runs(settings.root)),
     }
+    return {**report, "findings": findings(report)}
 
 
 def report_text(report: Mapping[str, Any]) -> str:
@@ -243,21 +371,25 @@ def main(argv: Sequence[str]) -> int:
     settings = load_settings()
     if list(argv) == ["sentences"]:
         rules = RulesReader.load(settings.data)
-        print("\n".join(sentence_lines(score_sentences(load_sentences(settings.root), rules))))
+        scores = score_sentences(load_sentences(settings.root), rules)
+        print("\n".join(sentence_lines(with_history(scores, load_runs(settings.root)))))
         return 0
     if argv:
         print(__doc__)
         return 2
     report = build_report(settings)
     write_file(settings.reports / OUT, report_text(report))
-    print(f"{'field':18}{'merged':>9}{'rules':>9}{'reads agree':>13}")
+    print("\n".join(report["findings"]))
+    print(f"{'field':18}{'merged':>9}{'ats field':>13}{'text':>13}{'rules':>9}{'reads agree':>13}")
     parts = ("accuracy", "accuracy_rules_only", "reference_reads_agree")
     for name in FIELDS:
         shown = [report[part][name]["value"] for part in parts]
-        cells = ["-" if value is None else f"{value:.3f}" for value in shown]
-        print(f"{name:18}{cells[0]:>9}{cells[1]:>9}{cells[2]:>13}")
+        merged, rules, agree = ["-" if value is None else f"{value:.3f}" for value in shown]
+        sources = report["accuracy"][name]["by_source"]
+        ats, text = (f"{sources[k]['hits']}/{sources[k]['n']}" for k in ("ats_field", "posting"))
+        print(f"{name:18}{merged:>9}{ats:>13}{text:>13}{rules:>9}{agree:>13}")
     print("\n".join(sentence_lines(report["sentences"])))
-    print(report["checked_by_a_person"]["text"])
+    print(report["checked_by_a_person"]["line"])
     return 0
 
 
