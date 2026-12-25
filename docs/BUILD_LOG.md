@@ -1080,6 +1080,15 @@ finding 171). What git shows:
 - **2026-12-25. `stretch-1y` was compared with `base` before the freeze** on dev people and once on the
   wide panel, both with code labels, while the pipeline was being timed. The verdicts were seen. No
   rule, margin, policy or label was changed because of them, and no evaluation person was loaded.
+- **2026-12-25. The scored risk model and variances are kept after a removal (owner's decision of
+  25 December 2026 on audit 2 finding 116).** `policies/risk@1.json` and
+  `evals/measured_variances.json` must equal a fresh fit. The one exception is a posting removed
+  after a scored run, as `evals.inputs.removed_after_scoring` recognises it. Then each file must be,
+  byte for byte, the one of the last scored commit from before the removal. That comparison is
+  needed for the variances, which are no input of the self-test, so its hashes do not cover them. A
+  removal before any scored run, also after the freeze, needs a refit. `reports/label_rates_dev.json`
+  has no exception: it is a count, and is made again with `python -m evals.score dev --write`
+  (`test_pipeline_removals`, `test_pipeline_real`).
 
 ### Planted changes, freeze and self-test
 
