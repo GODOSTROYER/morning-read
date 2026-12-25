@@ -1,4 +1,4 @@
-"""Facts about the repository itself: locked prompts through history, and line endings."""
+"""Facts about the repository itself: locked prompts and pack ids through history, line endings."""
 
 import json
 import subprocess
@@ -6,10 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from morning_read.model_client import hash_text
+from morning_read.model_client import hash_text, read_jsonl
 
 REPO = Path(__file__).resolve().parents[3]
 LOCK = "prompts/LOCK.json"
+MANIFEST = "fixtures/packs_manifest.jsonl"
 
 
 def git(root: Path, *args: str) -> str:
@@ -61,6 +62,17 @@ def test_a_rewritten_lock_entry_is_found(tmp_path: Path, change: str) -> None:
         lock({"judge_fit@1": old, "judge_fit@2": new})
     problems = rewritten_locks(tmp_path)
     assert problems and all(problem.startswith("judge_fit@1") for problem in problems)
+
+
+def test_no_recorded_pack_ever_changed_its_number() -> None:
+    """A pack id leads from an answer to what its reader saw, so an id keeps its request."""
+    now = read_jsonl(REPO / MANIFEST)
+    requests = {row["pack_id"]: row["request_hash"] for row in now}
+    assert len(requests) == len(now) == len(set(requests.values())) >= 268
+    for commit in git(REPO, "log", "--full-history", "--format=%H", "HEAD", "--", MANIFEST).split():
+        for line in git(REPO, "show", f"{commit}:{MANIFEST}").splitlines():
+            row = json.loads(line)
+            assert requests.get(row["pack_id"]) == row["request_hash"], row["pack_id"]
 
 
 def test_every_text_file_is_checked_out_with_the_same_line_endings() -> None:

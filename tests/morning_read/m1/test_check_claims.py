@@ -4,7 +4,7 @@ import importlib.util
 import json
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import pytest
 
@@ -49,6 +49,31 @@ FORBIDDEN = [
     ("SPEC 6", "Built for high throughput."),
     ("ARCHITECTURE 5", "Haiku reads the fields with 96% accuracy."),
     ("ARCHITECTURE 5", "The accuracy of Sonnet was high."),
+    # A denial of something else, or too far away, excuses nothing.
+    ("R6", "This is not a toy: it is the first tool of its kind."),
+    ("R6", "It needs no key, and it is the only tool of its kind."),
+    ("R6", "It works without a network and is the first tool of its kind."),
+    ("R6", "There is no doubt this is the first tool of its kind."),
+    ("R6", "We do not exaggerate when we say that this is the first tool of its kind."),
+    ("R6", "Nothing is hidden (this is the first tool of its kind)."),
+    ("ARCHITECTURE 7", "Not a prototype: search works with OpenSearch."),
+    ("ARCHITECTURE 3", "No setup is needed, since it supports Postgres."),
+    ("ARCHITECTURE 5", "Haiku is not slow, and its accuracy is 96%."),
+    ("R1", "This is not an attack, but we found a bug in Elip."),
+    # Plain wordings.
+    ("R6", "No one has done this before."),
+    ("R6", "Nobody has built this."),
+    ("R6", "No one has ever measured it."),
+    ("R6", "This has not been done before."),
+    ("R6", "There is nothing like it."),
+    ("R6", "No such tool exists."),
+    ("R6", "This is the first-ever check of its sort."),
+    ("R6", "We were first to publish the losses."),
+    ("R6", "It is a world first."),
+    ("R6", "Never before could a team replay a morning."),
+    ("R1", "Tryelip misreads minimums."),
+    ("R1", "We found a bug in tryelip.com last week."),
+    ("ARCHITECTURE 5", "Fable reads the fields with 96% accuracy."),
     ("ARCHITECTURE 5", "Reading a posting with claude-haiku-5-5 costs $0.0004."),
 ]
 
@@ -71,6 +96,11 @@ ALLOWED = [
     "Limit: 30 POST requests a minute per client.",
     "Answers were recorded by build subagents and say nothing about Haiku or Sonnet quality.",
     "It blocks the change if the harm is measurable.",
+    "We do not say that this is the first tool of its kind.",
+    "It is neither the first nor the only tool of its kind.",
+    "No one has graded a pair yet.",
+    "The first thing to check is the limit on pay.",
+    "Recorded answers never show the accuracy of Haiku.",
 ]
 
 
@@ -124,6 +154,20 @@ def test_every_published_place_is_scanned(
     assert check_claims.main(["--root", str(tmp_path)]) == 1
     output = capsys.readouterr().out
     assert path in output and "R6" in output
+
+
+def test_paths_are_printed_the_same_way_on_every_system(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class WindowsPath(PureWindowsPath):
+        def resolve(self) -> "WindowsPath":
+            return self
+
+    monkeypatch.setattr(check_claims, "Path", WindowsPath)
+    monkeypatch.setattr(check_claims, "published", lambda root: [root / "docs" / "RESULTS.md"])
+    monkeypatch.setattr(check_claims, "read_text", lambda path: "The only tool of its kind.")
+    assert check_claims.main(["--root", "C:/repo"]) == 1
+    assert "docs/RESULTS.md: " in capsys.readouterr().out
 
 
 def test_private_reports_are_not_read(tmp_path: Path) -> None:

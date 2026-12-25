@@ -1,8 +1,12 @@
 """Fail if a published text makes a claim that the project's rules forbid.
 
 Reads README.md, docs/PRIOR_ART.md, docs/RESULTS.md, every page template and every report.
-A claim is looked for one sentence at a time. A sentence that denies the claim passes, so the
-limits page may say "No OpenSearch adapter ships".
+A claim is looked for one sentence at a time. A claim that is denied passes, so the limits page may
+say "No OpenSearch adapter ships". The denial must stand in the same clause as the claim and at
+most five words before it.
+
+A clean result is not proof. The script knows a list of phrases and no meaning: a claim in other
+words, in a picture or split over two sentences gets through. Someone still has to read the text.
 
 Exit codes: 0 clean, 1 claim found, 2 nothing to read.
 """
@@ -46,7 +50,7 @@ _KIND = (
     r"evaluations?|benchmarks?|products?|kits?|repositor(?:y|ies)|frameworks?|approach(?:es)?|"
     r"librar(?:y|ies)|harness(?:es)?|platforms?|services?)"
 )
-_MODEL = r"(?:claude|haiku|sonnet|opus)"
+_MODEL = r"(?:claude|haiku|sonnet|opus|fable)"
 _QUALITY = (
     r"(?:accura\w+|quality|latency|speed|fast(?:er)?|slow(?:er)?|costs?|cheap(?:er)?|"
     r"precis\w+|recall|agree(?:s|ment)|scor(?:es?|ed)|\d+ ?%|percent|\$ ?\d)"
@@ -58,7 +62,8 @@ CLAIMS = (
         "R6",
         "no claim of being the earliest or only work of its kind",
         r"\b(?:first|only|earliest)\b.{0,40}\b(?:of its kind|of this kind|in the world)\b"
-        r"|\bone of a kind\b|\bworld'?s first\b",
+        r"|\bone of a kind\b|\bworld'?s first\b|\b(?:a|the) first[- ]ever\b"
+        r"|\b(?:this|it) is a (?:world )?first\b",
     ),
     Claim(
         "first or only tool",
@@ -72,21 +77,28 @@ CLAIMS = (
         "we are first or only",
         "R6",
         "no claim of being the earliest or only work of its kind",
-        r"\bwe(?: are|'re| were) (?:\w+ )?(?:the|among the) (?:very )?(?:first|only|earliest)\b",
+        r"\bwe(?: are|'re| were) (?:\w+ )?(?:the|among the) (?:very )?(?:first|only|earliest)\b"
+        r"|\b(?:the|we|it|this)(?: is| was| are| were)?(?: the)? (?:very )?first to "
+        r"(?:build|check|do|make|measure|offer|publish|replay|ship|show|test|try)\b"
+        r"|\b(?:first|only) (?:one|people|person|team) (?:to|doing|who|that)\b",
     ),
     Claim(
         "nobody else",
         "R6",
         "other people's work is credited in PRIOR_ART.md, not dismissed",
         r"\b(?:nobody|no one|no-one) else\b"
-        rf"|\bno other {_WORK}\b|\bunlike (?:any|every|all) other\b",
+        r"|\b(?:nobody|no one|no-one|none) (?:has|have|had) (?:ever |yet )?"
+        r"(?:built|done|made|measured|offered|published|released|shipped|tested|tried)\b"
+        rf"|\bno other {_WORK}\b|\bunlike (?:any|every|all) other\b"
+        r"|\bnothing (?:else )?(?:like (?:it|this)|comparable|similar)\b"
+        rf"|\bno (?:such|comparable|similar) {_WORK} exists?\b",
         may_be_denied=False,
     ),
     Claim(
         "novelty",
         "R6",
         "this build combines known ideas",
-        r"\bnever been (?:done|tried|built)\b|\bunprecedented\b|\bgroundbreaking\b"
+        r"\b(?:never|not) (?:yet )?been (?:built|done|made|measured|tried)\b|\bnever before\b|\bunprecedented\b|\bgroundbreaking\b"
         rf"|\bnovel (?:{_WORK}|methods?|ideas?)\b",
         may_be_denied=False,
     ),
@@ -163,24 +175,50 @@ CLAIMS = (
 _RATE_LIMIT = re.compile(r"\blimit(?:ed)?\b.*\brequests\b|\brequests\b.*\blimit\b", re.I)
 _DENIAL = re.compile(
     r"\b(?:no|not|never|nor|neither|none|nothing|without|cannot|isn't|aren't|doesn't|don't|won't|"
-    r"wasn't)\b(?! (?:only|just|merely)\b)",
+    r"wasn't)\b(?! (?:only|just|merely|doubt|question|less than|surprise|wonder)\b)",
     re.I,
 )
+# What ends a clause, so that a denial before it says nothing about a claim after it.
+_CLAUSE = re.compile(
+    r"[,;:()\u2013\u2014]| - |\b(?:and|but|yet|so|because|since|while|though|although|as)\b", re.I
+)
+_NEAR = 5
+"""The most words between a denial and the claim it denies."""
 _LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+
+
+def _denial(sentence: str, claim: re.Match[str]) -> tuple[int, int] | None:
+    """Where a claim is denied: from a "not" or "no" close before it or inside it, in the same
+    clause, to the end of that clause."""
+    for denial in _DENIAL.finditer(sentence, 0, claim.end()):
+        after = _CLAUSE.search(sentence, denial.end())
+        end = after.start() if after else len(sentence)
+        target = claim.end() if denial.start() >= claim.start() else claim.start()
+        near = len(sentence[denial.end() : claim.start()].split()) <= _NEAR
+        if target <= end and near:
+            return denial.start(), end
+    return None
+
+
+def _claimed(claim: Claim, sentence: str) -> bool:
+    """Whether a sentence makes a claim, after every denied stretch has been taken out."""
+    while match := re.search(claim.pattern, sentence, re.I):
+        denied = _denial(sentence, match) if claim.may_be_denied else None
+        if denied is None:
+            return not (claim.name == "throughput" and _RATE_LIMIT.search(sentence))
+        start, end = denied
+        sentence = sentence[:start] + "\0" * (end - start) + sentence[end:]
+    return False
 
 
 def find_claims(text: str) -> list[tuple[Claim, str]]:
     """Each forbidden claim in a plain or Markdown text, with its sentence."""
-    found = []
-    for sentence in _sentences(text):
-        for claim in CLAIMS:
-            for match in re.finditer(claim.pattern, sentence, re.I):
-                denied = claim.may_be_denied and _DENIAL.search(sentence, 0, match.end())
-                limit = claim.name == "throughput" and _RATE_LIMIT.search(sentence)
-                if not denied and not limit:
-                    found.append((claim, sentence))
-                    break
-    return found
+    return [
+        (claim, sentence)
+        for sentence in _sentences(text)
+        for claim in CLAIMS
+        if _claimed(claim, sentence)
+    ]
 
 
 def _sentences(text: str) -> Iterator[str]:
@@ -189,6 +227,7 @@ def _sentences(text: str) -> Iterator[str]:
     text = _LINK.sub(" that project ", text)
     text = re.sub(r"https?://\S+", " ", text)
     text = re.sub(r"\belip-[\w-]+|\belip intelligence lab\b", "that project", text, flags=re.I)
+    text = re.sub(r"\btryelip\b(?:\.com\b)?", "Elip", text, flags=re.I)
     text = text.replace("\u2019", "'").replace("`", "").replace("*", "")
     # A blank line, a table cell, a list item or a heading ends a sentence too.
     for part in re.split(r"\n\s*\n|\||\n\s*(?:[-+]|\d+\.|#+)\s", text):
@@ -244,7 +283,9 @@ def main(argv: list[str] | None = None) -> int:
     for path in paths:
         for claim, sentence in find_claims(read_text(path)):
             count += 1
-            print(f"{path.relative_to(root)}: {claim.name} ({claim.rule}: {claim.reason})")
+            print(
+                f"{path.relative_to(root).as_posix()}: {claim.name} ({claim.rule}: {claim.reason})"
+            )
             print(f"    {sentence[:200]}")
     print(f"checked {len(paths)} files")
     print(f"claims check: {count} found" if count else "claims check: clean")
