@@ -39,6 +39,15 @@ order they happened. Each milestone writes under its own heading. Entries are da
   email address by hand; none is written by the build.
 - **Commits by parallel builders.** Builders working at the same time on different
   milestones commit only their own paths, and the orchestrating session pushes.
+- **2026-12-25. How recording agents are launched in this session.** The session's list of
+  agent types is fixed when it starts, so the definitions in `.claude/agents/`, written during
+  M1, could not be selected by name (`Agent type 'writer' not found`). Each recording agent is
+  therefore a fresh general agent whose whole prompt is the text of its role definition followed
+  by two lines: the pack path and the answer path. Nothing about the project, the policies or
+  what is tested is added. The limit to the Read and Write tools is stated in the definition
+  but is not enforced by the harness here; `/limits` already says that blindness is procedural.
+  A dry run on an invented pack outside the repository confirmed the mechanism; its answer was
+  discarded. In a later session the definitions load as agent types and should be used by name.
 
 ## M1
 
