@@ -58,7 +58,7 @@ def reader(
         Fixture(
             key=fixture_key(task, f"{task}@1", refs), task=task, prompt_version=f"{task}@1",  # type: ignore[arg-type]
             schema_version=1, model_role=TASKS[task].role, replicate=0, input_refs=refs,
-            target_model=None, recorded_by="claude-code-subagent", recorded_at="2026-12-25",
+            target_model=TASKS[task].target_model, recorded_by="claude-code-subagent", recorded_at="2026-12-25",
             pack_id=None, response=stored.row(), usage=None,
         )
     ])  # fmt: skip
