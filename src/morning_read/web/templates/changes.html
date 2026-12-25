@@ -28,6 +28,7 @@
   <h1 id="result"><span class="verdict">{{ view.result }}</span> {{ view.meaning }}</h1>
   {% if view.reason %}<p>{{ view.reason }}</p>{% endif %}
   <p class="source">{{ view.source }}</p>
+  {% if removed %}<p class="note" id="removed">{{ m.value(removed) }}: {{ removed.row.reason }}</p>{% endif %}
   {% if view.other_source %}
   <nav class="tabs" aria-label="How the jobs were scored">
     <a href="{{ here }}?source={{ view.label_source }}" aria-current="true">{{ sources[view.label_source] }}</a>
@@ -54,13 +55,15 @@
       </svg>
       <p class="ends"><span>{{ "Better: fewer" if effect.good_side == "left" else "Worse: fewer" }}</span><span>No change</span><span>{{ "Worse: more" if effect.good_side == "left" else "Better: more" }}</span></p>
       {% endif %}
+      {% for left_out, range in effect.without %}<p class="quiet">Without any one {{ left_out }}: {{ m.number(range.low, range.href) }} to {{ m.number(range.high, range.href) }}</p>
+      {% endfor %}
       {{ m.computed(effect.figure) }}
       <p class="source">{{ effect.figure.source }}</p>
     </div>
   {% endfor %}
   </div>
   <p class="quiet">The dashed mark is the allowed margin: <span data-fact>{{ "%.2f" | format(words.MARGIN_BAD) }} more bad jobs or {{ "%.2f" | format(-words.MARGIN_GOOD) }} fewer good jobs per person each week.</span>
-  {% if view.margin_bad and view.margin_good %}That is {{ m.number(view.margin_bad, "/changes/mornings?rule=" ~ old) }} of the bad jobs and {{ m.number(view.margin_good, "/changes/mornings?rule=" ~ old) }} of the good jobs that today's rule sends.{% endif %}</p>
+  {% if view.margin_bad and view.margin_good %}That is {{ m.number(view.margin_bad, "/changes/mornings?rule=" ~ old if view.label_source == "code" else "#gains-and-losses") }} of the bad jobs and {{ m.number(view.margin_good, "/changes/mornings?rule=" ~ old if view.label_source == "code" else "#gains-and-losses") }} of the good jobs that today's rule sends.{% endif %}</p>
 </section>
 
 {% if view.risk %}
@@ -79,6 +82,7 @@
 
 <section id="gains-and-losses" aria-labelledby="gains">
   <h2 id="gains">Estimated gains and losses</h2>
+  {% if view.label_source != "code" %}<p class="quiet">The marks “Now sent” and “No longer sent” come from the risk limit that the model's grades set. The pages of mornings and traces use the risk limit set by code, so they can show another decision for the same job.</p>{% endif %}
   <nav class="tabs" aria-label="Sort by">
   {% for key, title in sorts.items() %}<a href="{{ here }}?sort={{ key }}{% if view.other_source %}&amp;source={{ view.label_source }}{% endif %}#gains-and-losses"{% if key == view.sort %} aria-current="true"{% endif %}>{{ title }}</a>
   {% endfor %}

@@ -100,7 +100,7 @@
 
   {% if view.ask and not view.ask.aloud %}
   <h3>Possible change</h3>
-  <p>{{ view.ask.change }}. Your answer would not change today's list, so I have not asked.</p>
+  <p>{{ view.ask.change }}. {% if view.ask.asked_on %}I asked about this on {{ dates[view.ask.asked_on - 1] | day }}, and it still waits for your answer.{% else %}Your answer would not change today's list, so I have not asked.{% endif %}</p>
   {{ e.question(view, id, visit) }}
   {% endif %}
   {% if view.not_known %}<p class="quiet">You have not told me: {{ view.not_known | join(", ") }}.</p>{% endif %}

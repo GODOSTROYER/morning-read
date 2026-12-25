@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Final
 
 from morning_read.mornings import KNOWN_BIAS
-from morning_read.web import evidence, words
+from morning_read.web import evidence, names, words
 from morning_read.web.changes import own_line
 from morning_read.web.demo import Demo
 from morning_read.web.report import Figure, Number, Report, find_metric
@@ -43,6 +43,55 @@ def cards(demo: Demo) -> tuple[Card, ...]:
             "Real hiring outcomes", "Not measured", "Nothing here says who would have been hired."
         ),
     )  # fmt: skip
+
+
+@dataclass(frozen=True)
+class Simulated:
+    """Whether an engineering target held in the simulation."""
+
+    file: str
+    gate: str
+    title: str
+    source: str
+    state: str
+    not_built: tuple[str, ...]
+    """The cases that could not be built, in plain words."""
+
+
+_GATES: Final = {
+    "false_block": "Harmless changes are seldom blocked",
+    "false_ship": "Changes with harm at the margin are seldom shipped",
+}
+_STATES: Final = {
+    "met": "Met",
+    "missed": "MISSED",
+    "not reachable": "Not shown. Some cases could not be built, so this has not been passed",
+}
+
+
+def simulated(files: evidence.Files) -> tuple[Simulated, ...]:
+    """Both targets, with assumed and with measured variances. A target with a case that could not
+    be built is neither met nor missed."""
+    found = []
+    for file, source in (
+        (evidence.SIMULATION, evidence.ASSUMED),
+        (evidence.POWER, evidence.MEASURED),
+    ):
+        assumed = (files.get(file) or {}).get("assumptions", {})
+        states = assumed.get("gates", {})
+        cases = tuple(
+            f"{names.metric_title(row['id'])}, {row['changed_per_week']} changed jobs a week"
+            for row in assumed.get("not_reachable", ())
+        )
+        for gate, title in _GATES.items():
+            state = states.get(gate)
+            said = evidence.NOT_MEASURED if state is None else _STATES.get(state, str(state))
+            found.append(
+                Simulated(
+                    file, gate, title, source, said, cases if state == "not reachable" else ()
+                )
+            )
+    return tuple(found)
 
 
 def stress(report: Report | None) -> tuple[tuple[str, Figure], ...]:
@@ -124,6 +173,9 @@ SECTIONS: Final[tuple[tuple[str, tuple[str, ...]], ...]] = (
             "The interval for the effect as graded by people allows for differences between "
             "people but not between employers. When employers also vary, it contains the real "
             "effect less often than the 95% it is meant to.",
+            "The simulated rates assume correct grades. With the weakest model judge that would be "
+            "accepted, harm at the margin for bad jobs is blocked less often. The table above has "
+            "both rates.",
             "Harm that comes from one to three employers cannot trigger the two statistical "
             "rules on bad and good jobs. Only a broken rule, or the rule on empty mornings, can "
             "block it.",
@@ -134,9 +186,13 @@ SECTIONS: Final[tuple[tuple[str, tuple[str, ...]], ...]] = (
     (
         "Grades from people",
         (
-            "A grade that never comes back is treated as missing at "
-            "random among jobs of its kind, which nobody can check. How many were drawn, returned "
-            "and lost will stand beside every result that uses them.",
+            "A grade that never comes back is treated as missing at random, as if lost by chance. The sample "
+            "does not sort jobs into kinds, so nothing corrects for the kind of job that was lost.",
+            "Some grades are not lost by chance: those of postings that closed or changed. A "
+            "morning with more jobs is also more likely to lose one.",
+            "How many were drawn, returned and lost will stand beside every result that uses them.",
+            "With fewer grades, the interval contains the truth less often than it is meant to. "
+            "The table above has the rate for half of them, as after a rater withdraws.",
         ),
     ),
     ("How the mornings are rebuilt", KNOWN_BIAS),
@@ -149,6 +205,9 @@ SECTIONS: Final[tuple[tuple[str, tuple[str, ...]], ...]] = (
             "are always open and so may not be one real position.",
             "Every quote was checked to be in the text of its posting. That does not show that it "
             "supports what was read from it.",
+            "In some jobs the way of working in the listing contradicts the text. The listing "
+            "counts, so such a job can be wrongly set aside for someone who works only from home or "
+            "only partly in an office. The table above has how many.",
             "Few postings state pay. A job that does not is shown with a line that says so.",
         ),
     ),
@@ -175,9 +234,14 @@ SECTIONS: Final[tuple[tuple[str, tuple[str, ...]], ...]] = (
         (
             "Simple rules read it, not a model. They know cities, ways of working, moving, pay, "
             "kinds of employment and years. They skip skills and kinds of role, and they quote "
-            "companies to leave out without applying them. The form covers the last two.",
+            "companies to leave out without applying them. The form covers kinds of role and companies.",
             "A job type, a way of working or a city that the rules read wrongly can pass "
             "without a remark. The table above has how often a limit was lost that way.",
+            "A private reason can be missed. It is found by a list of words and by how reasons "
+            "usually begin, so one in other words can be kept in the quote or shown back.",
+            "A reason that begins with “as I”, “since I” or “because I” is left out of what is "
+            "typed here, but not out of the recorded conversations of the invented people.",
+            "Names are taken out by code. Initials, nicknames and misspelt names are not caught.",
             "A condition such as “if the pay is good” is quoted back and waits. It is never "
             "applied by itself.",
             "The five controls show how the same people would have fared. Trying many "

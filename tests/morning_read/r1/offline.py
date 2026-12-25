@@ -16,6 +16,8 @@ import subprocess
 import sys
 
 ENTERED = "MR_OFFLINE"
+WINDOWS = os.name == "nt"
+"""There `exec` starts a new process and ends this one at once with success."""
 
 
 def raise_loopback() -> None:
@@ -42,6 +44,8 @@ def main(command: list[str]) -> int:
         os.execv(unshare, [*apart, sys.executable, __file__, *command])
     else:
         print("offline: NO network namespace here; outbound network is not blocked", flush=True)
+    if WINDOWS:
+        return subprocess.run(command).returncode
     os.execvp(command[0], command)
 
 

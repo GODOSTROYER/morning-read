@@ -10,7 +10,7 @@
     <li><strong data-fact>{{ figure.row.id | metric_title }}:</strong> {{ m.value(figure) }}
       <span>{{ figure.row.reason }}</span> <span class="source">{{ figure.source }}</span></li>{% endfor %}</ul>
   {% elif has_report %}<p>The report lists no missed target so far. Targets that have not been tested are in the full table.</p>
-  {% else %}<p class="note">There is no report in this copy yet, so no target has been checked.</p>{% endif %}
+  {% else %}<p class="note">There is no report in this copy, so missed targets cannot be listed here.</p>{% endif %}
 </section>
 
 <section aria-labelledby="status">
@@ -34,12 +34,24 @@
 
 <section id="measured" aria-labelledby="measured-title">
   <h2 id="measured-title">Measured limits</h2>
-  <p>The second line belongs to the third condition for shipping, which uses a plain estimate with no allowance for chance. The last two show what the rule for skills does under each reading.</p>
+  <p>Variances are how much people and employers differ. The simulation assumes them; where it uses the measured ones, the line says so.</p>
   <table class="stack plain">
     <thead><tr><th scope="col">What was measured</th><th scope="col">Result</th><th scope="col">How it was scored</th></tr></thead>
     <tbody>
     {% for item in measured.values() if item.value or not item.key.startswith("employers_vary") %}
-    <tr id="{{ item.key }}"><th scope="row" data-fact>{{ item.title }}</th><td data-label="Result">{{ m.measured_value(item) }}</td><td data-label="How it was scored">{{ item.source }}</td></tr>
+    <tr id="{{ item.key }}"><th scope="row" data-fact>{{ item.title }}{% if item.note %} <span class="quiet why">{{ item.note }}</span>{% endif %}</th><td data-label="Result">{{ m.measured_value(item) }}</td><td data-label="How it was scored">{{ item.source }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section id="targets" aria-labelledby="targets-title">
+  <h2 id="targets-title">Can the verdict be trusted? Targets checked in simulation</h2>
+  <table class="stack plain">
+    <thead><tr><th scope="col">Target</th><th scope="col">Result</th><th scope="col">How it was scored</th></tr></thead>
+    <tbody>
+    {% for item in simulated %}
+    <tr><th scope="row">{{ item.title }}</th><td data-label="Result" data-fact>{{ item.state }}{% if item.not_built %}: {{ item.not_built | join("; ") }}{% endif %}</td><td data-label="How it was scored">{{ item.source }}</td></tr>
     {% endfor %}
     </tbody>
   </table>

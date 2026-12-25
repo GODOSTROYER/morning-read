@@ -73,7 +73,8 @@ def test_the_files_of_the_image_are_enough_and_hold_no_answers(tmp_path: Path) -
     port = free_port()
     process = subprocess.Popen(
         [sys.executable, "-m", "morning_read.web", "--port", str(port)], cwd=tmp_path,
-        env={"PYTHONPATH": str(tmp_path / "src"), "PATH": "/usr/bin:/bin"},
+        env={"PYTHONPATH": str(tmp_path / "src"), "PATH": "/usr/bin:/bin"}
+        | {name: os.environ[name] for name in ("SYSTEMROOT",) if name in os.environ},
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
     )  # fmt: skip
     try:

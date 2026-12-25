@@ -48,7 +48,23 @@ PARTS: Final[Mapping[str, str]] = {
     "false_ship_bad": "shipped with bad jobs exactly at the margin",
     "false_ship_good": "shipped with lost good jobs exactly at the margin",
     "worse_of_two": "if the worse of two verdicts counted",
-    "power": "chance of settling a harmless change",
+    "power": "simulated with measured variances",
+    "simulation": "simulated with assumed variances",
+    "removed_after_scoring": "postings removed after scoring",
+    "measured_variances": "with measured variances", "gates": "the highest rate of all cases",
+    "false_ship": "harm at a margin that is shipped",
+    "bad_at_margin_judge_errors": "bad jobs exactly at the margin, weakest judge",
+    "good_at_margin_judge_errors": "lost good jobs exactly at the margin, weakest judge",
+    "harmless_judge_errors": "a harmless change, weakest judge",
+    "employers_with_changes": "companies with a changed job",
+    "harmless": "a harmless change", "bad_at_margin": "bad jobs exactly at the margin",
+    "good_at_margin": "lost good jobs exactly at the margin",
+    "block": "blocked", "ship": "shipped", "not_enough": "not enough evidence",
+    "false_ship_empty": "shipped with more people left with three empty mornings in a row",
+    "threshold_above_limit": "drawn risk limits that let through more bad mornings than stated",
+    "h2_interval_coverage": "intervals that contain the real effect when employers vary too",
+    "humans_alone": "grades from people alone", "combined": "people and the model judge together",
+    "by_filter": "held by a rule", "by_gate": "held for risk",
     "same_policy_twice": "the same rule compared with itself",
     "selftest": "planted changes",
     "averages_only": "if only averages were compared",
@@ -61,6 +77,16 @@ PARTS: Final[Mapping[str, str]] = {
     "after_freeze": "written after the check was frozen",
     "before_freeze": "written with the check",
     # Reading
+    "location": "city", "pay": "pay", "skills": "skills", "home_city": "city of the person",
+    "relocation": "willing to move", "field": "by kind of answer",
+    "career_gap": "a career break", "parental_leave": "parental leave",
+    "regional_language": "a regional language",
+    "decisions_changed": "decisions changed", "judge_grade_change": "grades of the judge changed",
+    "people_changed": "people changed",
+    "people_differing_between_cues": "people read differently for two cues",
+    "same_text": "read twice alike", "same_text_with_strength": "read twice alike, firmness included",
+    "clear_change": "a clear change", "possible_change": "a possible change",
+    "not_a_change": "no change",
     "experience_reading": "years of experience read correctly",
     "open_ended_minimums": "open-ended minimum years read correctly",
     "held_out": "first run, before any fix",
@@ -106,6 +132,10 @@ PARTS: Final[Mapping[str, str]] = {
     "sensitivity": "bad jobs it finds", "specificity": "good jobs it passes",
     "repeat_kappa": "agreement with itself", "borderline_errors": "errors on close cases",
     "confusion": "grades side by side",
+    "bad": "bad jobs", "good": "good jobs", "cannot_tell": "cannot tell",
+    "added": "a new answer", "removed": "an answer that went away", "unchanged": "no change in it",
+    "calibration_jobs": "jobs of the people who set the limit",
+    "slate_jobs": "jobs offered to the people tested", "missing": "no grade",
     "code_bad": "bad by code", "code_good": "good by code", "judge_bad": "bad by the judge",
     "judge_good": "good by the judge", "judge_cannot_tell": "judge cannot tell",
     "judge_missing": "no grade from the judge",
@@ -122,6 +152,7 @@ PARTS: Final[Mapping[str, str]] = {
     "top_10_share": "share of the ten most sent companies",
     "by_role_family": "by kind of role", "by_experience": "by years of experience",
     "by_appetite": "by wish to stretch",
+    "software": "software", "product": "product",
     "gtm": "sales and marketing", "data_ml": "data and machine learning",
     "stated_steady": "wants a steady role", "stated_stretch": "wants a stretch",
     "not_stated": "did not say",
@@ -139,10 +170,24 @@ def unit_words(unit: str) -> str:
     return UNITS.get(unit, unit)
 
 
+def _named(part: str) -> str | None:
+    """A size of the change reads "1.2 changed jobs a week". A span of years stands for itself."""
+    if re.fullmatch(r"\d+\.\d+", part):
+        return f"{part} changed jobs a week"
+    return part if re.fullmatch(r"\d+(-\d+|\+)", part) else PARTS.get(part)
+
+
+def unnamed(metric: str) -> tuple[str, ...]:
+    """The parts of an id, its rule included, that have no plain name here."""
+    name, _, policy = metric.partition(":")
+    missing = [part for part in _PART.findall(name) if _named(part) is None]
+    return (*missing, *([policy] if policy and policy not in RULES else []))
+
+
 def metric_title(metric: str) -> str:
     """No suffix after ":" means today's rule, or no rule at all."""
     name, _, policy = metric.partition(":")
-    first, *rest = (PARTS.get(part) or part.replace("_", " ") for part in _PART.findall(name))
+    first, *rest = (_named(part) or part.replace("_", " ") for part in _PART.findall(name))
     title = first[:1].upper() + first[1:]
     if rest:
         title += ": " + ", ".join(rest)

@@ -124,6 +124,7 @@ def create_app(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         client = request.client.host if request.client else ""
+        sessions.forget()
         if request.method == "POST" and not limiter.allows(client):
             response = failed(request, HTTPStatus.TOO_MANY_REQUESTS, TOO_MANY)
         else:
@@ -203,6 +204,13 @@ def create_app(
                 visit=sessions.token(session) if session else "",
             )  # fmt: skip
 
+    def _view(week: Week, session: Session | None, rule: str, number: int) -> morning.MorningView:
+        """The morning, and in a session the memory of what it asks."""
+        view = morning.build(week, rule, number, session.asked if session else None)
+        if session is not None and view.ask and view.ask.aloud:
+            session.asked.setdefault(view.ask.key, number)
+        return view
+
     @app.get("/morning")
     def pick_person(person: str | None = None) -> RedirectResponse:
         """The person picker, which works without a script."""
@@ -221,7 +229,7 @@ def create_app(
                 week, reply, session.reply = editing.current(demo, session), session.reply, None
                 rule = rule if rule in week.ruled else OLD
             answer = page(
-                "morning.html", nav="morning", view=morning.build(week, rule, number),
+                "morning.html", nav="morning", view=_view(week, session, rule, number),
                 old=OLD, new=NEW, bias=KNOWN_BIAS, reply=reply,
                 clean=bool(visit) and session is None,
                 visit=sessions.token(session) if session else "",
@@ -243,7 +251,9 @@ def create_app(
         return page(
             "changes.html", nav="changes", view=changes.result(demo, sort, policy, source),
             numbers=changes.four_numbers(demo.report), sorts=changes.SORTS, old=OLD, new=policy,
-            primary=policy == NEW, here=explore.page_of(policy), secondary=changes.secondary(demo),
+            removed=changes.own_line(demo.report, "removed_after_scoring"),
+            primary=policy == NEW, here=explore.page_of(policy),
+            secondary=changes.secondary(demo),
             chosen=explore.TODAY, ranked=demo.ruled[OLD].run is not None,
         )  # fmt: skip
 
@@ -298,7 +308,8 @@ def create_app(
         return page(
             "limits.html", nav="limits", has_report=demo.report is not None,
             missed=[f for f in figures if f.row.status == "missed"],
-            cards=limits.cards(demo), sections=limits.SECTIONS, stress=limits.stress(demo.report),
+            cards=limits.cards(demo), simulated=limits.simulated(demo.evidence),
+            sections=limits.SECTIONS, stress=limits.stress(demo.report),
         )  # fmt: skip
 
     @app.get("/limits/figures", response_class=HTMLResponse)
@@ -374,7 +385,7 @@ def create_app(
                     return RedirectResponse(f"/morning/{person_id}?{query}#reply", 303)
                 week = editing.current(demo, session)
                 reply, session.reply = session.reply or editing.Reply(), None
-                view = morning.build(week, rule, number)
+                view = _view(week, session, rule, number)
                 return JSONResponse({**morning_json(view, reply), "visit": token}, status)
 
     def _changed(

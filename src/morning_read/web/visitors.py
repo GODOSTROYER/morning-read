@@ -1,6 +1,6 @@
 """What a visitor sends, and what is remembered of it.
 
-A session lives in memory for an hour after its last use and holds one person's edited answers.
+A session lives in memory for one hour, however often it is used, and holds one person's edited answers.
 Nothing in it is written down or logged. A page of an edited session carries a token that is good
 for that page's address once: asking for the same address again is a reload, and a reload is a
 clean start.
@@ -16,7 +16,7 @@ from collections import OrderedDict, deque
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from threading import RLock
+from threading import RLock, Timer
 from typing import Any, Final
 from urllib.parse import parse_qs
 
@@ -139,7 +139,7 @@ class Session:
     key: str
     person_id: str
     prefs: Preferences
-    used: float
+    began: float
     page: int = 0
     """How many pages were made. Each carries its own number in its links."""
     last_seen: tuple[str, str] | None = None
@@ -147,6 +147,8 @@ class Session:
     last_sent: tuple[str, float] | None = None
     steps: int = 0
     """How many changes can be taken back."""
+    asked: dict[tuple[str, ...], int] = field(default_factory=dict)
+    """The morning on which each change that waits was asked about."""
     recorded: set[str] = field(default_factory=set)
     """The examples already sent. They are not offered again, since some tell a private reason."""
     reply: Any = None
@@ -161,6 +163,31 @@ class Sessions:
     kept: OrderedDict[str, Session] = field(default_factory=OrderedDict)
     lock: RLock = field(default_factory=RLock, repr=False)
     """Pages are made in several threads."""
+    _alarm: Timer | None = field(default=None, repr=False)
+
+    def forget(self) -> None:
+        """Drop every session that began an hour ago or earlier."""
+        with self.lock:
+            over = self.clock() - HOUR
+            while self.kept and next(iter(self.kept.values())).began <= over:
+                self.kept.popitem(last=False)
+
+    def _later(self) -> None:
+        """Forget also when nobody asks for anything any more."""
+
+        def due() -> None:
+            with self.lock:
+                self.forget()
+                self._alarm = None
+                if self.kept:
+                    self._later()
+
+        if self._alarm is None:
+            first = next(iter(self.kept.values()))
+            wait = max(0.0, first.began + HOUR - self.clock())
+            self._alarm = Timer(min(wait + 0.05, HOUR), due)
+            self._alarm.daemon = True
+            self._alarm.start()
 
     def start(self, person_id: str, stored: Any) -> Session:
         session = Session(
@@ -169,6 +196,7 @@ class Sessions:
         self.kept[session.key] = session
         while len(self.kept) > MAX_SESSIONS:
             self.kept.popitem(last=False)
+        self._later()
         return session
 
     def token(self, session: Session) -> str:
@@ -177,14 +205,10 @@ class Sessions:
         return f"{session.key}.{session.page}"
 
     def _find(self, token: str, person_id: str) -> Session | None:
-        now = self.clock()
-        while self.kept and next(iter(self.kept.values())).used <= now - HOUR:
-            self.kept.popitem(last=False)
+        self.forget()
         session = self.kept.get(token.partition(".")[0])
         if session is None or session.person_id != person_id:
             return None
-        session.used = now
-        self.kept.move_to_end(session.key)
         return session
 
     def visit(self, token: str, person_id: str, address: str) -> Session | None:

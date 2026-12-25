@@ -10,6 +10,7 @@ import numpy as np
 from morning_read.schemas import Comparison, LabelSource, SelfTestChange
 from morning_read.web import words
 from morning_read.web.demo import NEW, OLD, SECONDARY, SHIPPED, Demo, Ruled
+from morning_read.web.evidence import ASSUMED
 from morning_read.web.names import metric_title
 from morning_read.web.report import (
     BY_CODE,
@@ -82,6 +83,8 @@ class Interval:
     low: float
     high: float
     at: float
+    without: tuple[tuple[str, Figure], ...]
+    """The range of the effect when any one company, or any one morning, is left out."""
 
 
 @dataclass(frozen=True)
@@ -146,6 +149,13 @@ def result(
     def by_id(metric: str) -> Figure | None:
         return own_line(demo.report, metric, source)
 
+    def without(effect: str) -> tuple[tuple[str, Figure], ...]:
+        ranges = (
+            (left_out, by_id(f"{effect}.without_one_{left_out}:{policy}"))
+            for left_out in ("company", "morning")
+        )
+        return tuple((left_out, found) for left_out, found in ranges if found and found.low)
+
     this = words.RULES[policy][:1].lower() + words.RULES[policy][1:]
     reason = words.FIRED.get(row.rule_fired or "") or row.result_reason
     bad, good = row.margin_share_of_base.bad, row.margin_share_of_base.good
@@ -176,8 +186,8 @@ def result(
         margin_good=None if good is None else share(f"{at}/margin_share_of_base/good", good),
         coverage=share(f"{at}/label_coverage", row.label_coverage),
         effects=(
-            _interval(fig("d_bad"), "Bad jobs sent", "left", words.MARGIN_BAD),
-            _interval(fig("d_good"), "Good jobs sent", "right", words.MARGIN_GOOD),
+            _interval(fig("d_bad"), "Bad jobs sent", "left", words.MARGIN_BAD, without("d_bad")),
+            _interval(fig("d_good"), "Good jobs sent", "right", words.MARGIN_GOOD, without("d_good")),
         ),
         recalibrated=(
             ("Bad jobs sent", fig("d_bad", "recalibrated")),
@@ -229,10 +239,16 @@ def metric_id(name: str, policy: str) -> str:
     return name if policy == OLD else f"{name}:{policy}"
 
 
-def rows_behind(metric: str, place: int) -> str:
-    """Where a metric's rows are. Most have only their own line in the table of figures."""
+def rows_behind(metric: str, place: int, source: LabelSource) -> str:
+    """Where a metric's rows are. Most have only their own line in the table of figures, and the
+    rows of the mornings are counted as scored by code alone."""
     name, _, policy = metric.partition(":")
-    if name in ("bad_morning_rate", "bad_share_sent", "coverage", "empty_mornings"):
+    if source == "code" and name in (
+        "bad_morning_rate",
+        "bad_share_sent",
+        "coverage",
+        "empty_mornings",
+    ):
         return f"/changes/mornings?rule={policy if policy in SHIPPED else OLD}"
     return line_of(place)
 
@@ -242,8 +258,9 @@ def line_of(place: int | str) -> str:
 
 
 def _interval(
-    found: Figure, title: str, good_side: Literal["left", "right"], margin: float
-) -> Interval:
+    found: Figure, title: str, good_side: Literal["left", "right"], margin: float,
+    without: tuple[tuple[str, Figure], ...],
+) -> Interval:  # fmt: skip
     row = found.row
     points = [v for v in (row.value, row.low, row.high) if v is not None]
     reach = 1.15 * max([abs(margin), *map(abs, points)])
@@ -251,7 +268,9 @@ def _interval(
     def x(value: float | None) -> float:
         return round(50 + 50 * (value or 0.0) / reach, 2)
 
-    return Interval(found, title, good_side, x(0), x(margin), x(row.low), x(row.high), x(row.value))
+    return Interval(
+        found, title, good_side, x(0), x(margin), x(row.low), x(row.high), x(row.value), without
+    )
 
 
 def _groups(demo: Demo, at: str, row: Comparison, sort: str, policy: str) -> tuple[Group, ...]:
@@ -308,7 +327,7 @@ def _job(
     if o is None:
         return ChangedJob(opening_id, "A job no longer in this copy", "", None, None, None)
     job = demo.corpus.openings[o]
-    old, new = demo.ruled[OLD].run, demo.rule(policy).run
+    old, new = demo.run_for(OLD, source), demo.run_for(policy, source)
     morning, added = None, None
     if old is not None and new is not None and person_id in demo.people:
         p = demo.scene.panel.index_of[person_id]
@@ -380,7 +399,7 @@ def four_numbers(report: Report | None) -> tuple[Measured, ...]:
     if judged is not None:
         at, row = judged
         effects = tuple(
-            (title, figure(f"{at}/fixed/{name}", getattr(row.fixed, name), "/limits/figures", signed=True))
+            (title, figure(f"{at}/fixed/{name}", getattr(row.fixed, name), f"/changes?source=full{ROWS}", signed=True))
             for name, title in (("d_bad", "Bad jobs sent"), ("d_good", "Good jobs sent"))
         )  # fmt: skip
     risk = own_line(report, "bad_morning_rate", "full")
@@ -393,11 +412,12 @@ def four_numbers(report: Report | None) -> tuple[Measured, ...]:
             "6 harmless ones blocked.",
         ),
         Measured(
-            2, "How often is its verdict wrong by chance?", SOURCES["simulation"],
+            2, "How often is its verdict wrong by chance?", ASSUMED,
             simulated, None, None if simulated else "Not in the report yet.",
             "Target: at most 7% of harmless changes blocked, and at most 5% shipped when the harm is "
             "exactly at one of two margins: 0.25 more bad jobs or 0.50 fewer good jobs per person "
-            "each week. The third condition for shipping, on empty mornings, has no such target.",
+            "each week. The third condition for shipping, on empty mornings, has no such target. "
+            "The rates assume that every grade is correct.",
         ),
         Measured(
             3, "How many mornings contain a bad job?", SOURCES["full"] if risk and risk.value else TO_COME,
@@ -472,6 +492,6 @@ def mornings(demo: Demo, rule: str) -> tuple[PersonWeek, ...] | None:
 def all_figures(report: Report | None) -> list[Figure]:
     """Every row of the report's table of metrics."""
     return [
-        figure(f"/metrics/{place}", row, rows_behind(row.id, place))
+        figure(f"/metrics/{place}", row, rows_behind(row.id, place, row.label_source))
         for place, row in enumerate(report.metrics if report else [])
     ]

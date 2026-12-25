@@ -33,7 +33,7 @@
 
 {% macro promise() %}
 <p>What this promises: <span data-fact>{{ words.PROMISE }}</span></p>
-<p><span data-fact>{{ words.ONE_DRAW }}</span> The share that do: {{ measured_value(measured.promise) }}.</p>
+<p><span data-fact>{{ words.ONE_DRAW }}</span> The share that do, with assumed variances: {{ measured_value(measured.promise) }}. The same with measured variances: {{ measured_value(measured.promise_measured) }}.</p>
 {% endmacro %}
 
 {% macro checks(trace, old, new) %}
