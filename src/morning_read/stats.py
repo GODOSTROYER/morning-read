@@ -476,8 +476,13 @@ def _jackknife_error(left_out: Floats) -> float:
 
 
 def _skew(point: float, draws: Floats, left_out: Floats) -> tuple[float, float]:
-    """Bias and acceleration of the BCa interval, from the draws and leave-one-person-out."""
-    below = np.count_nonzero(draws < point) + 0.5 * np.count_nonzero(draws == point)
+    """Bias and acceleration of the BCa interval, from the draws and leave-one-person-out.
+
+    A draw within ``_ROUNDING`` of the estimate is a tie and counts half. Such draws are equal to
+    it in exact arithmetic, and their last bits differ from one processor to another.
+    """
+    tied = np.abs(draws - point) <= _ROUNDING
+    below = np.count_nonzero((draws < point) & ~tied) + 0.5 * np.count_nonzero(tied)
     share = min(max(below / len(draws), 1.0 / len(draws)), 1.0 - 1.0 / len(draws))
     distance = left_out.mean() - left_out
     spread = float((distance**2).sum()) ** 1.5
@@ -758,6 +763,13 @@ def _check_inputs(
                 and np.isfinite(effect.draws).all()
             ):
                 raise ValueError(f"{name} has a missing or infinite value")
+            error = 0.0 if effect.standard_error is None else effect.standard_error
+            if not (
+                math.isfinite(effect.bias)
+                and math.isfinite(effect.acceleration)
+                and 0.0 <= error < math.inf
+            ):
+                raise ValueError(f"{name} has an impossible error or correction")
         for name in ("bad_morning_new", "bad_morning_old"):
             if not 0.0 <= getattr(inputs, name) <= 1.0:
                 raise ValueError(f"{name} must be in [0, 1]")
