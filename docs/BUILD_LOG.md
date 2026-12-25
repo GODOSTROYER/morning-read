@@ -586,6 +586,10 @@ as the audit's; they were removed. No code, test or result depended on the first
   match was inside a longer word. No code reads that flag, so the stored answers stay as they are.
 - **2026-12-25. Sources of stored fields** (audit finding 43). A stated merged or reader field needs a
   quote or a listing field, and one that is not stated has neither. No committed row broke this.
+- **2026-12-25. The hand check needs only the texts of its own 50 fields.** Before, one closed job
+  anywhere in the corpus stopped `mr refcheck export`. A drawn field whose text is gone stays in the
+  sheet as "text no longer available" with its opening id. It is never redrawn, cannot be filled in,
+  and is counted in the report. The draw is unchanged.
 
 ## M6
 

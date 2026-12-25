@@ -749,7 +749,8 @@
     "checked": 0,
     "line": "checked by a person: 0 of 50",
     "note": "Drawn by field, mostly stated values, so this is no rate over all fields. The import cannot prove that a person filled in the sheet.",
-    "planned": 50
+    "planned": 50,
+    "unavailable": 0
   },
   "findings": [
     "The rules alone agree with the reference more often than the merged fields on: work_mode (615 against 500 of 700), pay (699 against 687 of 700), employment_type (696 against 349 of 700).",

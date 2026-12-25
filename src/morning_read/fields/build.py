@@ -31,8 +31,8 @@ FIELDS_FILE, READER_FILE = "fields.jsonl", "reader_fields.jsonl"
 READERS: Final = ("ats", "rules", "model", "reference")
 
 
-def load_postings(settings: Settings) -> list[Posting]:
-    """Every frozen posting, once per content hash. All raw texts must be on this disk."""
+def find_postings(settings: Settings) -> tuple[dict[str, Posting], list[str]]:
+    """The frozen postings whose text is on this disk, by content hash, and the openings of others."""
     found: dict[str, Posting] = {}
     gone = []
     for opening in read_openings(settings):
@@ -43,6 +43,12 @@ def load_postings(settings: Settings) -> list[Posting]:
             found[opening.content_hash] = Posting(
                 opening.content_hash, text, opening.title, opening.location_text
             )
+    return found, gone
+
+
+def load_postings(settings: Settings) -> list[Posting]:
+    """Every frozen posting, once per content hash. All raw texts must be on this disk."""
+    found, gone = find_postings(settings)
     if gone:
         raise ValueError(
             f"no raw text for {len(gone)} openings, such as {gone[0]}. This step reads the full "

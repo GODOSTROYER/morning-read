@@ -19,7 +19,7 @@ from typing import Any
 
 from morning_read.config import Settings, load_settings
 from morning_read.fields.build import FIELDS_FILE, READER_FILE, load_committed, make_reader
-from morning_read.fields.refcheck import DRAWN, load
+from morning_read.fields.refcheck import DRAWN, load, load_unavailable, progress
 from morning_read.fields.rules import (
     FIELDS,
     FieldRead,
@@ -378,6 +378,7 @@ def build_report(settings: Settings) -> dict[str, Any]:
     rules = by("rules")
     agreement = reference_agreement(settings)
     checks = load(settings)
+    unavailable = load_unavailable(settings)
     states = {name: dict.fromkeys(("stated", "not_stated", "ambiguous"), 0) for name in FIELDS}
     for row in merged:
         states[row.name][row.state] += 1
@@ -418,9 +419,10 @@ def build_report(settings: Settings) -> dict[str, Any]:
         },
         "listing_field_against_text": ats_against_text(readers),
         "checked_by_a_person": {
-            "line": f"checked by a person: {len(checks)} of {DRAWN}",
+            "line": progress(len(checks), unavailable),
             "checked": len(checks),
             "planned": DRAWN,
+            "unavailable": unavailable,
             "agrees": sum(check.agrees for check in checks),
             "note": "Drawn by field, mostly stated values, so this is no rate over all fields. "
             "The import cannot prove that a person filled in the sheet.",

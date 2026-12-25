@@ -56,10 +56,17 @@ def refcheck_export() -> None:
     settings = load_settings()
     with explained():
         drawn = _drawn(settings)
-        postings = {posting.content_hash: posting for posting in build.load_postings(settings)}
-        urls = {opening.content_hash: opening.url for opening in read_openings(settings)}
-        path = refcheck.export(settings, drawn, postings, urls, load_guide(settings.prompts))
-    typer.echo(f"{path}: {len(drawn)} fields to check; see README.txt beside it")
+        postings, _ = build.find_postings(settings)
+        openings = read_openings(settings)
+        path = refcheck.export(settings, drawn, postings, openings, load_guide(settings.prompts))
+    gone = [row for row in drawn if row.content_hash not in postings]
+    if gone:
+        lost = {row.content_hash for row in gone}
+        for opening in openings:
+            if opening.content_hash in lost:
+                typer.echo(f"{refcheck.GONE}: {opening.opening_id}")
+        typer.echo(f"{len(gone)} of {len(drawn)} drawn fields cannot be checked; none was redrawn")
+    typer.echo(f"{path}: {len(drawn) - len(gone)} fields to check; see README.txt beside it")
 
 
 @refcheck_app.command("import")
@@ -68,8 +75,10 @@ def refcheck_import() -> None:
     settings = load_settings()
     with explained():
         text = (refcheck.folder(settings) / "sheet.csv").read_text("utf-8")
-        checks = refcheck.read_sheet(text, _drawn(settings))
+        drawn = _drawn(settings)
+        checks = refcheck.read_sheet(text, drawn)
+        gone = refcheck.unavailable(text, drawn)
         if not checks:
             raise ValueError("no row is filled in")
-        refcheck.store(settings, checks)
-    typer.echo(f"checked by a person: {len(checks)} of {refcheck.DRAWN}")
+        refcheck.store(settings, checks, gone)
+    typer.echo(refcheck.progress(len(checks), len(gone)))

@@ -19,13 +19,14 @@ from typing import Final, get_args
 from morning_read.config import Settings
 from morning_read.fields.read import Posting
 from morning_read.model_client import canonical_json, read_jsonl, write_file
-from morning_read.schemas import FieldName, ReaderField, RefCheck
+from morning_read.schemas import FieldName, Opening, ReaderField, RefCheck
 
 DRAWN: Final = 50
 COLUMNS: Final = (
     "number", "content_hash", "name", "value", "state", "quote", "title", "url", "text_file",
     "agrees", "note", "checked_by",
 )  # fmt: skip
+GONE: Final = "text no longer available"
 _AGENT: Final = re.compile(r"\bagent[-_]\w|\b(?:reader|adjudicator|judge|writer)-run-\d", re.I)
 HOW: Final = """How to fill in sheet.csv
 
@@ -36,7 +37,8 @@ by the rules in field_guide.md. Then fill three columns:
 - note: what is wrong, in your own words (optional; do not paste text from the posting)
 - checked_by: owner
 
-Leave rows empty that you have not checked. Then run `mr refcheck import`.
+Leave rows empty that you have not checked. A row whose `text_file` says "text no longer available"
+cannot be checked: leave it empty too, it is counted. Then run `mr refcheck import`.
 """
 
 
@@ -46,6 +48,10 @@ def folder(settings: Settings) -> Path:
 
 def checked_path(settings: Settings) -> Path:
     return settings.root / "evals" / "human" / "refcheck.jsonl"
+
+
+def unavailable_path(settings: Settings) -> Path:
+    return settings.root / "evals" / "human" / "refcheck_unavailable.jsonl"
 
 
 def draw(rows: Sequence[ReaderField], seed: int) -> list[ReaderField]:
@@ -79,7 +85,9 @@ def _value(row: ReaderField) -> str:
     return json.dumps(row.row()["value"], sort_keys=True, ensure_ascii=False)
 
 
-def _quote(row: ReaderField, posting: Posting) -> str:
+def _quote(row: ReaderField, posting: Posting | None) -> str:
+    if posting is None:
+        return ""
     if row.quote_ref:
         return posting.text[row.quote_ref.start : row.quote_ref.end]
     return {"title": posting.title, "location": posting.location}.get(row.ats_field or "", "")
@@ -94,10 +102,17 @@ def export(
     settings: Settings,
     drawn: Sequence[ReaderField],
     postings: Mapping[str, Posting],
-    urls: Mapping[str, str],
+    openings: Sequence[Opening],
     guide: str,
 ) -> Path:
-    """Write the sheet and the full texts under `work/`, which git ignores."""
+    """Write the sheet and the full texts under `work/`, which git ignores.
+
+    A drawn field whose posting is not in `postings` stays in the sheet and says so. Another field
+    in its place would change the draw.
+    """
+    about = {opening.content_hash: opening for opening in reversed(openings)}
+    if not any(row.content_hash in postings for row in drawn):
+        raise ValueError("no text of a drawn posting is on this disk; run `mr refetch` first")
     path = folder(settings) / "sheet.csv"
     if path.exists():
         raise ValueError(f"{path} exists; move it away first, so that no answer is lost")
@@ -105,10 +120,13 @@ def export(
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(COLUMNS)
     for number, row in enumerate(drawn, 1):
-        posting = postings[row.content_hash]
-        text_file = f"texts/{number:02d}.txt"
-        write_file(folder(settings) / text_file, posting.block + "\n")
-        shown = [_safe(_quote(row, posting)), _safe(posting.title), urls[row.content_hash]]
+        posting, opening = postings.get(row.content_hash), about[row.content_hash]
+        if posting:
+            text_file = f"texts/{number:02d}.txt"
+            write_file(folder(settings) / text_file, posting.block + "\n")
+        else:
+            text_file = f"{GONE}: {opening.opening_id}"
+        shown = [_safe(_quote(row, posting)), _safe(opening.title), opening.url]
         writer.writerow(
             [
                 number,
@@ -154,6 +172,8 @@ def read_sheet(
             raise ValueError(f"{where}: marked synthetic; only a real check may be imported")
         if not (cell["agrees"] or cell["checked_by"] or cell["note"]):
             continue
+        if cell["text_file"].startswith(GONE):
+            raise ValueError(f"{where}: {GONE}, so this field cannot be checked; leave it empty")
         if any(_AGENT.search(cell[name]) for name in ("agrees", "note", "checked_by")):
             raise ValueError(f"{where}: names an agent; only a person may fill in the sheet")
         if cell["checked_by"] != "owner":
@@ -177,10 +197,33 @@ def read_sheet(
     return [found[key] for key in sorted(found)]
 
 
-def store(settings: Settings, checks: Sequence[RefCheck]) -> None:
+def unavailable(text: str, drawn: Sequence[ReaderField]) -> list[dict[str, str]]:
+    """The drawn fields that the sheet lists as having no text any more."""
+    wanted = {(row.content_hash, row.name) for row in drawn}
+    rows = csv.DictReader(io.StringIO(text.removeprefix("\ufeff")))
+    gone = {(r["content_hash"], r["name"]) for r in rows if r["text_file"].startswith(GONE)}
+    return [{"content_hash": key[0], "name": key[1]} for key in sorted(gone & wanted)]
+
+
+def store(
+    settings: Settings, checks: Sequence[RefCheck], gone: Sequence[Mapping[str, str]]
+) -> None:
     write_file(checked_path(settings), "".join(canonical_json(row.row()) + "\n" for row in checks))
+    write_file(
+        unavailable_path(settings), "".join(canonical_json(dict(row)) + "\n" for row in gone)
+    )
 
 
 def load(settings: Settings) -> list[RefCheck]:
     """What the owner has checked so far. Empty until the owner imports a sheet."""
     return [RefCheck.model_validate(row) for row in read_jsonl(checked_path(settings))]
+
+
+def load_unavailable(settings: Settings) -> int:
+    """How many drawn fields could not be checked, because their text was gone at the export."""
+    return len(read_jsonl(unavailable_path(settings)))
+
+
+def progress(checked: int, gone: int) -> str:
+    line = f"checked by a person: {checked} of {DRAWN}"
+    return f"{line}, {gone} unavailable" if gone else line

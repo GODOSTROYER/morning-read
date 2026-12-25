@@ -8,10 +8,11 @@ from pathlib import Path
 import pytest
 
 from morning_read import cli_fields
+from morning_read.capture import raw_paths
 from morning_read.config import SEED, Settings, load_settings
 from morning_read.corpus import read_openings
 from morning_read.fields import refcheck
-from morning_read.fields.build import build, load_postings, save
+from morning_read.fields.build import build, find_postings, save
 from morning_read.fields.rules import FIELDS
 from morning_read.schemas import ReaderField
 
@@ -26,9 +27,8 @@ def drawn(recorded: Settings) -> list[ReaderField]:
 
 
 def sheet(settings: Settings, drawn: list[ReaderField]) -> tuple[Path, Rows]:
-    postings = {posting.content_hash: posting for posting in load_postings(settings)}
-    urls = {opening.content_hash: opening.url for opening in read_openings(settings)}
-    path = refcheck.export(settings, drawn, postings, urls, "guide")
+    postings, _ = find_postings(settings)
+    path = refcheck.export(settings, drawn, postings, read_openings(settings), "guide")
     return path, list(csv.DictReader(io.StringIO(path.read_text())))
 
 
@@ -114,6 +114,74 @@ def test_the_command_refuses_synthetic_and_empty_sheets(
     path.write_text(filled(list(csv.DictReader(io.StringIO(path.read_text())))))
     assert run.invoke(cli_fields.app, ["refcheck", "import"]).exit_code == 2
     assert not refcheck.checked_path(recorded).exists()
+
+
+def lose_text(settings: Settings, content_hash: str) -> None:
+    raw_paths(settings, content_hash)[0].unlink()
+
+
+def test_the_export_needs_only_the_texts_of_the_drawn_postings(
+    drawn: list[ReaderField], recorded: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from typer.testing import CliRunner
+
+    kept = drawn[0].content_hash
+    few = [row for row in drawn if row.content_hash == kept]
+    others = {row.content_hash for row in drawn} - {kept}
+    assert others
+    for content_hash in others:
+        lose_text(recorded, content_hash)
+    monkeypatch.setattr(cli_fields, "load_settings", lambda: recorded)
+    monkeypatch.setattr(cli_fields, "_drawn", lambda settings: few)
+    done = CliRunner().invoke(cli_fields.app, ["refcheck", "export"])
+    assert done.exit_code == 0 and refcheck.GONE not in done.output
+    rows = list(csv.DictReader(io.StringIO((refcheck.folder(recorded) / "sheet.csv").read_text())))
+    assert [row["name"] for row in rows] == [row.name for row in few]
+
+
+def test_a_drawn_field_whose_text_is_gone_is_listed_and_never_redrawn(
+    drawn: list[ReaderField], recorded: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from typer.testing import CliRunner
+
+    lost = drawn[0].content_hash
+    count = sum(row.content_hash == lost for row in drawn)
+    assert 0 < count < len(drawn)
+    openings = [o.opening_id for o in read_openings(recorded) if o.content_hash == lost]
+    lose_text(recorded, lost)
+    monkeypatch.setattr(cli_fields, "load_settings", lambda: recorded)
+    run = CliRunner()
+    done = run.invoke(cli_fields.app, ["refcheck", "export"])
+    assert done.exit_code == 0
+    assert f"{count} of {len(drawn)}" in done.output and openings[0] in done.output
+
+    path = refcheck.folder(recorded) / "sheet.csv"
+    rows = list(csv.DictReader(io.StringIO(path.read_text())))
+    assert [(r["content_hash"], r["name"]) for r in rows] == [
+        (r.content_hash, r.name) for r in drawn
+    ]
+    for number, row in enumerate(rows, 1):
+        gone = row["content_hash"] == lost
+        assert row["text_file"].startswith(refcheck.GONE) == gone
+        assert (openings[0] in row["text_file"]) == gone
+        assert (refcheck.folder(recorded) / f"texts/{number:02d}.txt").exists() != gone
+
+    text = path.read_text()
+    assert len(refcheck.unavailable(text, drawn)) == count
+    refcheck.store(recorded, [], refcheck.unavailable(text, drawn))
+    assert refcheck.load(recorded) == [] and refcheck.load_unavailable(recorded) == count
+
+    first = next(row for row in rows if row["content_hash"] == lost)
+    with pytest.raises(ValueError, match="cannot be checked"):
+        refcheck.read_sheet(filled([first]), drawn, accept_synthetic=True)
+
+
+def test_an_export_without_any_text_is_refused(
+    drawn: list[ReaderField], recorded: Settings
+) -> None:
+    with pytest.raises(ValueError, match="mr refetch"):
+        refcheck.export(recorded, drawn, {}, read_openings(recorded), "guide")
+    assert not (refcheck.folder(recorded) / "sheet.csv").exists()
 
 
 def test_a_cell_from_a_posting_never_runs_as_a_formula() -> None:
