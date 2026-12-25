@@ -10,11 +10,12 @@ from typing import Final
 import numpy as np
 
 from morning_read import reasons
-from morning_read.checks import FAIL, PASS, references
+from morning_read.checks import DEPENDS, FAIL, PASS, references
 from morning_read.exposure import STAGES
 from morning_read.schemas import CheckName, CheckResult, MergedField, Opening
 from morning_read.web import words
 from morning_read.web.demo import NEW, OLD, Week
+from morning_read.web.quotes import quotes
 
 UNRANKED: Final = "unranked"
 """Passed the checks, in a copy that has no model to rank it."""
@@ -100,6 +101,11 @@ def outcome(week: Week, rule: str, opening: int, morning: int) -> Outcome:
     stage = stage_of(week, rule, opening, morning)
     codes = check_codes(week, rule, opening, morning)
     row = week.events[rule].get((morning, job.opening_id))
+    waits = [name for name in reasons.ORDER if codes[name] == DEPENDS]
+    if stage == "unknown_hold" and waits and not (row and row.action == "ASK"):
+        about = listed([reasons.ABOUT[name] for name in waits])
+        text = f"Held back: it depends on a change you have not confirmed, about your {about}."
+        return Outcome(rule, stage, "HOLD", text, None, None, blockers(codes))
     if row is not None:
         told = reasons.tell(row, job, fields, week.prefs)
         return Outcome(
@@ -159,12 +165,13 @@ def highlighted(span: str, name: CheckName) -> tuple[str, str, str]:
     return span[: found.start()], found[0], span[found.end() :]
 
 
-def build(week: Week, opening: int, morning: int) -> Trace:
+def build(week: Week, opening: int, morning: int, new: str = NEW) -> Trace:
+    """`new` is the rule to set beside today's."""
     corpus = week.scene.corpus
     job, fields = corpus.openings[opening], corpus.fields[opening]
-    codes = {rule: check_codes(week, rule, opening, morning) for rule in (OLD, NEW)}
-    outcomes = tuple(outcome(week, rule, opening, morning) for rule in (OLD, NEW))
-    focus = _focus(codes)
+    codes = {rule: check_codes(week, rule, opening, morning) for rule in (OLD, new)}
+    outcomes = tuple(outcome(week, rule, opening, morning) for rule in (OLD, new))
+    focus = _focus(codes[OLD], codes[new])
     field = fields.get(reasons.FIELD_OF.get(focus, ""))
     checked = _results(week, codes, opening, morning)
     steps = {
@@ -173,8 +180,9 @@ def build(week: Week, opening: int, morning: int) -> Trace:
     }
     rows = tuple(
         CheckRow(
-            name, words.CHECK[name], steps[OLD][name].posting, steps[OLD][name].person_quotes,
-            (steps[OLD][name].result, steps[NEW][name].result),
+            name, words.CHECK[name], steps[OLD][name].posting,
+            _said(week, checked[OLD][name].pref_ref),
+            (steps[OLD][name].result, steps[new][name].result),
         )
         for name in reasons.ORDER
     )  # fmt: skip
@@ -185,10 +193,15 @@ def build(week: Week, opening: int, morning: int) -> Trace:
     )  # fmt: skip
 
 
-def _focus(codes: Mapping[str, Mapping[CheckName, int]]) -> CheckName:
+def _said(week: Week, pref_ref: str | None) -> tuple[str, ...]:
+    """The person's words behind a check, as the panel of what is known has them."""
+    ids = (pref_ref or "").split(",")
+    return quotes([week.prefs[event_id] for event_id in ids if event_id in week.prefs])
+
+
+def _focus(old: Mapping[CheckName, int], new: Mapping[CheckName, int]) -> CheckName:
     """The check worth looking at: where the rules differ, else what stops it, else what is
     open, else the years asked for."""
-    old, new = codes[OLD], codes[NEW]
     differ = [name for name in reasons.ORDER if old[name] != new[name]]
     stopped = [name for name in reasons.ORDER if old[name] == FAIL]
     unsettled = [name for name in reasons.ORDER if old[name] != PASS]
@@ -230,7 +243,8 @@ def _headline(
     if old.verb == new.verb:
         parts.append(f"Either rule {old.verb}.")
     else:
-        parts.append(f"Today's rule {old.verb}. A looser rule {new.verb}. Which rule is right?")
+        other = "A looser rule" if new.rule == NEW else "The other rule"
+        parts.append(f"Today's rule {old.verb}. {other} {new.verb}. Which rule is right?")
     return " ".join(parts)
 
 

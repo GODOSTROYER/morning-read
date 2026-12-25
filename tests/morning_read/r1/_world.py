@@ -6,10 +6,16 @@ THE NUMBERS IN THE REPORT ARE MADE UP. They are not results of anything.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from functools import cache
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 import numpy as np
 
+from morning_read import build_db, db
+from morning_read.config import Settings
+from morning_read.fields.rules import RulesReader
 from morning_read.prefs.state import current_state
 from morning_read.schemas import PrefEvent
 from morning_read.web.demo import NEW, OLD, Demo, PersonInfo
@@ -39,6 +45,21 @@ EVIDENCE: dict[str, Any] = {
 """Made up, like the report."""
 
 
+READER = RulesReader.load(made.ROOT / "data")
+
+
+@cache
+def recorded() -> dict[str, db.MessageAnswer]:
+    """The committed example messages and what a model read in them, as the build stores them."""
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "morning.sqlite"
+        build_db.build(Settings(made.ROOT), path)
+        connection = db.connect(path)
+        found = [db.find_message(connection, text) for text in db.example_messages(connection)]
+        connection.dispose()
+    return {db.message_key(answer.text): answer for answer in found if answer}
+
+
 def people(count: int = 60) -> dict[str, tuple[PrefEvent, ...]]:
     return made.random_people(3, count)
 
@@ -62,6 +83,7 @@ def demo(*, with_model: bool = True, with_report: bool = True) -> Demo:
     world = Demo(
         corpus, stored, info(stored), made.CAPTURE, "invented", made.POLICIES,
         made.model() if with_model else None, None, labels if with_model else {},
+        reader=READER, messages=recorded(),
     )  # fmt: skip
     if with_report:
         world.report = Report.model_validate(report(world))

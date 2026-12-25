@@ -36,6 +36,54 @@
 <p><span data-fact>{{ words.ONE_DRAW }}</span> The share that do: {{ measured_value(measured.promise) }}.</p>
 {% endmacro %}
 
+{% macro checks(trace, old, new) %}
+<table class="stack checks">
+  <thead><tr><th scope="col">Check</th><th scope="col">The posting</th><th scope="col">The person said</th>
+    <th scope="col">{{ words.RULES[old] }}</th><th scope="col">{{ words.RULES[new] }}</th></tr></thead>
+  <tbody>
+  {% for row in trace.rows %}
+  <tr{% if row.check == trace.focus %} class="focus"{% endif %}>
+    <th scope="row">{{ row.name }}</th>
+    <td data-label="The posting">{{ row.posting }}</td>
+    <td data-label="The person said">{% for quote in row.person_quotes %}<span class="said">{{ quote }}</span> {% else %}Nothing about this{% endfor %}</td>
+    {% for result in row.results %}
+    <td data-label="{{ words.RULES[(old, new)[loop.index0]] }}"><span class="result {{ result }}">{{ words.RESULT[result] }}</span></td>
+    {% endfor %}
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="quiet">{{ words.RULES[old] }}: {{ words.RULE_MEANS[old] }} {{ words.RULES[new] }}: {{ words.RULE_MEANS[new] }} {{ words.BRACKETS }}</p>
+{% endmacro %}
+
+{% macro sides(trace) %}
+<div class="sides">
+{% for outcome in trace.outcomes %}
+  <section class="side" aria-label="{{ words.RULES[outcome.rule] }}">
+    <h3>{{ words.RULES[outcome.rule] }} {{ action(outcome) }}</h3>
+    <p>{{ outcome.reason }}</p>
+    {% if outcome.check_this %}<p class="check">{{ outcome.check_this }}</p>{% endif %}
+    {% if outcome.question %}<p class="check">{{ outcome.question }}</p>{% endif %}
+  </section>
+{% endfor %}
+</div>
+{% endmacro %}
+
+{% macro sample(people, id) %}
+{% for person in people %}<option value="{{ person.person_id }}"{% if person.person_id == id %} selected{% endif %}>{{ person.name }}</option>
+{% endfor %}
+{% endmacro %}
+
+{% macro controls(chosen) %}
+<form class="controls" id="controls" action="/changes/explore" method="get">
+  {% for name, control in controls.items() %}
+  <p><label for="{{ name }}">{{ control.title }}</label>
+  <select id="{{ name }}" name="{{ name }}" data-fact>{% for value, said in control.choices.items() %}<option value="{{ value }}"{% if chosen[name] == value %} selected{% endif %}>{{ said }}</option>{% endfor %}</select></p>
+  {% endfor %}
+  <button type="submit">Try this rule</button>
+</form>
+{% endmacro %}
+
 {% macro four(numbers) %}
 <section class="four" aria-labelledby="four-title">
   <h2 id="four-title">Four numbers test this</h2>
@@ -70,9 +118,9 @@
 {% if outcome.action %}<span class="action {{ outcome.action | lower }}">{{ words.ACTION[outcome.action] }}</span>{% else %}<span class="action">Not ranked</span>{% endif %}
 {% endmacro %}
 
-{% macro job(card, person_id, day) %}
+{% macro job(card, person_id, day, rule="", visit="") %}
 <li class="job">
-  <h3><a href="/?person={{ person_id }}&amp;opening={{ card.opening.opening_id | urlencode }}&amp;day={{ day }}">{{ card.opening.title }}</a></h3>
+  <h3><a href="/?person={{ person_id }}&amp;opening={{ card.opening.opening_id | urlencode }}&amp;day={{ day }}{% if rule %}&amp;rule={{ rule }}{% endif %}{% if visit %}&amp;visit={{ visit }}{% endif %}">{{ card.opening.title }}</a></h3>
   <p class="company">{{ card.opening.company }}</p>
   <p>{{ card.outcome.reason }}</p>
   {% if card.outcome.check_this %}<p class="check">{{ card.outcome.check_this }}</p>{% endif %}

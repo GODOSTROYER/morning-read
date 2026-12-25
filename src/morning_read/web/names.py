@@ -10,7 +10,11 @@ import re
 from collections.abc import Mapping
 from typing import Final
 
-RULES: Final[Mapping[str, str]] = {"base": "today's rule", "stretch-1y": "looser rule"}
+from morning_read.web import words
+
+RULES: Final[Mapping[str, str]] = {
+    policy: name[:1].lower() + name[1:] for policy, name in words.RULES.items()
+}
 PARTS: Final[Mapping[str, str]] = {
     # What is measured
     "bad_morning_rate": "mornings with a bad job",
@@ -62,6 +66,7 @@ PARTS: Final[Mapping[str, str]] = {
     "rules_only": "simple fixed rules",
     "reference_fields_checked": "reference fields checked by a person",
     "human_labels": "grades from people",
+    "evaluation_runs": "times the people tested were scored",
     "recorded_cues": "added cues, recorded reading",
     "recorded_cues_repeat": "added cues, second recorded reading",
     "rules_cues": "added cues, simple fixed rules",

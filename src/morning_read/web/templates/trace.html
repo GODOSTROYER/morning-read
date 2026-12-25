@@ -5,6 +5,7 @@
 <div class="facts">
 <p class="kicker">{{ trace.opening.title }}, {{ trace.opening.company }}</p>
 <h1>{{ trace.headline }}</h1>
+{% if clean %}<p class="note">{{ words.CLEAN_START }}</p>{% elif visit %}<p class="quiet">With the answers you changed. Nothing is saved.</p>{% endif %}
 {% if unchanged %}<p class="note">The two rules read the years differently here. The decision did not change.</p>{% endif %}
 
 <ol class="steps">
@@ -25,43 +26,18 @@
   <li>
     <h2>What each rule makes of it</h2>
     <p>{{ trace.week.person.name }} is an invented person.
-      <a href="/morning/{{ trace.week.person.person_id }}?day={{ trace.morning }}">See their morning</a></p>
-    <table class="stack checks">
-      <thead><tr><th scope="col">Check</th><th scope="col">The posting</th><th scope="col">The person said</th>
-        <th scope="col">{{ words.RULES[old] }}</th><th scope="col">{{ words.RULES[new] }}</th></tr></thead>
-      <tbody>
-      {% for row in trace.rows %}
-      <tr{% if row.check == trace.focus %} class="focus"{% endif %}>
-        <th scope="row">{{ row.name }}</th>
-        <td data-label="The posting">{{ row.posting }}</td>
-        <td data-label="The person said">{% for quote in row.person_quotes %}<span class="said">“{{ quote }}”</span> {% else %}Nothing about this{% endfor %}</td>
-        {% for result in row.results %}
-        <td data-label="{{ words.RULES[(old, new)[loop.index0]] }}"><span class="result {{ result }}">{{ words.RESULT[result] }}</span></td>
-        {% endfor %}
-      </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-    <p class="quiet">{{ words.RULES[old] }}: {{ words.RULE_MEANS[old] }} {{ words.RULES[new] }}: {{ words.RULE_MEANS[new] }}</p>
+      <a href="/morning/{{ trace.week.person.person_id }}?day={{ trace.morning }}{% if visit %}&amp;visit={{ visit }}{% endif %}">See their morning</a></p>
+    {{ m.checks(trace, old, new) }}
   </li>
   <li>
     <h2>What {{ trace.week.person.name }} would read</h2>
     <p class="quiet">On {{ dates[trace.morning - 1] | day }}, morning {{ trace.morning }} of {{ dates | length }}.</p>
-    <div class="sides">
-    {% for outcome in trace.outcomes %}
-      <section class="side" aria-label="{{ words.RULES[outcome.rule] }}">
-        <h3>{{ words.RULES[outcome.rule] }} {{ m.action(outcome) }}</h3>
-        <p>{{ outcome.reason }}</p>
-        {% if outcome.check_this %}<p class="check">{{ outcome.check_this }}</p>{% endif %}
-        {% if outcome.question %}<p class="check">{{ outcome.question }}</p>{% endif %}
-      </section>
-    {% endfor %}
-    </div>
+    {{ m.sides(trace) }}
     {% if not ranked %}<p class="note">{{ no_model }}</p>{% endif %}
   </li>
 </ol>
 {% if by_default %}<details class="how"><summary>How this job was chosen</summary><p>{{ words.HOW_CHOSEN }}</p></details>{% endif %}
-<p><a class="button" href="/changes">See what the looser rule does to everyone</a></p>
+<p><a class="button" href="{{ "/changes" if new == "stretch-1y" else "/changes/" ~ new }}">See what this rule does to everyone</a></p>
 </div>
 {{ m.four(numbers) }}
 {% endblock %}

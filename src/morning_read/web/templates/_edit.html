@@ -1,0 +1,105 @@
+{# What is said back after a step, and the ways to change what is known. #}
+{% macro reply_to(reply, view, id, m, visit) %}
+<section id="reply" class="reply" aria-labelledby="reply-title" role="status">
+  <h2 id="reply-title">{{ "Done" if reply.changed or reply.waiting else "What I made of that" }}</h2>
+  {% if reply.read_by %}<p class="read-by">{{ reply.read_by }}</p>{% endif %}
+  {% if reply.note %}<p>{{ reply.note }}</p>{% endif %}
+  {% if reply.changed %}<p>Changed:</p><ul class="text">{% for line in reply.changed %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+  {% if reply.waiting %}<p>Possible change, not made yet:</p><ul class="text">{% for line in reply.waiting %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+  {% if reply.already %}<p>I have this already:</p><ul class="text">{% for line in reply.already %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+  {% if reply.reason_dropped %}<p>You gave a private reason. I kept the limit, but the reason not kept.</p>{% endif %}
+  {% if reply.problems %}<ul class="text">{% for line in reply.problems %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+  {% if reply.cut %}<p data-fact>Only the first 2,000 characters were read.</p>{% endif %}
+  {% if reply.not_understood %}
+  <p>I did not understand: {% for phrase in reply.not_understood %}“{{ phrase }}”{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+  {% elif reply.nothing and not reply.reason_dropped %}<p>I found nothing to change in that.</p>
+  {% endif %}
+  {% if reply.not_understood or reply.problems or reply.nothing %}<p><a href="#edit-form">Change it in the form</a></p>{% endif %}
+  {% if view.waiting %}<p>{{ view.waiting }} of today's jobs {{ "waits" if view.waiting == 1 else "wait" }} for your answer. Until then, only jobs that suit you either way are sent.</p>{% endif %}
+  {% if reply.gone %}
+  <div id="gone"><h3>No longer in today's list</h3>
+  <ul class="jobs">{% for card in reply.gone %}{{ m.job(card, id, view.number, "", visit) }}{% endfor %}</ul></div>
+  {% endif %}
+  {% if reply.new %}
+  <p>New in today's list: {% for card in reply.new %}{{ card.opening.title }} at {{ card.opening.company }}{% if not loop.last %}; {% endif %}{% endfor %}.</p>
+  {% elif (reply.changed or reply.waiting) and not reply.gone %}<p>Today's list stays as it was.</p>
+  {% endif %}
+</section>
+{% endmacro %}
+
+{% macro hidden(view, visit) %}
+<input type="hidden" name="day" value="{{ view.number }}"><input type="hidden" name="rule" value="{{ view.rule }}">
+<input type="hidden" name="visit" value="{{ visit }}">
+{% endmacro %}
+
+{% macro question(view, id, visit) %}
+<form class="answers" action="/api/morning/{{ id }}/edit" method="post">
+  {{ hidden(view, visit) }}
+  <input type="hidden" name="event" value="{{ view.ask.question.event_id }}">
+  <button type="submit" name="answer" value="yes">{{ view.ask.yes }}</button>
+  <button type="submit" name="answer" value="no" class="second">{{ view.ask.no }}</button>
+</form>
+{% endmacro %}
+
+{% macro ticks(name, title, values, form) %}
+<fieldset><legend>{{ title }}</legend>
+  <input type="hidden" name="boxes" value="{{ name }}">
+  {% for value in values %}
+  <label class="tick"><input type="checkbox" name="{{ name }}" value="{{ value }}"{% if value in form.ticked[name] %} checked{% endif %}> {{ words.CHOICE[value] }}</label>
+  {% endfor %}
+</fieldset>
+{% endmacro %}
+
+{% macro choose(name, title, form) %}
+<p><label for="{{ name }}">{{ title }}</label>
+<select id="{{ name }}" name="{{ name }}">
+{% for value, said in (("", "Not said"), ("yes", "Yes"), ("no", "No")) %}<option value="{{ value }}"{% if form.text[name] == value %} selected{% endif %}>{{ said }}</option>
+{% endfor %}</select></p>
+{% endmacro %}
+
+{% macro write(name, title, form, kind="text") %}
+<p><label for="{{ name }}">{{ title }}</label>
+<input id="{{ name }}" name="{{ name }}" type="{{ kind }}"{% if kind == "number" %} min="0" step="any"{% endif %} value="{{ form.text[name] }}" autocomplete="off"></p>
+{% endmacro %}
+
+{% macro tell(view, id, visit, examples, form, choices, reply, can_undo) %}
+<section id="tell" class="tell" aria-labelledby="tell-title">
+  <h2 id="tell-title">Tell me what changed</h2>
+  <form action="/api/morning/{{ id }}/edit" method="post">
+    {{ hidden(view, visit) }}
+    <label for="message">Your message</label>
+    <textarea id="message" name="message" rows="3" autocomplete="off" aria-describedby="message-note"></textarea>
+    <p id="message-note" class="quiet">{{ words.NOT_YOURS }}</p>
+    <button type="submit">Read this message</button>
+  </form>
+  {% if can_undo %}
+  <form action="/api/morning/{{ id }}/undo" method="post">{{ hidden(view, visit) }}<button type="submit" class="second undo">Undo the last change</button></form>
+  {% endif %}
+  {% if examples %}
+  <h3>Or try an example</h3>
+  <p class="quiet">A model read these in advance. Simple rules read what you type yourself.</p>
+  <form class="chips" action="/api/morning/{{ id }}/edit" method="post">
+    {{ hidden(view, visit) }}
+    {% for key, text in examples %}<button type="submit" name="example" value="{{ key }}" class="chip" data-fact>{{ text }}</button>
+    {% endfor %}
+  </form>
+  {% endif %}
+  <details id="edit-form"{% if reply and (reply.not_understood or reply.problems or reply.nothing) %} open{% endif %}><summary>Change it in a form</summary>
+  <form action="/api/morning/{{ id }}/edit" method="post">
+    {{ hidden(view, visit) }}<input type="hidden" name="form" value="1">
+    {{ write("home_city", "City", form) }}
+    {{ write("cities_ok", "Cities you would work in, with commas", form) }}
+    {{ choose("relocation", "Willing to move", form) }}
+    {{ ticks("work_modes_ok", "Ways of working", choices.work_modes_ok, form) }}
+    {{ write("pay_floor_lpa", "Lowest pay, lakh a year", form, "number") }}
+    {{ write("years_experience", "Years of experience", form, "number") }}
+    {{ ticks("role_families", "Kinds of role", choices.role_families, form) }}
+    {{ ticks("employment_types_ok", "Kinds of employment", choices.employment_types_ok, form) }}
+    {{ write("excluded_companies", "Companies to leave out, with commas", form) }}
+    {{ choose("stretch_ok", "Open to a stretch role", form) }}
+    <p class="quiet">An empty answer, or no box ticked, means no limit. {{ words.NOT_YOURS }}</p>
+    <button type="submit">Use these answers</button>
+  </form></details>
+  <p class="quiet">Your edits are kept in memory for an hour at most and are never written down. Reload the page to start over.</p>
+</section>
+{% endmacro %}

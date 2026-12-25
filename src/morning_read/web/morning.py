@@ -8,11 +8,13 @@ from typing import Final
 
 import numpy as np
 
-from morning_read import reasons
-from morning_read.prefs.state import LABELS, Fact, plain_value
+from morning_read import engine, reasons
+from morning_read.checks import DEPENDS, FAIL, Resolve
+from morning_read.prefs.state import LABELS, Fact, Question, plain_value
 from morning_read.schemas import CheckName, Opening, PrefEvent, PrefName
 from morning_read.web import words
 from morning_read.web.demo import Week
+from morning_read.web.quotes import quotes
 from morning_read.web.trace import Outcome, blockers, check_codes, outcome, stage_of
 
 LISTED: Final = 12
@@ -43,6 +45,18 @@ class Known:
 
 
 @dataclass(frozen=True)
+class Ask:
+    """A change that waits for a yes or a no."""
+
+    question: Question
+    aloud: bool
+    """Whether to ask: two wishes contradict each other, or the answer changes today's list."""
+    change: str
+    yes: str
+    no: str
+
+
+@dataclass(frozen=True)
 class MorningView:
     week: Week
     rule: str
@@ -61,7 +75,9 @@ class MorningView:
     """On an empty morning, the job that came nearest."""
     known: tuple[Known, ...]
     not_known: tuple[str, ...]
-    question: str | None
+    ask: Ask | None
+    waiting: int
+    """How many of today's jobs wait for that answer."""
 
 
 def build(week: Week, rule: str, morning: int) -> MorningView:
@@ -109,8 +125,44 @@ def build(week: Week, rule: str, morning: int) -> MorningView:
         ruled_out=_groups(week, rule, morning, failed, card),
         repeats=len(at("repeat")), closest=closest, known=known(week),
         not_known=tuple(LABELS[n] for n in LABELS if n not in week.state.facts),
-        question=week.state.question.text if week.state.question else None,
+        ask=ask(week, rule, morning),
+        waiting=sum(
+            DEPENDS in codes.values() and FAIL not in codes.values()
+            for o in at("unknown_hold", "gate_ask")
+            for codes in [check_codes(week, rule, o, morning)]
+        ),
     )  # fmt: skip
+
+
+def ask(week: Week, rule: str, morning: int) -> Ask | None:
+    question, run = week.state.question, week.ruled[rule].run
+    if question is None:
+        return None
+    event = next(e for e in week.state.pending if e.event_id == question.event_id)
+    if question.kind == "conflict":
+        yes, no = f"Allow {plain_value(event.value)}", "Keep the earlier rule"
+    else:
+        verb = {"set": "change", "add": "add", "remove": "drop"}[event.op]
+        yes, no = f"Yes, {verb} it", "No, leave it as it is"
+    aloud = (
+        question.kind == "conflict"
+        or run is None
+        or engine.answer_changes_list(run, week.person.person_id, morning)
+    )
+    return Ask(question, aloud, wish(event, week.scene.corpus.resolve), yes, no)
+
+
+def wish(event: PrefEvent, resolve: Resolve) -> str:
+    """A change as it was asked for: "City: Jaipur, India", "Kinds of employment: add contract"."""
+    said = _place(event.field, plain_value(event.value), resolve)
+    verb = {"set": "", "add": "add ", "remove": "drop "}[event.op]
+    return f"{_capital(LABELS[event.field])}: {verb}{said if verb else _capital(said)}"
+
+
+def _place(name: PrefName, text: str, resolve: Resolve) -> str:
+    """Someone's city with its country, so that nobody has to guess which one was meant."""
+    found = resolve(text) if name == "home_city" else None
+    return f"{text}, {found.country}" if found and found.city and found.country else text
 
 
 def nearest_first(week: Week, openings: Sequence[int], rule: str, morning: int) -> list[int]:
@@ -143,33 +195,23 @@ def known(week: Week) -> tuple[Known, ...]:
     order = list(LABELS)
     facts = sorted(week.state.facts.items(), key=lambda item: order.index(item[0]))
     return tuple(
-        Known(_capital(LABELS[name]), _value(name, fact), quotes(fact.sources))
+        Known(
+            _capital(LABELS[name]), value_words(name, fact, week.scene.corpus.resolve),
+            quotes(fact.sources),
+        )
         for name, fact in facts
-    )
+    )  # fmt: skip
 
 
 def _capital(text: str) -> str:
     return text[:1].upper() + text[1:]
 
 
-def _value(name: PrefName, fact: Fact) -> str:
+def value_words(name: PrefName, fact: Fact, resolve: Resolve) -> str:
     out = f"not {plain_value(list(fact.ruled_out))}" if fact.ruled_out else ""
     if fact.value is None:
         return _capital(out)
-    if name == "years_experience" and isinstance(fact.value, float):
+    if name == "years_experience" and isinstance(fact.value, int | float):
         return words.years(fact.value)
-    text = _capital(plain_value(fact.value))
+    text = _place(name, _capital(plain_value(fact.value)), resolve)
     return f"{text}; {out}" if out else text
-
-
-def quotes(sources: Sequence[PrefEvent]) -> tuple[str, ...]:
-    """The person's words behind a fact. Where a private reason was dropped, that is said."""
-    found = []
-    for event in sources:
-        if event.source_quote:
-            found.append(f"“{event.source_quote}”")
-        if event.reason_dropped:
-            found.append(reasons.NOT_KEPT)
-        elif not event.source_quote:
-            found.append("no quote kept")
-    return tuple(dict.fromkeys(found))

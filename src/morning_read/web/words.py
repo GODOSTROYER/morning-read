@@ -8,10 +8,21 @@ from typing import Final
 
 from morning_read.schemas import CheckName
 
-RULES: Final[Mapping[str, str]] = {"base": "Today's rule", "stretch-1y": "Looser rule"}
+RULES: Final[Mapping[str, str]] = {
+    "base": "Today's rule",
+    "stretch-1y": "Looser rule",
+    "stretch-1y-opt-in": "Looser rule, only for those who asked",
+    "pay-unstated-holds": "Jobs that do not state pay are held",
+    "panel-cap-12": "One job goes to at most 12 people",
+}
 RULE_MEANS: Final[Mapping[str, str]] = {
     "base": "Someone short of the stated minimum years is ruled out.",
     "stretch-1y": "Someone up to one year short of the stated minimum is no longer ruled out.",
+    "stretch-1y-opt-in": "Up to one year short is no longer ruled out for someone who said they "
+    "want a stretch.",
+    "pay-unstated-holds": "For someone with a lowest pay, a job that does not state its pay is "
+    "held back.",
+    "panel-cap-12": "On one morning, the same job goes to at most 12 people.",
 }
 CHECK: Final[Mapping[CheckName, str]] = {
     "experience": "Years of experience",
@@ -22,6 +33,19 @@ CHECK: Final[Mapping[CheckName, str]] = {
     "employment_type": "Kind of employment",
     "excluded_company": "Companies to leave out",
 }
+CHOICE: Final[Mapping[str, str]] = {
+    "onsite": "On site",
+    "hybrid": "Hybrid",
+    "remote": "Remote",
+    "full_time": "Full-time",
+    "part_time": "Part-time",
+    "internship": "Internship",
+    "contract": "Contract",
+    "software": "Software",
+    "data_ml": "Data and machine learning",
+    "product": "Product",
+    "gtm": "Sales and marketing",
+}
 RESULT: Final[Mapping[str, str]] = {"pass": "Fits", "fail": "Rules it out", "unknown": "Not clear"}
 ACTION: Final[Mapping[str, str]] = {"SEND": "Send", "ASK": "Ask first", "HOLD": "Hold back"}
 
@@ -31,16 +55,31 @@ ALWAYS: Final = (
     "Synthetic people. Real public postings. Mornings rebuilt from one capture. "
     "Fit scored by code; human labels {labels} planned."
 )
-INVENTED_POSTINGS: Final = (
-    "Synthetic people. Invented postings. Mornings rebuilt from one capture. "
-    "Fit scored by code; human labels {labels} planned."
-)
+INVENTED_POSTINGS: Final = ALWAYS.replace("Real public", "Invented")
+BY_MODEL: Final = ("Fit scored by code", "Judged by a model")
+"""What the line above says once the model judge has graded the rule change."""
+
+NOT_YOURS: Final = "Don't enter real personal details. Nothing is saved."
+"""Beside every text box."""
+RECORDED: Final = "Read by a model earlier (recorded)"
+JUST_NOW: Final = "Read by simple rules just now"
+RULES_ONLY: Final = "Read by rules only; no model was used."
+CLEAN_START: Final = "This is a clean start. Your edits were not saved."
+NOTHING_TO_UNDO: Final = "There is nothing to take back."
+BY_FORM: Final = "chosen in the form"
+BRACKETS: Final = "Words in [brackets] were removed before reading."
 
 VERDICT: Final[Mapping[str, str]] = {
     "SHIP": "Harm, if any, is within the allowed margin.",
     "BLOCK": "The harm is large enough to measure.",
     "NOT ENOUGH EVIDENCE": "These people and mornings do not settle whether the change does harm.",
     "NO CHANGE": "No job was added or dropped for anyone.",
+}
+SECONDARY: Final[Mapping[str, str]] = {
+    "Secondary: harm found": "The harm is large enough to measure, also after allowing for three "
+    "rules tested side by side.",
+    "Secondary: within the margins": "Harm, if any, is within the allowed margin.",
+    "Secondary: not enough evidence": "These people and mornings do not settle whether it does harm.",
 }
 FIRED: Final[Mapping[str, str]] = {
     "B1": "A job was sent that breaks a rule the person set.",
@@ -52,6 +91,9 @@ MARGIN_BAD: Final = 0.25
 MARGIN_GOOD: Final = -0.50
 """The allowed margins of `evals/verdict_rule.yaml`, which this package may not read."""
 
+SCOPE: Final = (
+    "Same postings and same five mornings; new postings or new days are not covered."
+)
 STATED_RISK: Final = "No more than 1 morning in 10 should contain a bad job."
 PROMISE: Final = (
     "On average over repeated draws of the 80 calibration people and over new people drawn from "

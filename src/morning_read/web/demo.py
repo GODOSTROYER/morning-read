@@ -6,7 +6,7 @@ model. A request only looks things up.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -18,11 +18,13 @@ from morning_read import db, engine
 from morning_read.checks import Codes
 from morning_read.config import SEED, Settings
 from morning_read.engine import Run
+from morning_read.exposure import Bools, Floats
+from morning_read.fields.rules import RulesReader
 from morning_read.gate import choose_lambda
 from morning_read.hashing import hash_json
 from morning_read.mornings import refetch_status
 from morning_read.policies import load_policies, policy_hash
-from morning_read.prefs.state import Preferences, PrefState
+from morning_read.prefs.state import Preferences, PrefState, current_state
 from morning_read.replay import GOOD, label_table
 from morning_read.risk import RiskModel
 from morning_read.schemas import CheckName, DecisionEvent, Policy, PrefEvent
@@ -32,6 +34,9 @@ from morning_read.world import Corpus, Scene, panel_from_events
 
 OLD: Final = "base"
 NEW: Final = "stretch-1y"
+SECONDARY: Final = ("stretch-1y-opt-in", "pay-unstated-holds", "panel-cap-12")
+"""The three other changes. Their results never carry a verdict."""
+SHIPPED: Final = (OLD, NEW, *SECONDARY)
 NO_MODEL: Final = (
     "The ranking model or the labels that set its risk limit are not in this copy yet, so no list "
     "of jobs can be worked out. What follows needs neither."
@@ -68,6 +73,7 @@ class Week:
     row: int
     """The person's place in `scene.panel`."""
     ruled: Mapping[str, Ruled]
+    """The two rules of the primary comparison, and one more if it was asked for."""
     events: Mapping[str, Mapping[tuple[int, str], DecisionEvent]]
     """By policy, then by morning (1 to 5) and opening."""
 
@@ -88,7 +94,13 @@ class Demo:
     """Published measurements that are not in the report."""
     sightings: Mapping[str, str] = field(default_factory=dict)
     """By opening, what the last `mr refetch` found: `live`, `gone` or `changed`."""
-    _weeks: dict[str, Week] = field(default_factory=dict)
+    reader: RulesReader = field(kw_only=True)
+    """Reads what a visitor pastes. Its table of cities also serves typed messages."""
+    messages: Mapping[str, db.MessageAnswer] = field(default_factory=dict, kw_only=True)
+    """Example messages that a model read in advance, by `db.message_key`."""
+    _weeks: dict[tuple[str, str], Week] = field(default_factory=dict)
+    _others: dict[str, Ruled] = field(default_factory=dict)
+    _limits: dict[float, float | None] = field(default_factory=dict)
 
     @cached_property
     def preferences(self) -> Preferences:
@@ -109,18 +121,38 @@ class Demo:
             run = engine.run(scene, policy, self.model, self.limit, seed=SEED)
         return Ruled(policy, scene.check_codes(policy), run)
 
+    def rule(self, name: str) -> Ruled:
+        """One published rule over everybody. The secondary ones are run when first asked for."""
+        if name in self.ruled:
+            return self.ruled[name]
+        if name not in self._others:
+            self._others[name] = self._rule(self.scene, self.policies[name])
+        return self._others[name]
+
     @cached_property
     def limit(self) -> float | None:
-        """The highest risk that may be sent, for both rules: today's rule sets it on the
+        """The highest risk that may be sent, for every published rule: today's rule sets it on the
         calibration people, as the fixed comparison does (EVAL_PLAN 5.3). None sends nothing."""
+        return self.limit_at(self.policies[OLD].gate.alpha)
+
+    def limit_at(self, stated_risk: float) -> float | None:
+        """The limit that today's rule would get for another stated risk."""
         if self.model is None or not self.labels:
             raise ValueError("a risk limit needs the ranking model and labels")
-        policy = self.policies[OLD]
-        offered = engine.run_slates(self.scene, policy, self.model)
+        if stated_risk not in self._limits:
+            offered, bad = self._offered
+            self._limits[stated_risk] = choose_lambda(offered, bad, stated_risk)
+        return self._limits[stated_risk]
+
+    @cached_property
+    def _offered(self) -> tuple[Floats, Bools]:
+        """The risk of what today's rule offers the calibration people, and whether it is bad."""
+        assert self.model is not None
+        offered = engine.run_slates(self.scene, self.policies[OLD], self.model)
         bad = offered.lookup(label_table(self.scene, self.labels) != GOOD, False)
         people = [p.person_id for p in self.people.values() if p.split == "calibrate"]
         who = self.scene.panel.indices(sorted(people))
-        return choose_lambda(offered.risks[who], bad[who], policy.gate.alpha)
+        return offered.risks[who], bad[who]
 
     @cached_property
     def opening_example(self) -> OpeningExample | None:
@@ -151,21 +183,41 @@ class Demo:
         ]  # fmt: skip
         return hash_json(parts).removeprefix("sha256:")[:16]
 
-    def week(self, person_id: str) -> Week:
-        """Someone's week as stored. Kept after the first request."""
-        if person_id not in self._weeks:
-            self._weeks[person_id] = self._week(person_id)
-        return self._weeks[person_id]
+    def week(self, person_id: str, rule: str = NEW) -> Week:
+        """Someone's week as stored. Kept after the first request. `rule` is a published rule that
+        the week must cover beside today's and the looser one."""
+        key = (person_id, "" if rule in self.ruled else rule)
+        if key not in self._weeks:
+            ruled = self.ruled if rule in self.ruled else {**self.ruled, rule: self.rule(rule)}
+            events = self.preferences.events(person_id)
+            self._weeks[key] = self._week(person_id, events, self.scene, ruled)
+        return self._weeks[key]
 
-    def _week(self, person_id: str) -> Week:
-        events = self.preferences.events(person_id)
+    def week_from(
+        self, person_id: str, events: Sequence[PrefEvent], corpus: Corpus | None = None
+    ) -> Week:
+        """The same week with other preference events, or with other jobs. Worked out for this
+        person alone and kept by nobody but the caller."""
+        dates = [self.capture_date] * len(self.corpus.dates)
+        panel = panel_from_events({person_id: events}, dates)
+        scene = self.scene.with_panel(panel) if corpus is None else Scene(corpus, panel)
+        ruled = {name: self._rule(scene, self.policies[name]) for name in (OLD, NEW)}
+        return self._week(person_id, events, scene, ruled)
+
+    def _week(
+        self,
+        person_id: str,
+        events: Sequence[PrefEvent],
+        scene: Scene,
+        ruled: Mapping[str, Ruled],
+    ) -> Week:
         return Week(
             self.people[person_id],
-            self.preferences.current_state(person_id, self.capture_date),
+            current_state(events, person_id, self.capture_date),
             {event.event_id: event for event in events},
-            self.scene,
-            self.scene.panel.index_of[person_id],
-            self.ruled,
+            scene,
+            scene.panel.index_of[person_id],
+            ruled,
             {
                 name: {
                     (row.morning, row.opening_id): row
@@ -173,7 +225,7 @@ class Demo:
                 }
                 if r.run
                 else {}
-                for name, r in self.ruled.items()
+                for name, r in ruled.items()
             },
         )
 
@@ -197,6 +249,7 @@ def load(settings: Settings, database: Path | None = None) -> Demo:
         corpus = db.load_corpus(connection, settings.data)
         stored = db.load_people(connection)
         labels = db.load_labels(connection, "code")
+        recorded = [db.find_message(connection, text) for text in db.example_messages(connection)]
     finally:
         connection.dispose()
     policies = load_policies(settings.policies)
@@ -206,4 +259,6 @@ def load(settings: Settings, database: Path | None = None) -> Demo:
         RiskModel.from_json(model_file.read_text("utf-8")) if model_file.is_file() else None,
         load_report(settings.reports / "report.json"),
         labels, evidence.load(settings.reports), refetch_status(settings.data),
+        reader=RulesReader.load(settings.data),
+        messages={db.message_key(found.text): found for found in recorded if found},
     )  # fmt: skip

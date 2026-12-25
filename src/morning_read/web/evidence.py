@@ -1,7 +1,8 @@
 """Published measurements that have a file of their own beside the report.
 
 `reports/sim.json` has the simulated panels, `reports/label_rates_dev.json` the count of what the rule
-for skills does and `reports/fields.json` the count of the hand check. All are written by code. A number that a file lacks is "not yet measured".
+for skills does, `reports/fields.json` the reading of the postings with the count of the hand check,
+and `reports/prefs.json` the reading of what people say. All are written by code. A number that a file lacks is "not yet measured".
 """
 
 from __future__ import annotations
@@ -17,8 +18,10 @@ from morning_read.web.report import SOURCES, Number, show
 SIMULATION: Final = "sim.json"
 LABEL_RATES: Final = "label_rates_dev.json"
 FIELDS: Final = "fields.json"
+PREFS: Final = "prefs.json"
 NOT_MEASURED: Final = "not yet measured"
 SKILLS: Final = "Counted by code over the people used for building"
+AGREE: Final = "Compared by code. No person has checked them"
 Key = Literal[
     "promise",
     "empty",
@@ -26,6 +29,9 @@ Key = Literal[
     "employers_vary_harm",
     "skills_as_written",
     "skills_counted",
+    "readers_agree",
+    "limits_lost",
+    "limits_lost_strict",
 ]
 
 Files = Mapping[str, Any]
@@ -74,11 +80,27 @@ ROWS: Final[tuple[tuple[Key, str, str, str, str, str, str], ...]] = (
         "skills_counted", "Pairs that fail on skills when only names a person can hold count",
         LABEL_RATES, SKILLS, "/card_names_counted/skills_rule_fires", "/pairs", "pairs",
     ),
+    (
+        "readers_agree", "Two readings of the same posting that agree, field by field. Both are "
+        "by a model, so they can share a mistake", FIELDS, AGREE,
+        "/agreement_over_all_fields/two_reference_reads/value",
+        "/agreement_over_all_fields/two_reference_reads/n", "share",
+    ),
+    (
+        "limits_lost", "People for whom the simple rules lost a limit without saying so", PREFS,
+        SOURCES["code"], "/metrics/rules_prefs.people_losing_a_limit_silently/value",
+        "/metrics/rules_prefs.people_losing_a_limit_silently/n", "share",
+    ),
+    (
+        "limits_lost_strict", "The same, if quoting back a single word does not count as saying so",
+        PREFS, SOURCES["code"], "/metrics/rules_prefs.people_losing_a_limit_silently_strict/value",
+        "/metrics/rules_prefs.people_losing_a_limit_silently_strict/n", "share",
+    ),
 )  # fmt: skip
 
 
 def load(reports: Path) -> dict[str, Any]:
-    paths = (reports / name for name in (SIMULATION, LABEL_RATES, FIELDS))
+    paths = (reports / name for name in (SIMULATION, LABEL_RATES, FIELDS, PREFS))
     return {path.name: json.loads(path.read_text("utf-8")) for path in paths if path.is_file()}
 
 
@@ -92,9 +114,17 @@ def measurements(files: Files) -> dict[Key, Measurement]:
 
 
 def number(files: Files, file: str, pointer: str, unit: str) -> Number | None:
-    value = files.get(file)
+    """In a list of rows, a part of the pointer may be the id of a row. Its place then stands in the
+    pointer of the result."""
+    value, at = files.get(file), ""
     for part in pointer.split("/")[1:]:
-        value = value.get(part) if isinstance(value, dict) else None
+        if isinstance(value, list):
+            ids = [row.get("id") for row in value]
+            part = str(ids.index(part)) if part in ids else ""
+            value = value[int(part)] if part else None
+        else:
+            value = value.get(part) if isinstance(value, dict) else None
+        at += f"/{part}"
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
-    return Number(pointer, show(value, unit), file)
+    return Number(at, show(value, unit), file)

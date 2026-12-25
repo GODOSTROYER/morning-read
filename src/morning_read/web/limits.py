@@ -10,7 +10,10 @@ from morning_read.mornings import KNOWN_BIAS
 from morning_read.web import evidence, words
 from morning_read.web.changes import own_line
 from morning_read.web.demo import Demo
-from morning_read.web.report import Number, Report, find_metric
+from morning_read.web.report import Figure, Number, Report, find_metric
+
+
+NOT_COUNTED: Final = "Not in the report yet"
 
 
 @dataclass(frozen=True)
@@ -29,6 +32,7 @@ def cards(demo: Demo) -> tuple[Card, ...]:
     return (
         _grades(demo.report),
         _hand_check(demo),
+        _runs(demo.report),
         Card(
             "Captured days", f"One, on {words.full_day(demo.capture_date)}",
             "All five mornings are rebuilt from it, so whether a job had closed when it was sent "
@@ -38,6 +42,28 @@ def cards(demo: Demo) -> tuple[Card, ...]:
             "Real hiring outcomes", "Not measured", "Nothing here says who would have been hired."
         ),
     )  # fmt: skip
+
+
+def stress(report: Report | None) -> tuple[tuple[str, Figure], ...]:
+    """The risk limit tried on days and employers it was not chosen on."""
+    rows = (
+        ("Mornings with a bad job", "stress.bad_morning_rate"),
+        ("Mornings with no job", "stress.empty_mornings"),
+    )
+    return tuple(
+        (title, found)
+        for title, name in rows
+        if (found := own_line(report, name, "full") or own_line(report, name))
+    )
+
+
+def _runs(report: Report | None) -> Card:
+    """Each look at the people tested makes the next result a little less independent."""
+    title, found = "How often the people tested were scored", own_line(report, "evaluation_runs")
+    detail = "Every scored run on them is on record with its date and reason."
+    if found is None or found.value is None:
+        return Card(title, NOT_COUNTED, detail)
+    return Card(title, "", detail, found.value, None, found.href)
 
 
 def _grades(report: Report | None) -> Card:
@@ -77,6 +103,8 @@ SECTIONS: Final[tuple[tuple[str, tuple[str, ...]], ...]] = (
             "It promises nothing about any one person or group, or about a changed rule whose "
             "risk limit was not chosen again.",
             "It can be met by sending little. Read it beside the share of places filled.",
+            "It holds on average over many draws of people, so a correct procedure still lands "
+            "above the target on some of them.",
         ),
     ),
     (
@@ -124,7 +152,28 @@ SECTIONS: Final[tuple[tuple[str, tuple[str, ...]], ...]] = (
             "vaguer, so the reading scores are higher than real ones would be.",
             "The test of added cues, such as a career break, cannot tell an effect of the cue "
             "from two readers naming skills differently. Its people are few and its rows are not "
-            "independent, so its interval is too narrow.",
+            "independent, so its interval is too narrow. It can claim neither an effect of a cue "
+            "nor that there is none.",
+            "The reading task was easy. Many conversations share turns of phrase, because one kind "
+            "of model wrote them all from the same instructions.",
+            "How firmly someone meant a limit is not read reliably. The recorded reader took some "
+            "hard limits for mere wishes. So no check becomes looser because a limit sounds soft.",
+            "The groups of people were drawn from the same tables and still differ a little by "
+            "chance, for example in how many companies they leave out.",
+        ),
+    ),
+    (
+        "What visitors type",
+        (
+            "Simple rules read it, not a model. They know cities, ways of working, moving, pay, "
+            "kinds of employment and years. They skip skills and kinds of role, and they quote "
+            "companies to leave out without applying them. The form covers the last two.",
+            "A job type, a way of working or a city that the rules read wrongly can pass "
+            "without a remark. The table above has how often a limit was lost that way.",
+            "A condition such as “if the pay is good” is quoted back and waits. It is never "
+            "applied by itself.",
+            "The five controls show how the same people would have fared. Trying many "
+            "combinations and keeping the best looking one proves nothing.",
         ),
     ),
     (
@@ -139,6 +188,13 @@ SECTIONS: Final[tuple[tuple[str, tuple[str, ...]], ...]] = (
             "ordinary conversations, so the judge may look a little better on them than it is.",
             "The agents that wrote the people and those that read them were kept apart by "
             "instructions and by what they were given. That they stayed blind is a matter of procedure, not proof.",
+        ),
+    ),
+    (
+        "Data on real matches",
+        (
+            "An adapter for a public set of matches between jobs and people was built and tested "
+            "on invented rows. No result on real data is reported here.",
         ),
     ),
 )  # fmt: skip

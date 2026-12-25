@@ -24,7 +24,7 @@ COPY NOTICE ./NOTICE
 COPY --from=build /app/.venv ./.venv
 COPY --from=build /app/src ./src
 # The last pattern matches nothing until `mr refetch` has been run.
-COPY --from=build /app/data/cities.yaml /app/data/skills.yaml /app/data/refetch_status.jsonl* ./data/
+COPY --from=build /app/data/cities.yaml /app/data/skills.yaml /app/data/title_families.yaml /app/data/refetch_status.jsonl* ./data/
 COPY --from=build /app/data/build/morning.sqlite ./data/build/morning.sqlite
 COPY --from=build /app/policies ./policies
 COPY --from=build /app/reports ./reports
