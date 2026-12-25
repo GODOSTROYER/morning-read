@@ -879,6 +879,12 @@ finding 171). What git shows:
    field has this shape (0 of 3,927 location items in both frozen files, counted by code on
    25 December 2026); it can arise from a pasted posting on `/try`.
 
+   *Note on amendments 1 and 14 (audit 2 finding 124).* When the city slot holds a country's name
+   and the country is given too ("India", "India"), amendment 14 does not apply, but amendment 1
+   does: a country's name is not a city of the table, so it is judged like any city name that does
+   not resolve. In the person's home country it is unresolved, abroad it is a miss. The matcher
+   already read it so; the reference checker called it a miss at home and was corrected.
+
 ### Reference checker and code labels
 
 - **2026-12-25. A minimum for one skill makes no code label.** The rulebook says to ignore a
@@ -900,6 +906,14 @@ finding 171). What git shows:
   and `prefs.state`, so its places are those `cities_allowed` gives.
 - **2026-12-25. An opening with no reference rows at all is an error** in `score.postings`, since
   it would otherwise be labelled good for everyone.
+- **2026-12-25. The two checkers are compared by a committed test** (audit 2 finding 125),
+  `test_reference_compare.py`: seeded invented people and postings, and the 40 dev people, as read
+  by both readers and as on their cards, on the frozen merged and reference fields. It calls both
+  as black boxes. With the reference checker's own choices as the policy (one year short allowed,
+  upper limits ignored) no difference is allowed on any check. Under a shipped policy only
+  experience may differ, only towards stricter, and only for a shortfall or an excess that the test
+  works out itself. The comparison of 600,000 pairs named in amendment 13 was never committed; this
+  test stands in its place.
 
 ### Engine, replay, reasons and database
 
