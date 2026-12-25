@@ -237,7 +237,7 @@ For person *p*, take openings sent in the week under one policy and not the othe
 - **Fixed (the verdict):** the new policy uses the old policy's λ. λ is then a known constant, and the intervals above are right for it.
 - **Recalibrated (secondary, no verdict word):** the new policy gets its own λ from the 80 calibration people. Show both effects, because a worse policy can get a stricter threshold and move the damage into lost good jobs. Its interval is a nested bootstrap, 2,000 draws: resample calibration people (paired across policies), choose both λ again, then resample evaluation people.
 
-An earlier draft took the worse of the two as the verdict. In a review simulation that blocked a harmless change in roughly a third of runs, because noise in the second λ was read as a policy effect.
+An earlier draft took the worse of the two as the verdict. In a review simulation that blocked a harmless change in roughly a third of runs, because noise in the second λ was read as a policy effect. That simulation is not in the repository. The committed one, `reports/sim.json`, blocks a harmless change under that draft in 11.2% to 12.4% of runs, over its 3 harmless cases (`worse_of_two_block`).
 
 ### 5.4 The rule
 

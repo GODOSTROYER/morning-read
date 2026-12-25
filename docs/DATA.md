@@ -149,7 +149,7 @@ Splits are balanced across family and experience band. Names come from a committ
 
 ```json
 {"key": "3f9a...", "task": "judge_fit", "prompt_version": "judge_fit@1", "schema_version": 1,
- "model_role": "judge", "replicate": 0, "input_refs": {"person": "sha256:...", "posting": "sha256:..."},
+ "model_role": "judge", "replicate": 0, "input_refs": {"person": "sha256:...", "posting": "sha256:...", "fit_policy": "sha256:..."},
  "target_model": "claude-opus-5-6", "recorded_by": "claude-code-subagent",
  "recorded_at": "2026-12-26", "pack_id": "judge-0142",
  "response": {"grade": 2, "cannot_tell": false, "why": "...",

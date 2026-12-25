@@ -292,8 +292,9 @@ Server-rendered Jinja2 with small vanilla JavaScript. No build step and no exter
 | `/api/replay` | POST | Five controls; stored scores; under 5 seconds; labelled exploratory. The response has no verdict field |
 | `/api/morning/{person_id}/edit`, `/undo` | POST | Session state in memory, 1-hour expiry, never written to disk or logged |
 | `/api/try` | POST | Up to 20,000 characters, held in memory, not logged |
-| `/label` | GET, POST | Only when `MR_LABEL_DESK=1` |
 | `/healthz` | GET | Returns the build hash |
+
+There is no labelling page in the web app and no setting for one. `mr labels export` writes the pages that raters open offline.
 
 Access and error logs never contain request bodies. Pasted text is escaped on output and is only ever data. Rate limit: 30 POST requests a minute per client.
 

@@ -19,7 +19,10 @@ order they happened. Each milestone writes under its own heading. Entries are da
 
 ## Changes to the specification made on the owner's instruction
 
-The specification files are never edited by the build on its own. On 25 December 2026 the owner
+The rule is that the specification files are not edited by the build on its own. It was broken
+once: commit bf2ab5f added a format note for `refcheck_unavailable.jsonl` to `docs/SCHEMAS.md`
+with no owner decision behind it. The second audit found it (finding 172) and the owner approved
+the note afterwards (choice 6 below). On 25 December 2026 the owner
 had commit e1f2dca audited independently (pull request comment 8058959055) and marked six
 findings as owner decisions. The owner then decided all six in writing (pull request comment
 8059281343: "the specification may be edited for these six points and for nothing else").
@@ -46,6 +49,49 @@ published human rows only when every drawn slot had a grade; the decision is to 
 returned grades with rescaled weights; (b) finding 41: two whole words for a judge's quote
 became three; (c) the first version quoted two of the audit's own figures in the spec, marked
 as the audit's; they were removed. No code, test or result depended on the first version.
+
+### Second audit: six more owner decisions
+
+The owner had commit 9884c85 audited a second time (pull request comment 8064761716) and decided
+the six open points of its section 4 in writing (pull request comment 8065015867). Each is an
+**owner decision of 25 December 2026**, applied before `evals/GATE_FROZEN.json` is written. When
+this entry was written nothing was frozen and no policy had been run on evaluation people. The
+decisions permit the specification edits named in them and no others, and change no margin,
+threshold, target or person.
+
+| Choice | Findings | Owner decision | Where it is written |
+|---|---|---|---|
+| 1 | 111, 112, 136, 174 | Commit ecd7158 replaced two frozen files by editing `data/frozen/LOCK.json` by hand. That broke the rule in DATA section 1, which lets only `mr remove` change a frozen file. The owner accepts it afterwards. One last rebuild of the frozen fields is allowed: first the readers are fixed, each with its tests; then the fields are rebuilt once by a tested command, not by hand; recorded answers are reused as they are; every changed value is counted by field; and what depends on the fields is rebuilt before the freeze. If the employer wrote "810 years", that reference value becomes `ambiguous`. After this rebuild the frozen fields are closed and `mr remove` is the only way to change them. | `## M4`: the counts of both rebuilds and the command |
+| 2 | 116 | Before the freeze a removal is followed by refitting the risk model and choosing the threshold again. After a scored run the scored risk model and threshold are kept, the page and the report say that a posting was removed afterwards, and the test that demands a fresh fit gets an exception limited to this case. `docs/HANDOVER.md` and `mr remove` name the files and commands for both cases, and the steps are tested on a copy. | `## M2`, `## M6`, `docs/HANDOVER.md` "After a removal" |
+| 3 | 123 | Follow SPEC: a job is asked about only if a "pass" would send it, which includes a free place that morning. `docs/ARCHITECTURE.md` is corrected to match SPEC. | `docs/ARCHITECTURE.md` section 5, `## M6` |
+| 4 | 141 | Wherever the share of thresholds above 10% is printed beside the promise, both are printed, each labelled: with assumed variances from `reports/sim.json` and with measured variances from `reports/power.json`. | The pages and the report; `## M8`, `## M7` |
+| 5 | 168 | Three corrections of fact in the specification, and no others: EVAL_PLAN 5.3 gives the committed simulation's figure beside "roughly a third" and says the earlier simulation is not in the repository; the example in DATA section 7 gains `fit_policy`; ARCHITECTURE's `/label` page and `MR_LABEL_DESK` setting are replaced by what exists, `mr labels export`, and the dead setting leaves `.env.example`. | `docs/EVAL_PLAN.md` 5.3, `docs/DATA.md` section 7, `docs/ARCHITECTURE.md` section 10 |
+| 6 | 172 | The note added to `docs/SCHEMAS.md` in bf2ab5f is approved. It is an edit made outside the first six decisions, by the build on its own, and approved afterwards. | This section |
+
+**What these decisions left open, and how the build read them.** The owner may overrule each.
+
+- *Choice 1.* The decision names the readers for findings 111, 112 and 136. The same rebuild also
+  carries the fixes for 133, 134 and 135, which are defects in the same readers: after the rebuild
+  the frozen fields are closed, so a reader fixed later could never be applied to them.
+- *Choice 2.* "A scored run has happened" means that `evals/panel_use.jsonl` holds a line whose
+  policy is not "none". The lines of the preference-reading scores have policy "none" and do not
+  count. A removal after the freeze but before such a line is treated as before a scored run.
+- *Choice 2.* After a scored run a removal also leaves `reports/wide.json` and
+  `reports/selftest.json` as they were scored. Making the self-test again would choose a
+  threshold again and score the evaluation people for 18 more comparisons. The report says that
+  number 1 was measured before the removal. The renewed scored run takes its thresholds from the
+  last committed `reports/report.json` and does not choose them again.
+- *Choice 2.* A posting can be removed after the self-test and before the first scored report.
+  Then each threshold is taken from the newest committed result that used it, and a threshold
+  that no committed result has used yet is chosen in the ordinary way, once. The reason is the
+  owner's: a threshold is not moved after results that used it were seen.
+- *Choice 5.* The sentence added to EVAL_PLAN 5.3 is printed by
+  `python -m tests.morning_read.m3.test_plan_quotes` from `reports/sim.json`, and
+  `test_the_plan_quotes_the_committed_simulation_beside_the_earlier_figure` fails when the two
+  differ. After each `make sim` the sentence is printed again and pasted, never typed.
+- *Choice 5.* The code also puts a hash named `posting_text` into `input_refs` of a judge answer.
+  The example in DATA section 7 still does not show it, because the decision names `fit_policy`
+  only.
 
 ## Layout and conventions the spec left open
 
@@ -1229,6 +1275,42 @@ finding 171). What git shows:
 - **2026-12-25. The sample for people's grades** is drawn by a scored run once the judge has graded,
   because the judged threshold decides what is sent. It is stored once, and not again after a
   packet exists or a grade is in.
+
+### Second audit: what the report must not hide
+
+- **2026-12-25. Coverage targets (finding 104).** The status of the four `h2_interval_coverage` rows is the
+  word in `reports/sim.json`, which compares the share itself with 95%. The report had looked at
+  the upper end of its interval, so two misses read "ok".
+- **2026-12-25. Cases that could not be built (finding 105).** Each has a `not_run` row with the reason
+  that the simulation gave: `power.<case>.<size>` with measured variances. With assumed ones it has
+  the id that the case would have had (`false_block.<size>`, `false_ship_bad`, `false_ship_good`,
+  `false_ship_empty`), else `simulation.<case>.<size>`. The gates are `power.gates.<name>` and
+  `simulation.gates.<name>`: the highest rate of their cases if met or missed, else `not_run`.
+  `false_block` has no value while a harmless case is missing, unless another is over the limit.
+- **2026-12-25. Number 4 is read against the new policy (finding 106).** This replaces "the first coding"
+  above. A changed job is either bad or good, so one reading is the worst for both effects. The
+  leave-one-out ranges, the groups and the list of people use that reading too. Bad mornings before
+  and after the change share the reading with the most bad mornings after it. Below 95% labels the
+  row is kept, not withheld: missing labels are filled in at their worst and at their best, for
+  display only. The recalibrated rows still count uncertain labels as bad, because the threshold
+  does, and now say so. No verdict changed: `stats.py` and `replay.py` are untouched.
+- **2026-12-25. Never-judged jobs (finding 140)** enter the corrected range beside number 3 as certainly
+  bad, and its reason counts them. An answer `cannot_tell` stays an answer that can be wrong.
+- **2026-12-25. Employers (finding 144).** `employers_with_changes:<policy>` counts them for each label
+  source, over all readings. Added and removed jobs that cancel for one person at one employer are
+  not seen, since the function reads the net tables. The count stands beside the primary verdict in
+  RESULTS.md and beside every comparison in `report.md`.
+- **2026-12-25. RESULTS.md (findings 108 and 149)** keeps the counts drawn, returned and lost beside number
+  3 and prints both leave-one-out ranges under the two effects of the primary change.
+- **2026-12-25. Owner decision 4 (finding 141).** Wherever the report prints the share of thresholds above
+  the stated risk, it prints two: `threshold_above_limit`, with assumed variances, and
+  `threshold_above_limit.measured_variances`. Tests compare both with their files.
+- **2026-12-25. A report before the freeze (finding 103).** `reports/report.json` and `report.md` are
+  committed before any scored run. No rule forbids it: people, cards and the verdict rule are in
+  history already, and the file holds no verdict and no result about mornings. It lists the targets
+  that committed files missed. No evaluation person was loaded and `evals/panel_use.jsonl` did not
+  change. A test compares it with the files it copies, so after a new `sim.json`, `power.json`,
+  `fields.json`, `prefs.json` or `selftest.json`, run `make report` and commit both files.
 
 ## M8
 
