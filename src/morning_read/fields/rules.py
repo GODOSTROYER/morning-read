@@ -30,7 +30,7 @@ from morning_read.schemas import (
     ReaderField,
     State,
 )
-from morning_read.text import Cities, canonical_text, find_quote, span_problem
+from morning_read.text import Cities, TitleFamilies, canonical_text, find_quote, span_problem
 
 __all__ = [
     "FIELDS",
@@ -40,6 +40,7 @@ __all__ = [
     "ats_fields",
     "lakh_per_year",
     "merge",
+    "read_of",
     "same_reading",
     "span_problems",
     "to_rows",
@@ -100,7 +101,7 @@ class SkillNames:
         self._letters = re.compile(
             rf"(?:(?<=[,/(] )|(?<=[,/(])|(?<=\b(?:in|or) )|(?<=\b(?:and) )|(?<=\b(?:with) )|(?<=\bof )|^)"
             rf"{_any(letters)}"
-            r"(?=\s?[,/).;:]|\s(?:and|or|programming|language|developer|services|microservices)\b|\s?$)",
+            r"(?=\s?[,/().;:]|\s(?:and|or|programming|language|developer|services|microservices)\b|\s?$)",
             re.M,
         )
 
@@ -296,68 +297,10 @@ def _types(text: str) -> list[str]:
     )
 
 
-# First match wins, so the narrow names come before "engineer" and "manager".
-_FAMILIES: Final[Sequence[tuple[str, re.Pattern[str]]]] = tuple(
-    (family, re.compile(pattern, re.I))
-    for family, pattern in (
-        (
-            "other",
-            r"\b(?:mechanical|civil|electrical|hardware|manufacturing|chemical|industrial|structural|"
-            r"asic|rtl|vlsi|silicon|physical design|analog|field (?:service|technician)|facilities|"
-            r"construction)\b.*\b(?:engineer|engineering|architect|manager|lead|technician)|"
-            r"\bproduct (?:design|designer|counsel)|\b(?:recruit\w*|talent|people (?:partner|operations)|"
-            r"human resources|hr|payroll|account(?:ant|ing)|counsel|legal|paralegal|"
-            r"executive assistant|designer|teacher|tutor)\b",
-        ),
-        (
-            "gtm",
-            r"\b(?:sales|account (?:executive|manager|director|management)|business development|bdr|sdr|"
-            r"(?:solutions?|pre-?sales|customer success|customer|partner|field|forward deployed)\s"
-            r"(?:engineer|architect|consultant|specialist)|customer (?:success|support|service|"
-            r"experience|care)|(?:technical|product|application)\s?support|support (?:engineer|"
-            r"specialist|associate|executive|representative)|marketing|marketer|growth|seo|brand|"
-            r"partnerships?|partner manager|alliances|go[- ]to[- ]market|gtm|revenue|demand gen\w*|"
-            r"evangelist|key accounts?|channel|renewals?|community manager|content (?:writer|strategist)|"
-            r"public relations|communications|pre-?sales|merchant acquisition)\b",
-        ),
-        (
-            "product",
-            r"\b(?:product (?:manager|owner|management|lead|leader|head|director|specialist|strategy|"
-            r"operations|associate|intern)|(?:head|director|vp|vice president|chief|lead)(?: of|,)? product|"
-            r"chief product officer|(?:associate|senior|principal|group|staff|technical)\s"
-            r"product manager|apm)\b(?! (?:engineer|security))",
-        ),
-        (
-            "data_ml",
-            r"\b(?:data (?:scien\w+|analy\w+|engineer\w*|architect\w*|platform|warehouse|modell?er|"
-            r"governance|quality)|machine learning|ml|mlops|ai|artificial intelligence|genai|llm|"
-            r"nlp|deep learning|computer vision|applied scien\w+|research (?:scien\w+|engineer)|"
-            r"decision scien\w+|statistician|analytics|bi|business intelligence|product analyst|"
-            r"quantitative (?:researcher|analyst))\b",
-        ),
-        (
-            "software",
-            r"\b(?:software|sde|sdet|swe|sre|developer|programmer|devops|devsecops|back[- ]?end|"
-            r"front[- ]?end|full[- ]?stack|android|ios|web|platform|cloud|infrastructure|"
-            r"site reliability|qa|quality assurance|test|testing|automation|security|firmware|embedded|"
-            r"application|systems?|network|database|mobile|kernel|compiler|java|python|golang|"
-            r"react|node(?:\.js)?|\.net)\b.*\b(?:engineer\w*|developer|architect\w*|lead|manager|"
-            r"tester|intern|administrator|specialist)\b|\b(?:sde|sdet|swe|sre|developer|programmer|devops|"
-            r"software|engineering manager|engineer|member of technical staff|technical lead|tech lead|"
-            r"(?:head|director|vp|vice president) of engineering|dba)\b",
-        ),
-    )
-)
 _TITLE_LINE: Final = re.compile(
     r"^(?:job title|title|role|position|designation)\s?[:–—-]\s?(?P<title>[^\n]{2,120})$",
     re.I | re.M,
 )
-
-
-def role_family(title: str) -> str:
-    """The family a job title belongs to, by the first rule that fits."""
-    title = title[:300]
-    return next((family for family, pattern in _FAMILIES if pattern.search(title)), "other")
 
 
 # --------------------------------------------------------------------------------------
@@ -369,12 +312,14 @@ def role_family(title: str) -> str:
 class RulesReader:
     cities: Cities
     skills: SkillNames
+    families: TitleFamilies
 
     @classmethod
     def load(cls, data: Path) -> Self:
-        """From the folder that holds `cities.yaml` and `skills.yaml`."""
+        """From the folder with `cities.yaml`, `skills.yaml` and `title_families.yaml`."""
         names = yaml.safe_load((data / "skills.yaml").read_text("utf-8"))
-        return cls(Cities.load(data / "cities.yaml"), SkillNames(names))
+        families = TitleFamilies.load(data / "title_families.yaml")
+        return cls(Cities.load(data / "cities.yaml"), SkillNames(names), families)
 
     def read(self, text: str, title: str = "", location: str = "") -> dict[FieldName, FieldRead]:
         """All seven fields. `text` is canonical text; `title` and `location` are the listing's."""
@@ -419,8 +364,16 @@ class RulesReader:
             return {"country": known.country, "city": known.city}
         return {"country": country, "city": city}
 
-    def same(self, name: str, one: FieldRead, other: FieldRead) -> bool:
-        return same_reading(name, one, other)
+    def agree(self, one: ReaderField, other: ReaderField) -> bool:
+        return same_reading(one.name, read_of(one), read_of(other))
+
+    def in_both(self, one: ReaderField, other: ReaderField) -> ReaderField:
+        """The first of two readings that agree. Of two lists of skills, the names in both."""
+        if one.name != "skills" or one.value is None:
+            return one
+        theirs = set(other.row()["value"])
+        both = [name for name in one.row()["value"] if name in theirs]
+        return ReaderField.model_validate({**one.row(), "value": both})
 
     # --- one method per field ---------------------------------------------------------
 
@@ -501,13 +454,13 @@ class RulesReader:
 
     def _role_family(self, text: str, title: str) -> FieldRead:
         if title.strip():
-            return FieldRead(role_family(title), "stated", None, "title")
+            return FieldRead(self.families.family(title), "stated", None, "title")
         labelled = _TITLE_LINE.search(text)
         if labelled:
-            return _quoted(text, labelled.span(), role_family(labelled["title"]))
+            return _quoted(text, labelled.span(), self.families.family(labelled["title"]))
         first = re.match(r"[^\n]+", text)
         if first and len(first[0].split()) <= 12:
-            family = role_family(first[0])
+            family = self.families.family(first[0])
             if family != "other":  # the first line may be no title at all
                 return _quoted(text, first.span(), family)
         return NOT_STATED
@@ -637,9 +590,7 @@ def skill_overlap(one: Iterable[str], other: Iterable[str]) -> float:
 # --------------------------------------------------------------------------------------
 
 
-def _read_of(row: ReaderField | None) -> FieldRead | None:
-    if row is None:
-        return None
+def read_of(row: ReaderField) -> FieldRead:
     return FieldRead(row.row()["value"], row.state, row.quote_ref, row.ats_field)
 
 
@@ -689,12 +640,10 @@ def merge(content_hash: str, rows: Iterable[ReaderField], text: str | None) -> l
             raise ValueError("a row belongs to another posting")
         if row.reader != "reference":
             by_reader[row.reader, row.name] = row
-    chosen = {
-        name: _choose(
-            name, *(_read_of(by_reader.get((r, name))) for r in ("ats", "rules", "model"))
-        )
-        for name in FIELDS
-    }
+    chosen = {}
+    for name in FIELDS:
+        rows_here = (by_reader.get((reader, name)) for reader in ("ats", "rules", "model"))
+        chosen[name] = _choose(name, *(read_of(row) if row else None for row in rows_here))
     spans = {} if text is None else _kept_spans(chosen, text)
     return [
         MergedField.model_validate(

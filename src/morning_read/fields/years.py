@@ -49,7 +49,9 @@ _WORDS: Final = [
     "nineteen",
     "twenty",
 ]
-_NUMBER: Final = rf"(?:\d{{1,3}}(?:\.\d{{1,2}})?|(?:{'|'.join(reversed(_WORDS))})(?![a-z]))"
+_NUMBER: Final = (
+    rf"(?:\d{{1,3}}(?:\.\d{{1,2}})?|(?:{'|'.join(reversed(_WORDS))})(?![a-z]))(?:\sand\sa\shalf)?"
+)
 _PAREN: Final = r"(?:\s{0,2}\(\s?\d{1,3}\s?\+?\s?\))?"
 _UNIT: Final = r"(?:(?:years?|yrs?|yoe)(?![a-z])\.?|(?:months?|mos)(?![a-z]))['’]?"
 _FLOOR: Final = (
@@ -64,7 +66,7 @@ _CAP: Final = (
 _BEFORE: Final = rf"(?:(?:(?P<floor>{_FLOOR})|(?P<cap>{_CAP}))\s?:?\s?)?"
 _MORE: Final = (
     r",?\s?(?:or|and|&)\s(?:more|above|over|up|upwards?|beyond|greater|higher|longer)(?![a-z])|"
-    r"\s?plus(?![a-z])(?!\s(?:an?|the)\s)|\sonwards?|\supwards?"
+    r"[\s-]?plus(?![a-z])(?!\s(?:an?|the)\s)|\sonwards?|\supwards?"
 )
 _AFTER: Final = (
     rf"(?:(?P<more>\s?\+|{_MORE}|,?\s(?:at\s(?:the\s)?(?:least|(?:very\s)?minimum)|min(?:imum)?)"
@@ -112,7 +114,9 @@ class Figure:
 
 
 def _years(number: str, unit: str | None) -> float:
-    value = float(_WORDS.index(number.lower())) if number.lower() in _WORDS else float(number)
+    word, _, half = number.lower().partition(" and ")
+    value = float(_WORDS.index(word)) if word in _WORDS else float(word)
+    value += 0.5 if half else 0.0
     return round(value / 12, 2) if unit and unit.lower().startswith("mo") else value
 
 
@@ -202,16 +206,17 @@ _FOLLOWED: Final = re.compile(
     re.I,
 )
 _NOT_AFTER: Final = re.compile(
-    r"\W{0,3}(?:ago|old|young|of age|in a row|in business|in operation|in existence|"
+    r"[\s'’-]{0,3}(?:(?:ago|old|young|of age|in a row|in business|in operation|in existence|"
     r"in the (?:making|market)|since|from now|(?:fixed[- ])?(?:contract|term|bond|commitment|lease|"
     r"warranty|visa|assignment|engagement|project|runway|roadmap|plan|vision|strategy|vesting|cliff|"
     r"degree|diploma|course|curriculum|program(?:me)?|b\.?\s?tech|bachelor|anniversary|horizon|"
     r"cycle|streak|journey|history|vest|probation|notice|internship|retention|period)|"
-    r"(?:full[- ]time )?(?:degree|course)|"
+    r"(?:full[- ]time )?(?:degree|course))\b|"
+    # "of growth" ends the thought. "of growth marketing" is a line of work.
     r"of (?:\w+ ){0,3}(?:growth|funding|runway|operations?|business|history|existence|success|"
-    r"innovation|trust|data|revenue|research funding|profitability|vesting|heritage|parental|"
-    r"leave|study|education|schooling|college|university|partnership|commitment|service agreement|"
-    r"excellence|bond)\b)",
+    r"innovation|trust|data|revenue|profitability|vesting|heritage|leave|study|education|schooling|"
+    r"college|university|partnership|commitment|service agreement|excellence|bond)"
+    r"(?=\s*(?:$|[^\w\s]|(?:and|in|at|to|for|with|from|behind|on|as|before|under)\b)))",
     re.I,
 )
 _NOT_BEFORE: Final = re.compile(
@@ -224,24 +229,26 @@ _COMBINED: Final = re.compile(
     r"\b(?:combined|collective(?:ly)?|between (?:us|them)|cumulative)\b", re.I
 )
 _OTHERS: Final = re.compile(
-    r"\b(?:we|we've|we're|our|ours|us|founded|founders?|co-?founders?|investors?|the (?:company|firm|"
+    r"\b(?:we|we've|we're|our|ours|founded|founders?|co-?founders?|investors?|the (?:company|firm|"
     r"business|start-?up|platform|product|group|studio|agency|app|brand|office|team)|"
-    r"(?:company|firm|business|start-?up) (?:has|is|was)|clients|customers|colleagues|leaders|"
-    r"mentors?|manager|cto|ceo|leadership)\b",
+    r"(?:company|firm|business|start-?up) (?:has|is|was)|clients|customers|colleagues|"
+    r"leaders)\b",
     re.I,
 )
 _LEARN_FROM: Final = re.compile(
     r"\b(?:learn from|work (?:closely )?(?:with|alongside|under)|report(?:ing)? to|join(?:ing)? (?:a|an|our|the)|"
     r"led by|guided by|mentored by|mentorship from|alongside|coached by|managed by|"
-    r"(?:manager|mentor|lead|founders?|team|colleagues|leaders) (?:who )?(?:has|have|had|brings?))\b",
+    r"(?:our|your|the|whose) (?:\w+ ){0,2}(?:manager|mentor|lead|founders?|team|colleagues|leaders) "
+    r"(?:who )?(?:has|have|had|brings?))\b",
     re.I,
 )
 _ASKS_FOR: Final = re.compile(
-    r"\b(?:require|requires|required|need|needs|look(?:ing)? for|seek(?:ing)?|want|must|hiring|"
-    r"expect|ask for|candidates?|applicants?|ideal|you have|you've|you bring|you should|you will have|"
-    r"you'll have|you need|with (?:at least|a minimum))\b",
+    r"\b(?:requires?|required|needs?|looking for|look for|seek(?:ing)?|want|must|hire|hiring|expect|"
+    r"ask(?:ing)? for|hear from|love to meet|open to|candidates?|applicants?|ideal|should|and bring|"
+    r"you(?:'ve|'ll|’ve|’ll| have| need| will have| bring)?)\b",
     re.I,
 )
+"""Words that turn from the company to the person it wants."""
 _OPTIONAL: Final = re.compile(
     r"\b(?:nice[- ]to[- ]have|good[- ]to[- ]have|bonus|(?:is|would be|are) (?:a |an )?(?:big |huge )?"
     r"(?:plus|advantage|asset)|desirable|not (?:required|mandatory|necessary|essential|needed)|"
@@ -255,13 +262,13 @@ _LINE: Final = re.compile(
     r"front[- ]?end|mobile|application|app|product|business|game|embedded|platform|systems?|"
     r"cloud|api|corporate|partner|firmware|curriculum) (?:development|developer)|"
     r"back[- ]?end|front[- ]?end|full[- ]?stack|devops|infrastructure|site reliability|sre|"
-    r"data (?:science|engineering|platforms?)|analytics|machine learning|artificial intelligence|"
+    r"data (?:science|engineering|platforms?)|(?<!google )analytics|machine learning|artificial intelligence|"
     r"product (?:management|management roles?|marketing|roles?|ownership|manager|owner|design)|"
     r"(?:project|program(?:me)?|account|risk|category|supply chain|operations) management|"
     r"sales|selling|marketing|customer (?:success|support|service|experience)|support|"
     r"business development|partnerships|consulting|consultancy|finance|banking|fintech|risk|"
     r"accounting|audit|operations|recruit(?:ing|ment)|human resources|hr|legal|design|research|"
-    r"quality assurance|qa|testing|security|cyber ?security|architecture|programming|coding|it|"
+    r"quality assurance|qa|testing|security|cyber ?security|architecture|(?:programming|coding)(?! (?:in|with)\b)|it|"
     r"saas|software|technology|tech|industry|similar roles?|(?:a |the )?(?:similar|related|relevant|"
     r"same|comparable)|"
     r"building (?:\w+ ){0,3}(?:software|products?|applications?|systems?|services|platforms?))\b",
@@ -298,7 +305,7 @@ _PART: Final = re.compile(
 def _kind(sentence: str, figure: Figure, stop: int, skills: FindSkills) -> str:
     """`skill` if the figure is about one tool, technique or managing people."""
     after = re.split(
-        r"[.;\n]|,\s(?!and\b)|\s\(", sentence[figure.end : min(stop, figure.end + 200)]
+        r"[;\n]|\.(?!\w)|,\s(?!and\b)|\s\(", sentence[figure.end : min(stop, figure.end + 200)]
     )[0]
     filler = _FILLER.match(after)
     about = after[filler.end() :] if filler else after
@@ -309,7 +316,7 @@ def _kind(sentence: str, figure: Figure, stop: int, skills: FindSkills) -> str:
 
 def _names_skill_before(sentence: str, figure: Figure, skills: FindSkills) -> bool:
     """ "Python: 3+ years", "Tableau (2+ years)", "have used Terraform for 2 years"."""
-    before = re.split(r"[.;\n]", sentence[max(0, figure.start - 120) : figure.start])[-1]
+    before = re.split(r"[;\n]|\.(?!\w)", sentence[max(0, figure.start - 120) : figure.start])[-1]
     named = skills(before)
     if not named or _LINE.search(before):
         return False
@@ -335,12 +342,14 @@ def _ruled_out(sentence: str, figure: Figure) -> bool:
     """The figure is about something else that lasts years, or about other people."""
     before, after = sentence[: figure.start], sentence[figure.end :]
     near = before[-160:]
+    asks = [match.end() for match in _ASKS_FOR.finditer(near)]
+    tail = near[asks[-1] :] if asks else near  # what is said after "you" is about the person
     return bool(
         _NOT_AFTER.match(after)
         or _COMBINED.search(sentence)
         or _NOT_BEFORE.search(before)
-        or _LEARN_FROM.search(near)
-        or (_OTHERS.search(near) and not _ASKS_FOR.search(sentence))
+        or _LEARN_FROM.search(tail)
+        or _OTHERS.search(tail)
     )
 
 
@@ -488,12 +497,15 @@ def _asked_in(text: str, span: Span, heading: str, skills: FindSkills) -> list[A
         scope = "overall" if any(f.kind == "overall" for f, _ in group) else "skill"
         core = (span[0] + group[0][0].start, span[0] + last.end)
         first = (span[0] + group[0][0].start, span[0] + group[0][0].end)
+        own_clause = (
+            re.split(";", sentence[: last.end])[-1] + re.split(";", sentence[last.end :])[0]
+        )
         quote = quote_around(text, core, span) or quote_around(text, first, span)
         if quote:
             value = Experience.model_validate(
                 {"alternatives": [a.row() for a in alternatives[:MAX_ALTERNATIVES]], "scope": scope}
             )
-            asked.append(Asked(value, quote, bool(_OPTIONAL.search(sentence))))
+            asked.append(Asked(value, quote, bool(_OPTIONAL.search(own_clause))))
     return asked
 
 

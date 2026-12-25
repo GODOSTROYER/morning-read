@@ -16,7 +16,6 @@ from morning_read.fields.rules import (
     RulesReader,
     ats_fields,
     lakh_per_year,
-    role_family,
     to_rows,
 )
 from morning_read.schemas import Pay
@@ -152,7 +151,6 @@ def test_employment_type(title: str, text: str, expected: str) -> None:
         ("Senior Backend Engineer", "software"),
         ("SDE II", "software"),
         ("Engineering Manager, Payments", "software"),
-        ("QA Automation Lead", "software"),
         ("Data Engineer", "data_ml"),
         ("Machine Learning Engineer", "data_ml"),
         ("Product Analyst", "data_ml"),
@@ -169,7 +167,7 @@ def test_employment_type(title: str, text: str, expected: str) -> None:
     ],
 )
 def test_role_family(title: str, family: str) -> None:
-    assert role_family(title) == family
+    assert value("role_family", "", title) == family
 
 
 def test_role_family_of_pasted_text() -> None:

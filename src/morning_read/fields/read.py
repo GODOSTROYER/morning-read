@@ -1,0 +1,188 @@
+"""Recorded answers about postings, turned into reader-field rows. Build time only.
+
+Answers come from fixtures through `model_client`. A quote is stored there as offsets into the
+text the model was given: the canonical text, then one line with the title and one with the
+place. So offsets into the canonical text need no change, and a quote from one of the two last
+lines becomes the name of that field of the listing.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Final, Protocol
+
+from morning_read.model_client import (
+    TASKS,
+    ModelClient,
+    ReaderField,
+    canonical_json,
+    hash_text,
+    load_prompt,
+    render_prompt,
+)
+
+READ, REFERENCE, ADJUDICATE = "read_posting@1", "reference_read@1", "adjudicate@1"
+CANARY: Final = "MRCANARY-FIELD-2c91"
+GUIDE: Final = "field_guide.md"
+
+
+class Values(Protocol):
+    """Usual names, and whether two readings say the same. `fields.rules.RulesReader` is one."""
+
+    def tidy(self, name: str, value: Any) -> Any: ...
+    def agree(self, one: ReaderField, other: ReaderField) -> bool: ...
+    def in_both(self, one: ReaderField, other: ReaderField) -> ReaderField: ...
+
+
+@dataclass(frozen=True)
+class Posting:
+    content_hash: str
+    text: str
+    """Canonical text."""
+    title: str
+    location: str
+
+    @property
+    def block(self) -> str:
+        """The `posting_text` block: what a model reads."""
+        return f"{self.text}\nTitle: {self.title}\nLocation: {self.location or 'not given'}"
+
+
+def load_guide(prompts: Path) -> str:
+    """The `field_guide` block. Its hash is part of every key, so an edit replays nothing."""
+    return (prompts / GUIDE).read_text("utf-8").strip()
+
+
+def posting_refs(content_hash: str, block_hash: str, guide_hash: str) -> dict[str, str]:
+    """The `input_refs` of both kinds of read. `block_hash` is committed, so no text is needed."""
+    return {"posting": content_hash, "posting_text": block_hash, "field_guide": guide_hash}
+
+
+def adjudicate_refs(refs: Mapping[str, str], hash_a: str, hash_b: str) -> dict[str, str]:
+    return {**refs, "read_a": hash_a, "read_b": hash_b}
+
+
+@dataclass(frozen=True)
+class Answer:
+    """One recorded answer: rows for `reader_fields.jsonl`, and the fields as they were given."""
+
+    rows: Mapping[str, ReaderField]
+    given: Mapping[str, Mapping[str, Any]]
+
+
+@dataclass(frozen=True)
+class PostingReader:
+    client: ModelClient
+    prompts: Path
+    values: Values
+
+    def read(self, posting: Posting) -> Answer:
+        """The system's read."""
+        return self._answer("model", READ, self._blocks(posting), posting, 0)
+
+    def reference(self, posting: Posting, replicate: int) -> Answer:
+        """One of the two reference reads, 0 or 1."""
+        return self._answer("reference", REFERENCE, self._blocks(posting), posting, replicate)
+
+    def adjudicated(self, posting: Posting, one: Answer, other: Answer) -> Answer:
+        """How the third reader settled what the two reference reads differ on."""
+        blocks = {**self._blocks(posting), **self.read_blocks(posting, one, other)}
+        return self._answer("reference", ADJUDICATE, blocks, posting, 0)
+
+    def disputed(self, one: Answer, other: Answer) -> list[str]:
+        """The fields on which two reads differ, in the order of the first."""
+        names = dict.fromkeys([*one.rows, *other.rows])
+        return [
+            name
+            for name in names
+            if name not in one.rows
+            or name not in other.rows
+            or not self.values.agree(one.rows[name], other.rows[name])
+        ]
+
+    def read_blocks(self, posting: Posting, one: Answer, other: Answer) -> dict[str, str]:
+        """`read_a` and `read_b`: the disputed fields, with the quotes put back from the text."""
+        names = self.disputed(one, other)
+        return {
+            "read_a": _shown(one, names, posting.block),
+            "read_b": _shown(other, names, posting.block),
+        }
+
+    def settle(self, one: Answer, other: Answer, third: Answer | None) -> list[ReaderField]:
+        """The reference rows: what both reads say, or else what the third reader decided."""
+        disputed = set(self.disputed(one, other))
+        rows = []
+        for name in dict.fromkeys([*one.rows, *other.rows]):
+            if name not in disputed:
+                rows.append(self.values.in_both(one.rows[name], other.rows[name]))
+            elif third and name in third.rows:
+                rows.append(third.rows[name])
+            else:  # nobody settled it, so it counts as unknown
+                row = (one.rows.get(name) or other.rows[name]).row()
+                unknown = {
+                    "value": None,
+                    "state": "ambiguous",
+                    "quote_ref": None,
+                    "ats_field": None,
+                }
+                rows.append(ReaderField.model_validate({**row, **unknown}))
+        return rows
+
+    # ----------------------------------------------------------------------------------
+
+    def _blocks(self, posting: Posting) -> dict[str, str]:
+        return {"posting_text": posting.block, "field_guide": load_guide(self.prompts)}
+
+    def _answer(
+        self, reader: str, version: str, blocks: Mapping[str, str], posting: Posting, replicate: int
+    ) -> Answer:
+        task = version.partition("@")[0]
+        refs = {"posting": posting.content_hash, **{k: hash_text(v) for k, v in blocks.items()}}
+
+        def render() -> str:
+            return render_prompt(load_prompt(self.prompts, version), blocks)
+
+        schema = TASKS[task].answer_model
+        result = self.client.complete(task, version, refs, schema, render, replicate)
+        given = {
+            field["name"]: field for field in result.response.model_dump(mode="json")["fields"]
+        }
+        rows = {name: self._row(reader, posting, field) for name, field in given.items()}
+        return Answer(rows, given)
+
+    def _row(self, reader: str, posting: Posting, field: Mapping[str, Any]) -> ReaderField:
+        ref, listed = field["quote_ref"], None
+        if ref and ref["end"] > len(posting.text):
+            in_title = ref["start"] <= len(posting.text) + len("\nTitle: ") + len(posting.title)
+            ref, listed = None, "title" if in_title else "location"
+        value = self.values.tidy(field["name"], field["value"])
+        return ReaderField.model_validate(
+            {
+                "content_hash": posting.content_hash,
+                "name": field["name"],
+                "reader": reader,
+                "value": value,
+                "state": field["state"],
+                "quote_ref": ref,
+                "ats_field": listed,
+                "canary": CANARY,
+            }
+        )
+
+
+def _shown(answer: Answer, names: Sequence[str], text: str) -> str:
+    shown = []
+    for name in names:
+        field = answer.given.get(name)
+        ref = field["quote_ref"] if field else None
+        shown.append(
+            {
+                "name": name,
+                "value": field["value"] if field else None,
+                "state": field["state"] if field else "no_answer",
+                "quote": text[ref["start"] : ref["end"]] if ref else None,
+            }
+        )
+    return canonical_json(shown)
