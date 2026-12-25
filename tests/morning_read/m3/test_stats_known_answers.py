@@ -1,0 +1,220 @@
+"""Unit tests of `stats` against answers known by hand or from published examples."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pytest
+
+from morning_read import stats
+
+NAN = float("nan")
+
+
+def test_resample_counts_are_repeatable_and_sum_to_n() -> None:
+    a = stats.resample_counts(7, 500, 3)
+    assert np.array_equal(a, stats.resample_counts(7, 500, 3))
+    assert not np.array_equal(a, stats.resample_counts(7, 500, 4))
+    assert np.all(a.sum(axis=1) == 7)
+    assert a.mean() == pytest.approx(1.0)
+
+
+def test_bootstrap_a_matches_the_textbook_standard_error() -> None:
+    x = np.random.default_rng(0).normal(2.0, 1.5, size=120)
+    effect = stats.bootstrap_people(x, stats.resample_counts(120, 10_000, 1))
+    assert effect.estimate == pytest.approx(x.mean())
+    assert effect.draws.std() == pytest.approx(x.std() / math.sqrt(120), rel=0.04)
+    low, high = effect.interval()
+    assert high - low == pytest.approx(2 * 1.96 * x.std() / math.sqrt(120), rel=0.05)
+    assert effect.bound(0.025) == low and effect.width() == high - low
+
+
+def test_bootstrap_b_multiplies_counts() -> None:
+    rng = np.random.default_rng(0)
+    d = rng.integers(-1, 2, size=(6, 4)).astype(float)
+    people, companies = stats.resample_counts(6, 50, 1), stats.resample_counts(4, 50, 2)
+    effect = stats.bootstrap_people_companies(d, people, companies)
+    by_hand = [
+        sum(people[r, p] * companies[r, c] * d[p, c] for p in range(6) for c in range(4)) / 6
+        for r in range(50)
+    ]
+    assert effect.draws == pytest.approx(by_hand)
+
+
+def test_wider_picks_b_when_one_employer_drives_the_effect_and_a_otherwise() -> None:
+    people, companies = stats.resample_counts(120, 2000, 1), stats.resample_counts(40, 2000, 2)
+    one_employer = np.zeros((120, 40))
+    one_employer[:, 0] = 1.0  # nobody differs, but it is all one employer
+    assert stats.wider_bootstrap(one_employer, people, companies).method.endswith("company")
+    a = stats.Effect(0.0, np.linspace(-2, 2, 101), "a")
+    b = stats.Effect(0.0, np.linspace(-1, 1, 101), "b")
+    assert stats.wider(a, b) is a and stats.wider(b, a) is a and stats.wider(a, a) is a
+
+
+def test_no_difference_gives_exactly_zero() -> None:
+    people, companies = stats.resample_counts(120, 500, 1), stats.resample_counts(40, 500, 2)
+    effect = stats.wider_bootstrap(np.zeros((120, 40)), people, companies)
+    assert effect.estimate == 0.0 and np.all(effect.draws == 0.0)
+
+
+def test_random_sign_flips_average_to_zero() -> None:
+    """Unit test only; never published (EVAL_PLAN section 3.1)."""
+    rng = np.random.default_rng(5)
+    d = rng.normal(0.4, 1.0, size=120)
+    signs = rng.choice([-1.0, 1.0], size=(4000, 120))
+    means = signs @ d / 120
+    error = math.sqrt((d**2).sum()) / 120
+    assert abs(means.mean()) < 3 * error / math.sqrt(4000)
+    assert means.std() == pytest.approx(error, rel=0.05)
+
+
+def test_ratio_of_totals() -> None:
+    bad, sent = np.array([1.0, 0, 2, 0]), np.array([2.0, 0, 4, 2])
+    effect = stats.bootstrap_ratio(bad, sent, stats.resample_counts(4, 400, 0))
+    assert effect.estimate == pytest.approx(3 / 8)
+    assert (
+        np.isfinite(effect.draws).all() and len(effect.draws) < 400
+    )  # an all-empty draw is left out
+    with pytest.raises(ValueError):
+        stats.bootstrap_ratio(bad, np.zeros(4), stats.resample_counts(4, 10, 0))
+
+
+def test_empty_streak() -> None:
+    sends = [[0, 0, 0, 1, 1], [0, 0, 1, 0, 0], [1, 0, 0, 0, 2], [1, 1, 0, 0, 0], [0, 1, 0, 1, 0]]
+    assert stats.empty_streak(sends).tolist() == [True, False, True, True, False]
+
+
+def test_leave_one_out_ranges() -> None:
+    d = np.array([[1.0, 0, 0, 0, 0], [1.0, 0, 0, 0, -1]])  # total 1, two people
+    assert stats.leave_one_company_out(d) == pytest.approx((-0.5, 1.0))
+    assert stats.leave_one_morning_out(d) == pytest.approx((-0.625, 1.25))
+
+
+def test_nested_bootstrap_point_estimate_and_hold_everything() -> None:
+    # Old policy: no calibration loss, so the loosest point. New: loss 1 from the start.
+    old_losses, new_losses = np.zeros((30, 3)), np.ones((30, 3))
+    counts = np.tile([1.0, 2.0, 3.0], (12, 1))
+    result = stats.nested_bootstrap(
+        old_losses, new_losses, {"d_good": (counts, counts)}, 0.10, draws=200, seed=1
+    )
+    assert (result.old_index, result.new_index) == (2, -1)
+    assert result.effects["d_good"].estimate == -3.0  # everything the old policy sent is gone
+    assert np.all(result.effects["d_good"].draws == -3.0)
+    same = stats.nested_bootstrap(
+        old_losses, old_losses, {"d_good": (counts, counts)}, 0.10, draws=200, seed=1
+    )
+    assert np.all(same.effects["d_good"].draws == 0.0)
+
+
+def test_wilson_and_the_bound_beside_a_zero() -> None:
+    assert stats.wilson(8, 10) == pytest.approx((0.4902, 0.9433), abs=1e-4)
+    assert stats.wilson(0, 20) == pytest.approx((0.0, 0.1611), abs=1e-4)
+    assert stats.wilson(20, 20) == pytest.approx((0.8389, 1.0), abs=1e-4)
+    assert stats.zero_upper_bound(120) == pytest.approx(0.0247, abs=1e-4)
+    assert (1 - stats.zero_upper_bound(120)) ** 120 == pytest.approx(0.05)
+
+
+def test_one_sided_p_values_and_holm() -> None:
+    effect = stats.Effect(0.0, np.arange(1.0, 100.0), "x")  # 1 .. 99
+    assert stats.p_above(effect, 0.0) == pytest.approx(0.01)
+    assert stats.p_above(effect, 4.0) == pytest.approx(0.05)
+    assert stats.p_below(effect, 96.0) == pytest.approx(0.05)
+    assert stats.holm([0.01, 0.04, 0.03]) == pytest.approx([0.03, 0.06, 0.06])
+    assert stats.holm([0.5, 0.9]) == pytest.approx([1.0, 1.0])
+    assert stats.holm([]) == []
+
+
+def test_quadratic_kappa() -> None:
+    assert stats.quadratic_kappa([0, 1, 2, 3], [0, 1, 2, 3]) == 1.0
+    assert stats.quadratic_kappa([0, 0, 3, 3], [3, 3, 0, 0]) == -1.0
+    # By hand: disagreements cost 1 in one of four pairs; chance cost is 2.75.
+    # a = 0,1,2,3 and b = 0,1,2,2: observed 0.25; expected mean((i-j)^2) = 38/16 = 2.375.
+    expected = np.mean([(i - j) ** 2 for i in [0, 1, 2, 3] for j in [0, 1, 2, 2]])
+    assert stats.quadratic_kappa([0, 1, 2, 3], [0, 1, 2, 2]) == pytest.approx(1 - 0.25 / expected)
+    assert math.isnan(stats.quadratic_kappa([2, 2], [2, 2]))
+
+
+def test_krippendorff_alpha_on_the_published_example() -> None:
+    """Krippendorff (2011), four observers, twelve units, missing values: ordinal 0.815."""
+    ratings = [
+        [1, 2, 3, 3, 2, 1, 4, 1, 2, NAN, NAN, NAN],
+        [1, 2, 3, 3, 2, 2, 4, 1, 2, 5, NAN, 3],
+        [NAN, 3, 3, 3, 2, 3, 4, 2, 2, 5, 1, NAN],
+        [1, 2, 3, 3, 2, 4, 4, 1, 2, 5, 1, NAN],
+    ]
+    assert stats.krippendorff_alpha(ratings) == pytest.approx(0.815, abs=5e-4)
+    assert stats.krippendorff_alpha([[1, 2, 3], [1, 2, 3]]) == 1.0
+    assert math.isnan(stats.krippendorff_alpha([[1, 1], [1, 1]]))
+
+
+def _sends(n: int, bad_rate: float, sens: float, spec: float, seed: int) -> tuple[np.ndarray, ...]:
+    rng = np.random.default_rng(seed)
+    person = np.repeat(np.arange(n), 10)
+    morning = np.tile(np.repeat(np.arange(5), 2), n)
+    truth = rng.random(10 * n) < bad_rate
+    judged = np.where(truth, rng.random(10 * n) < sens, rng.random(10 * n) >= spec)
+    return person, morning, judged, truth
+
+
+def test_corrected_range_undoes_a_known_judge_error() -> None:
+    # Two sends each morning, 8% truly bad, a judge with specificity 0.90.
+    person, morning, judged, _ = _sends(4000, 0.08, 0.90, 0.90, 1)
+    plain = np.zeros(len(judged), dtype=bool)
+    truth = 1 - 0.92**2
+    seen = np.bincount(person * 5 + morning, weights=judged, minlength=20_000) > 0
+    assert seen.mean() > truth + 0.10  # uncorrected, the judge overstates it badly
+    result = stats.corrected_range(
+        person, morning, judged, plain, 4000, (90_000, 100_000), (90_000, 100_000), 400, 1
+    )
+    assert result is not None and result.draws_skipped == 0
+    assert result.low < truth < result.high
+    assert result.high - result.low < 0.03
+
+
+def test_corrected_range_edges() -> None:
+    person, morning, judged, _ = _sends(50, 0.1, 0.9, 0.9, 1)
+    everything = np.ones(len(judged), dtype=bool)
+    certain = stats.corrected_range(
+        person, morning, judged, everything, 50, (55, 60), (58, 60), 200, 1
+    )
+    assert certain is not None and certain.low == pytest.approx(1.0)
+    none_sent = stats.corrected_range([], [], [], [], 50, (55, 60), (58, 60), 200, 1)
+    assert none_sent is not None and none_sent.high == 0.0  # empty mornings count as zero
+    coin = stats.corrected_range(
+        person, morning, judged, ~everything, 50, (30, 60), (30, 60), 400, 1
+    )
+    assert coin is not None and coin.draws_skipped > 100
+    assert coin.draws_used + coin.draws_skipped == 400
+    useless = stats.corrected_range(
+        person, morning, judged, ~everything, 50, (0, 60), (0, 60), 50, 1
+    )
+    assert useless is None
+
+
+def test_h1_and_h2_point_estimates_by_hand() -> None:
+    # Person 0 has two non-empty mornings, person 1 one, person 2 none.
+    # Persons 0 and 1 are both drawn, then one morning each: inclusion 1/2, 1/2, 1.
+    h1 = stats.h1_estimates(
+        [0, 0, 1], [1, 0, 0], [1, NAN, 1], [0.5, 0.5, 1.0], n_people=3, draws=200, seed=1
+    )
+    assert h1.judge_only.estimate == pytest.approx(1 / 15)
+    assert h1.human_only.estimate == pytest.approx((1 / 0.5 + 1 / 1.0) / 15)
+    h2 = stats.h2_estimates(
+        [0, 0, 1, 2], [1, 0, -1, 1], [1, NAN, -1, NAN], [0.5] * 4, n_people=4, draws=200, seed=1
+    )
+    assert h2.judge_only.estimate == pytest.approx(0.25)
+    assert h2.human_only.estimate == pytest.approx(0.0)
+
+
+def test_label_estimates_when_everything_is_labelled_or_nothing_is() -> None:
+    everything = stats.h2_estimates([0, 1, 2], [1, 0, 0], [0, 1, 1], [1, 1, 1], 3, 500, 1)
+    assert everything.combined.estimate == pytest.approx(2 / 3)
+    assert everything.judge_weight == 0.0
+    with pytest.raises(ValueError):
+        stats.h2_estimates([0, 1], [1, 0], [NAN, NAN], [1, 1], 2, 100, 1)
+
+
+def test_margin_share() -> None:
+    assert stats.margin_share(-0.5, 5.0) == pytest.approx(0.1)
+    assert stats.margin_share(0.25, 0.0) is None
