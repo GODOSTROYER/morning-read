@@ -1,7 +1,7 @@
 """Published measurements that have a file of their own beside the report.
 
-`reports/sim.json` has the simulated panels and `reports/label_rates_dev.json` the count of what the
-rule for skills does. Both are written by code. A number that a file lacks is "not yet measured".
+`reports/sim.json` has the simulated panels, `reports/label_rates_dev.json` the count of what the rule
+for skills does and `reports/fields.json` the count of the hand check. All are written by code. A number that a file lacks is "not yet measured".
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from morning_read.web.report import SOURCES, Number, show
 
 SIMULATION: Final = "sim.json"
 LABEL_RATES: Final = "label_rates_dev.json"
+FIELDS: Final = "fields.json"
 NOT_MEASURED: Final = "not yet measured"
 SKILLS: Final = "Counted by code over the people used for building"
 Key = Literal[
@@ -77,20 +78,20 @@ ROWS: Final[tuple[tuple[Key, str, str, str, str, str, str], ...]] = (
 
 
 def load(reports: Path) -> dict[str, Any]:
-    paths = (reports / name for name in (SIMULATION, LABEL_RATES))
+    paths = (reports / name for name in (SIMULATION, LABEL_RATES, FIELDS))
     return {path.name: json.loads(path.read_text("utf-8")) for path in paths if path.is_file()}
 
 
 def measurements(files: Files) -> dict[Key, Measurement]:
     found = {}
     for key, title, file, source, value, of, unit in ROWS:
-        number = _number(files, file, value, unit)
-        total = _number(files, file, of, "cases") if number else None
-        found[key] = Measurement(key, title, file, source, number, total)
+        shown = number(files, file, value, unit)
+        total = number(files, file, of, "cases") if shown else None
+        found[key] = Measurement(key, title, file, source, shown, total)
     return found
 
 
-def _number(files: Files, file: str, pointer: str, unit: str) -> Number | None:
+def number(files: Files, file: str, pointer: str, unit: str) -> Number | None:
     value = files.get(file)
     for part in pointer.split("/")[1:]:
         value = value.get(part) if isinstance(value, dict) else None

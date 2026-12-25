@@ -16,8 +16,8 @@
 <section aria-labelledby="status">
   <h2 id="status">Still to come</h2>
   <dl class="cards" data-fact>
-  {% for title, state, detail in cards %}
-    <div><dt>{{ title }}</dt><dd><strong>{% if counted.get(title) %}{{ m.number(counted[title].value, counted[title].href) }} of {{ m.number(counted[title].n, counted[title].href) }} planned{% else %}{{ state }}{% endif %}</strong> {{ detail }}</dd></div>
+  {% for card in cards %}
+    <div><dt>{{ card.title }}</dt><dd><strong>{% if card.done %}{{ m.number(card.done, card.href) }} of {{ m.number(card.planned, card.href) }} planned{% else %}{{ card.state }}{% endif %}</strong> {{ card.detail }}</dd></div>
   {% endfor %}
   </dl>
 </section>

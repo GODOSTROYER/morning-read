@@ -1,24 +1,73 @@
-"""What the first release says about its own limits. No results here: those come from the report."""
+"""What the demo says about its own limits. The sentences are about how it is built. Results and the
+state of things come from the published files."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Final
 
 from morning_read.mornings import KNOWN_BIAS
+from morning_read.web import evidence, words
+from morning_read.web.changes import own_line
+from morning_read.web.demo import Demo
+from morning_read.web.report import Number, Report, find_metric
 
-STATUS: Final = (
-    ("Grades from people", "0 of 240 planned", "Nobody outside the project has graded a job yet."),
-    ("Fields checked by a person", "0 of 50 planned", "The owner's hand check is still to come."),
-    ("Captured days", "None", "All five mornings are rebuilt from one capture, so whether a job "
-     "had closed when it was sent is not measurable here."),
-    ("Real hiring outcomes", "Not run", "Nothing here says who would have been hired."),
-)  # fmt: skip
 
-COUNTED: Final = {
-    "Grades from people": "human_labels",
-    "Fields checked by a person": "reference_fields_checked",
-}
-"""The cards whose count the report holds. Without a report nothing has been collected."""
+@dataclass(frozen=True)
+class Card:
+    """One thing that is still open. What it says is worked out from the published files."""
+
+    title: str
+    state: str
+    detail: str
+    done: Number | None = None
+    planned: Number | None = None
+    href: str = "/limits/figures"
+
+
+def cards(demo: Demo) -> tuple[Card, ...]:
+    return (
+        _grades(demo.report),
+        _hand_check(demo),
+        Card(
+            "Captured days", f"One, on {words.full_day(demo.capture_date)}",
+            "All five mornings are rebuilt from it, so whether a job had closed when it was sent "
+            "is not measurable here.",
+        ),
+        Card(
+            "Real hiring outcomes", "Not measured", "Nothing here says who would have been hired."
+        ),
+    )  # fmt: skip
+
+
+def _grades(report: Report | None) -> Card:
+    title, found = "Grades from people", own_line(report, "human_labels")
+    if found is None or found.value is None or found.n is None:
+        return Card(title, evidence.NOT_MEASURED, "There is no report in this copy yet.")
+    if not found.row.value:
+        detail = "No grade has come back yet."
+    else:
+        # The report says beside each result how many grades were drawn, returned and lost.
+        beside = find_metric(report, "bad_morning_rate", "human")
+        detail = (beside[1].reason if beside else None) or "No result uses them yet."
+    return Card(title, "", detail, found.value, found.n, found.href)
+
+
+def _hand_check(demo: Demo) -> Card:
+    files, line = demo.evidence, own_line(demo.report, "reference_fields_checked")
+    title = "Fields checked by a person"
+    done = evidence.number(files, evidence.FIELDS, "/checked_by_a_person/checked", "fields")
+    planned = evidence.number(files, evidence.FIELDS, "/checked_by_a_person/planned", "fields")
+    if done is None or planned is None:
+        return Card(title, evidence.NOT_MEASURED, "There is no count in this copy yet.")
+    if done.text == "0":
+        detail = "The owner's hand check has not been done yet."
+    elif done.text != planned.text:
+        detail = "The owner's hand check is not finished."
+    else:
+        detail = "The owner's hand check is complete."
+    return Card(title, "", detail, done, planned, line.href if line else "#status")
+
 
 SECTIONS: Final[tuple[tuple[str, tuple[str, ...]], ...]] = (
     (
@@ -86,7 +135,7 @@ SECTIONS: Final[tuple[tuple[str, tuple[str, ...]], ...]] = (
             "A skill in a posting counts only if it is a name that the invented people could "
             "have. The plan reads more broadly. The table above has the count under each "
             "reading. The broad one measures how far two word lists differ, not a person.",
-            "The test pairs for the coming model judge state their limits more firmly than "
+            "The test pairs for the model judge state their limits more firmly than "
             "ordinary conversations, so the judge may look a little better on them than it is.",
             "The agents that wrote the people and those that read them were kept apart by "
             "instructions and by what they were given. That they stayed blind is a matter of procedure, not proof.",

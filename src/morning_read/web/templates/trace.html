@@ -15,7 +15,7 @@
     {% else %}
     <p>Quote not stored; see the posting. {{ trace.source }}</p>
     {% endif %}
-    <p class="quiet"><a href="{{ trace.opening.url }}" rel="noopener noreferrer">Open the posting</a>, seen open on {{ trace.opening.last_seen_live_at | full_day }}. It may have closed since.</p>
+    <p class="quiet"><a href="{{ trace.opening.url }}" rel="noopener noreferrer">Open the posting</a>, seen open on {{ trace.opening.last_seen_live_at | full_day }}. {{ sighted }}</p>
   </li>
   <li>
     <h2>What was read from it</h2>
@@ -60,6 +60,7 @@
     {% if not ranked %}<p class="note">{{ no_model }}</p>{% endif %}
   </li>
 </ol>
+{% if by_default %}<details class="how"><summary>How this job was chosen</summary><p>{{ words.HOW_CHOSEN }}</p></details>{% endif %}
 <p><a class="button" href="/changes">See what the looser rule does to everyone</a></p>
 </div>
 {{ m.four(numbers) }}

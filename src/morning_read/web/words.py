@@ -26,6 +26,7 @@ RESULT: Final[Mapping[str, str]] = {"pass": "Fits", "fail": "Rules it out", "unk
 ACTION: Final[Mapping[str, str]] = {"SEND": "Send", "ASK": "Ask first", "HOLD": "Hold back"}
 
 NO_LABELS: Final = "0 of 240"
+"""Before a report counts them, none can have been used."""
 ALWAYS: Final = (
     "Synthetic people. Real public postings. Mornings rebuilt from one capture. "
     "Fit scored by code; human labels {labels} planned."
@@ -61,6 +62,21 @@ PROMISE: Final = (
 ONE_DRAW: Final = (
     "The published limit comes from one draw of the 80 calibration people. In simulation, some "
     "drawn limits have a true rate above 10%."
+)
+
+
+SIGHTED: Final[Mapping[str, str]] = {
+    "live": "It was still open at the last check.",
+    "gone": "It had closed at the last check.",
+    "changed": "Its text had changed at the last check.",
+}
+NOT_CHECKED: Final = "It may have closed since."
+HOW_CHOSEN: Final = (
+    "By a fixed rule, not by hand. The posting states a minimum number of years and no maximum, "
+    "and the two rules read it differently for one of the people tested. A job that only the "
+    "looser rule sends comes first, then the one seen open most recently. Jobs that the last "
+    "check found closed or changed are passed over. The choice is made again whenever the demo "
+    "is started with make demo."
 )
 
 

@@ -1,6 +1,7 @@
 """Which job the first page opens on: chosen by code, not by taste (docs/DEMO.md section 1).
 
-The report writer calls `choose` and records the answer. The page uses the recorded one.
+The report writer calls `choose` and records the answer. The page uses the recorded one, unless
+that job has closed or changed since: then the choice is made again when the demo starts.
 """
 
 from __future__ import annotations
@@ -36,17 +37,23 @@ def choose(
     old: CodesByCheck,
     new: CodesByCheck,
     runs: tuple[Run, Run] | None = None,
+    sightings: Mapping[str, str] | None = None,
 ) -> OpeningExample | None:
     """The job a looser experience rule sends and the old one does not.
 
     Of these, the one seen open most recently, then the lowest event id. If there is none, the
     first person for whom the two rules read the years differently, with `decision_changed` false.
     `runs` are the old and the new one. Without them only the second way is open.
+    A job that `sightings` has as gone or changed since the capture is passed over.
     """
     corpus, panel = scene.corpus, scene.panel
     people = sorted(set(person_ids) & set(panel.person_ids))
     last = len(corpus.dates) - 1
-    wanted = [o for o in range(len(corpus.openings)) if open_ended(corpus, o)]
+
+    def usable(o: int) -> bool:
+        return not moved_on(sightings or {}, corpus.opening_ids[o])
+
+    wanted = [o for o in range(len(corpus.openings)) if usable(o) and open_ended(corpus, o)]
     freed = (old["experience"] == FAIL) & (new["experience"] == PASS)
 
     if runs is not None:
@@ -84,6 +91,10 @@ def choose(
                 decision_changed=False,
             )  # fmt: skip
     return None
+
+
+def moved_on(sightings: Mapping[str, str], opening_id: str) -> bool:
+    return sightings.get(opening_id) in ("gone", "changed")
 
 
 def seen(corpus: Corpus, opening_id: str) -> str:

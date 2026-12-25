@@ -20,6 +20,7 @@ from morning_read.config import SEED, Settings
 from morning_read.engine import Run
 from morning_read.gate import choose_lambda
 from morning_read.hashing import hash_json
+from morning_read.mornings import refetch_status
 from morning_read.policies import load_policies, policy_hash
 from morning_read.prefs.state import Preferences, PrefState
 from morning_read.replay import GOOD, label_table
@@ -85,6 +86,8 @@ class Demo:
     """`good`, `bad` or `cannot_tell` as scored by code, by person and opening."""
     evidence: evidence.Files = field(default_factory=dict)
     """Published measurements that are not in the report."""
+    sightings: Mapping[str, str] = field(default_factory=dict)
+    """By opening, what the last `mr refetch` found: `live`, `gone` or `changed`."""
     _weeks: dict[str, Week] = field(default_factory=dict)
 
     @cached_property
@@ -121,14 +124,19 @@ class Demo:
 
     @cached_property
     def opening_example(self) -> OpeningExample | None:
-        """The recorded choice, or the same choice made here while there is no report."""
+        """The recorded choice. Made here by the same rule if there is none or its job is gone."""
         given = self.report.opening_example if self.report else None
-        if given and given.person_id in self.people and given.opening_id in self.corpus.index_of:
+        if (
+            given
+            and given.person_id in self.people
+            and given.opening_id in self.corpus.index_of
+            and not example.moved_on(self.sightings, given.opening_id)
+        ):
             return given
         tested = [p.person_id for p in self.people.values() if p.split == "evaluate"]
         old, new = self.ruled[OLD], self.ruled[NEW]
         runs = (old.run, new.run) if old.run and new.run else None
-        return example.choose(self.scene, tested, old.codes, new.codes, runs)
+        return example.choose(self.scene, tested, old.codes, new.codes, runs, self.sightings)
 
     @cached_property
     def build_hash(self) -> str:
@@ -139,6 +147,7 @@ class Demo:
             self.limit if self.model and self.labels else None,
             {name: policy_hash(policy) for name, policy in sorted(self.policies.items())},
             self.report.model_dump(mode="json") if self.report else None, self.evidence,
+            dict(self.sightings),
         ]  # fmt: skip
         return hash_json(parts).removeprefix("sha256:")[:16]
 
@@ -196,5 +205,5 @@ def load(settings: Settings, database: Path | None = None) -> Demo:
         corpus, stored, people, about["capture_date"], about["corpus_kind"], policies,
         RiskModel.from_json(model_file.read_text("utf-8")) if model_file.is_file() else None,
         load_report(settings.reports / "report.json"),
-        labels, evidence.load(settings.reports),
+        labels, evidence.load(settings.reports), refetch_status(settings.data),
     )  # fmt: skip

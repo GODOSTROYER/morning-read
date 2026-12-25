@@ -117,7 +117,10 @@ def create_app(demo: Demo) -> FastAPI:
         )
         return page(
             "trace.html", nav="trace", trace=trace.build(week, o, number), old=OLD, new=NEW,
-            unchanged=unchanged, ranked=ranked,
+            unchanged=unchanged, ranked=ranked, by_default=opened_by_default,
+            sighted=words.SIGHTED.get(
+                demo.sightings.get(demo.corpus.opening_ids[o], ""), words.NOT_CHECKED
+            ),
             numbers=changes.four_numbers(demo.report),
         )  # fmt: skip
 
@@ -158,12 +161,7 @@ def create_app(demo: Demo) -> FastAPI:
         return page(
             "limits.html", nav="limits", has_report=demo.report is not None,
             missed=[f for f in figures if f.row.status == "missed"],
-            counted={
-                title: found
-                for title, name in limits.COUNTED.items()
-                if (found := changes.own_line(demo.report, name)) and found.value and found.n
-            },
-            cards=limits.STATUS, sections=limits.SECTIONS,
+            cards=limits.cards(demo), sections=limits.SECTIONS,
         )  # fmt: skip
 
     @app.get("/limits/figures", response_class=HTMLResponse)

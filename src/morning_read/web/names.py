@@ -92,7 +92,7 @@ PARTS: Final[Mapping[str, str]] = {
     "dev": "people used for building", "calibrate": "people who set the limit",
     "evaluate": "people tested",
     # The judge
-    "judge": "the coming model judge", "labels": "labels from the model judge",
+    "judge": "the model judge", "labels": "labels from the model judge",
     "if_judge_errs": "if the judge errs as measured",
     "sensitivity": "bad jobs it finds", "specificity": "good jobs it passes",
     "repeat_kappa": "agreement with itself", "borderline_errors": "errors on close cases",

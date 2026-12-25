@@ -23,7 +23,10 @@ DOCKERFILE = (ROOT / "Dockerfile").read_text("utf-8")
 
 
 def given(stage: str) -> list[str]:
-    return re.findall(r"^COPY (?:--from=build /app/)?(\S+) \./\S+$", stage, re.M)
+    """What a stage copies, by path from the root of the repository."""
+    lines = re.findall(r"^COPY (?:--from=build )?(.+) \./\S+$", stage, re.M)
+    patterns = [name.removeprefix("/app/") for line in lines for name in line.split()]
+    return [name for name in patterns if not name.endswith("*") or list(ROOT.glob(name))]
 
 
 def assert_all_pages(url: str) -> None:

@@ -26,6 +26,7 @@ from morning_read.web.report import (
     share,
 )
 
+TO_COME: Final = "To be judged by a model, until people grade"
 ROWS: Final = "#gains-and-losses"
 FIRST_SHOWN: Final = 8
 SORTS: Final = {
@@ -321,13 +322,13 @@ def four_numbers(report: Report | None) -> tuple[Measured, ...]:
             "each week. The third condition for shipping, on empty mornings, has no such target.",
         ),
         Measured(
-            3, "How many mornings contain a bad job?", "To be judged by a model, until people grade",
+            3, "How many mornings contain a bad job?", SOURCES["full"] if risk and risk.value else TO_COME,
             (("Mornings with a bad job", risk),) if risk and risk.value else (), None,
             _why_not(report, "bad_morning_rate"), words.STATED_RISK,
         ),
         Measured(
             4, "Does the looser rule help or hurt, when fit is judged and not scored by code?",
-            "To be judged by a model, until people grade", effects, None,
+            SOURCES["full"] if effects else TO_COME, effects, None,
             None if effects else _why_not(report, f"d_bad:{NEW}"), "No target: which way it goes is not known in advance.",
         ),
     )  # fmt: skip
