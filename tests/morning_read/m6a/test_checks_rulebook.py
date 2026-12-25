@@ -328,3 +328,54 @@ def test_only_confirmed_preferences_are_read() -> None:
     state = current_state(events, "p0001", DAYS[-1])
     posting = checks.Posting(HASH, "Acme", {"location": field(HASH, "location", place("Kochi"))})
     assert checks.evaluate(BASE, posting, state, CITIES.resolve)["location"].result == "pass"
+
+
+def test_amendment_12_a_ruled_out_city_outside_the_table_is_compared_as_written() -> None:
+    state = after({"home_city": "Pune"}, ("cities_ok", ["Nowhere Ville"]))
+    assert judged("location", state, {"location": place(" nowhere  VILLE ", None)}) == "fail"
+    assert judged("location", state, {"location": place("Elsewhere", None)}) == "unknown"
+    only_out = after({}, ("cities_ok", ["Nowhere Ville"]))
+    assert judged("location", only_out, {"location": place("nowhere ville")}) == "fail"
+    assert judged("location", only_out, {"location": place("Elsewhere")}) == "pass"
+
+
+@pytest.mark.parametrize("op", ["set", "remove"])
+@pytest.mark.parametrize(
+    ("check", "pref", "limit", "values"),
+    [
+        ("location", "cities_ok", ["Kochi"], {"location": place("Kochi")}),
+        ("work_mode", "work_modes_ok", ["remote"], {"work_mode": "remote"}),
+        ("employment_type", "employment_types_ok", ["contract"], {"employment_type": "contract"}),
+        ("role_family", "role_families", ["gtm"], {"role_family": "gtm"}),
+    ],
+)
+def test_a_listed_limit_holds_whatever_its_strength(
+    check: str, pref: str, limit: list[str], values: dict[str, Any], op: str
+) -> None:
+    """`set` accepts only the value, `remove` rules it out. "prefer" weakens neither."""
+    other = {"location": place("Chennai"), "work_mode": "onsite",
+             "employment_type": "full_time", "role_family": "product"}  # fmt: skip
+    for strength in ("never", "prefer"):
+        said = event("p0001", 1, pref, limit, op=op, strength=strength)
+        state = current_state((said,), "p0001", DAYS[-1])
+        named, others = ("pass", "fail") if op == "set" else ("fail", "pass")
+        assert judged(check, state, values) == named
+        assert judged(check, state, {check: other[check]}) == others
+
+
+@pytest.mark.parametrize("strength", ["never", "prefer"])
+def test_single_limits_hold_whatever_their_strength(strength: str) -> None:
+    def state(**prefs: Any) -> Any:
+        said = [
+            event("p0001", n, name, value, strength=strength)
+            for n, (name, value) in enumerate(prefs.items(), 1)
+        ]
+        return current_state(said, "p0001", DAYS[-1])
+
+    pay = {"min": 10e5, "max": 12e5, "currency": "INR", "period": "year"}
+    assert judged("pay", state(pay_floor_lpa=20.0), {"pay": pay}) == "fail"
+    stays = state(home_city="Pune", cities_ok=["Kochi"], relocation=False)
+    assert judged("location", stays, {"location": place("Kochi")}) == "fail"
+    posting = checks.Posting(HASH, "Acme", {})
+    found = checks.evaluate(BASE, posting, state(excluded_companies=["Acme"]), CITIES.resolve)
+    assert found["excluded_company"].result == "fail"

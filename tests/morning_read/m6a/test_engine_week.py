@@ -13,7 +13,7 @@ from hypothesis import strategies as st
 from morning_read import checks, engine, gate, risk
 from morning_read.engine import Transforms
 from morning_read.exposure import CODE, STAGES
-from morning_read.prefs.state import current_state
+from morning_read.prefs.state import current_state, record
 from morning_read.schemas import Policy
 from morning_read.world import Scene, panel_from_events
 
@@ -216,6 +216,34 @@ def test_a_question_needs_exactly_one_unknown_and_a_risk_that_then_passes() -> N
     between = float(rows_1.risk[0] + rows_1.if_answered[0]) / 2
     assert rows_1.if_answered[0] < between < rows_1.risk[0]
     assert stages(engine.decide(slates, between, seed=1), 0)[0] == "gate_ask"
+
+
+def test_an_answer_that_changes_a_preference_brings_the_asked_job_back_next_morning() -> None:
+    rows = [(opening(0, "C", "Engineer"), JOB | {"pay": None})]
+    before = person_events("p0001", ME | {"pay_floor_lpa": 10.0})
+    first = week(rows, before).slates.mornings[0]
+    between = float(first.risk[0] + first.if_answered[0]) / 2
+    silent = week(rows, before, lam=between)
+    assert stages(silent, 0) == ["gate_ask", *["repeat"] * 4]
+    check = checks.CHECKS[silent.slates.mornings[0].lone[silent.ask_row[0, 0]]]
+    assert check == "pay"
+
+    # "Pay does not matter": the preferences differ, so the job is new again and now goes out.
+    answer = event("p0001", 1, "pay_floor_lpa", None, op="remove", at=DAYS[1])
+    events, outcome = record(before, [answer], "p0001", DAYS[1])
+    assert outcome == "apply"
+    assert stages(week(rows, events, lam=between), 0) == ["gate_ask", "sent", *["repeat"] * 3]
+
+
+def test_an_answer_that_leaves_the_preferences_as_they_were_does_not() -> None:
+    rows = [(opening(0, "C", "Engineer"), JOB | {"pay": None})]
+    before = person_events("p0001", ME | {"pay_floor_lpa": 10.0})
+    first = week(rows, before).slates.mornings[0]
+    between = float(first.risk[0] + first.if_answered[0]) / 2
+    same = event("p0001", 1, "pay_floor_lpa", 10.0, at=DAYS[1])
+    events, _ = record(before, [same], "p0001", DAYS[1])
+    assert len(events) == len(before) + 1
+    assert stages(week(rows, events, lam=between), 0) == ["gate_ask", *["repeat"] * 4]
 
 
 def test_while_a_change_is_pending_only_jobs_good_both_ways_are_sent() -> None:

@@ -206,7 +206,7 @@ def test_two_readers_disagree_only_when_both_state_a_value() -> None:
             {
                 "content_hash": "sha256:" + posting * 64, "name": name, "reader": reader,
                 "value": value, "state": "stated" if value else "not_stated",
-                "quote_ref": ref if value else None, "ats_field": None,
+                "quote_ref": ref if value and name != "skills" else None, "ats_field": None,
                 "canary": "MRCANARY-FIELD-2c91",
             }
         )  # fmt: skip
