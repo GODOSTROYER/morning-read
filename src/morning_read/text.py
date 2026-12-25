@@ -1,4 +1,4 @@
-"""The one text the system reads, quotes located in it, and redaction of people's texts."""
+"""The one text the system reads: canonical text, quotes, redaction and city names in it."""
 
 # Curly quotes are the subject here, and word lists read better as one string.
 # ruff: noqa: RUF001, SIM905
@@ -9,12 +9,26 @@ import hashlib
 import html
 import re
 import unicodedata
-from collections.abc import Iterable
-from typing import Final
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Final, Self
 
-from morning_read.schemas import MAX_SPAN_CHARS, MAX_SPAN_WORDS, QuoteRef
+import yaml
 
-__all__ = ["canonical_text", "find_quote", "redact", "repeats_words", "span_problem"]
+from morning_read.schemas import MAX_SPAN_CHARS, MAX_SPAN_WORDS, Place, QuoteRef, Turn
+
+__all__ = [
+    "Cities",
+    "PlaceMention",
+    "canonical_text",
+    "find_quote",
+    "load_colleges",
+    "person_text",
+    "redact",
+    "repeats_words",
+    "span_problem",
+]
 
 _TAG: Final = re.compile(r"</?([a-zA-Z][a-zA-Z0-9]*)[^<>]*>")
 _COMMENT: Final = re.compile(r"<!--.*?-->", re.S)
@@ -142,3 +156,68 @@ def _replace(text: str, phrases: Iterable[str], token: str) -> str:
         return text
     # A phrase never matches inside a token that is already there, so repeating changes nothing.
     return re.sub(rf"(?<![\w\[])(?:{'|'.join(patterns)})(?!\w)", token, text, flags=re.I)
+
+
+def load_colleges(path: Path) -> tuple[str, ...]:
+    """The committed list of invented colleges, `data/colleges.yaml`."""
+    return tuple(yaml.safe_load(path.read_text("utf-8"))["colleges"])
+
+
+def person_text(turns: Sequence[Turn], display_name: str, colleges: Iterable[str]) -> str:
+    """A conversation as every reader sees it: redacted, one numbered line per turn."""
+    lines = (f"{turn.turn}. {turn.speaker}: {' '.join(turn.text.split())}" for turn in turns)
+    return canonical_text(redact("\n".join(lines), display_name, colleges))
+
+
+# --------------------------------------------------------------------------------------
+# Cities
+# --------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PlaceMention:
+    start: int
+    end: int
+    place: Place
+
+
+class Cities:
+    """City and country names from `data/cities.yaml`. An unlisted place resolves to nothing."""
+
+    def __init__(self, data: Mapping[str, Any]) -> None:
+        self._places: dict[str, Place] = {}
+        for country, others in data["countries"].items():
+            for name in (country, *others):
+                self._places[_plain(name)] = Place(country=country, city=None)
+        for country, cities in data["cities"].items():
+            self._places.setdefault(_plain(country), Place(country=country, city=None))
+            for city, others in cities.items():
+                for name in (city, *others):
+                    self._places[_plain(name)] = Place(country=country, city=city)
+        names = sorted((n for n in self._places if len(n) > 2), key=lambda n: (-len(n), n))
+        words = (r"\s+".join(re.escape(word) for word in name.split()) for name in names)
+        self._pattern = re.compile(rf"(?<!\w)(?:{'|'.join(words)})(?!\w)", re.I)
+
+    @classmethod
+    def load(cls, path: Path) -> Self:
+        return cls(yaml.safe_load(path.read_text("utf-8")))
+
+    def resolve(self, name: str) -> Place | None:
+        """The place a whole text names, "Kochi" or "Kochi, India", or None."""
+        found = self._places.get(_plain(name))
+        if found is None and "," in name:
+            city, country = (self._places.get(_plain(p)) for p in name.rsplit(",", 1))
+            if city and country and country.city is None and city.country == country.country:
+                return city
+        return found
+
+    def find(self, text: str) -> list[PlaceMention]:
+        """Every known place named in a text, in order."""
+        return [
+            PlaceMention(m.start(), m.end(), self._places[_plain(m.group())])
+            for m in self._pattern.finditer(text)
+        ]
+
+
+def _plain(name: str) -> str:
+    return " ".join(unicodedata.normalize("NFC", name).split()).casefold()
