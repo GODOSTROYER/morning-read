@@ -1041,6 +1041,24 @@ where they differ, and both implementations follow them.
   without an answer. So `judge_fit@1` is unchanged and still version 1, and the one permitted
   revision stays unused. No judge answer or result existed.
 
+### The secondary policies
+
+- **2026-12-25. Two families for Holm.** With code labels the three policies are corrected together. With
+  the judge's grades, `stretch-1y-opt-in` and `pay-unstated-holds` are corrected together with
+  `panel-cap-12`, which is always scored by code. The label printed for `panel-cap-12` is the one
+  of the code family, so no grade can change it.
+- **2026-12-25. A secondary comparison carries its label, its two corrected p-values and its effects,**
+  and nothing of a verdict: no verdict word, no rule that fired, and no result for each way to read
+  uncertain labels, since the label already covers all of them. If no job changed, the reason says
+  so, because "within the margins" would otherwise read as a finding.
+- **2026-12-25. The panel-cap curve** counts good jobs sent to the evaluation people in the week under
+  `base` and no longer sent with a cap of 12, 6 or 3. Labels and threshold are those of `base` by
+  code. The cap acts on all 240 people at once. Only the cap of 12 is a policy file.
+- **2026-12-25. `evals/panel_use.jsonl` gets one line for each policy and label source** that a scored run
+  compares, so the record names the secondary policies too.
+- **2026-12-25. A changed draw of the sample for people's grades** never replaces
+  `evals/label_sample.json`. The scored run says so in one message and what to do.
+
 ### The report path
 
 - **2026-12-25. Where things are.** `evals/run.py` builds the contents of the report from a world and
