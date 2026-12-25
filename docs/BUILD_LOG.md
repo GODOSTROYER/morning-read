@@ -785,6 +785,36 @@ where they differ, and both implementations follow them.
   wide panel, both with code labels, while the pipeline was being timed. The verdicts were seen. No
   rule, margin, policy or label was changed because of them, and no evaluation person was loaded.
 
+### Planted changes, freeze and self-test
+
+- **2026-12-25. `invented-ceiling` uses two hooks.** The plan names `fields` and says "with no
+  tolerance", but `base` allows two years over a stated maximum and a field cannot say otherwise.
+  `fields` writes the ceiling (minimum plus one year), which the risk score sees. A `checks` hook
+  then holds people to that ceiling. Stated maximums keep the two years. With `fields` alone the
+  change would be weaker than its row. Decided before any verdict was computed on real people.
+- **2026-12-25. Two harmful changes alter decisions on dev people but no sent job there.**
+  `pay-floor-ignored` turns 10 holds into questions, and `unknown-is-anywhere` moves jobs that were
+  set aside. The M6a test asks for a changed decision (SEND, ASK or HOLD), and both pass it. The
+  verdict counts sent jobs, so on dev people both would be NO CHANGE. They were not altered.
+- **2026-12-25. Meanings the tables leave open.** `near-tie-newer`: from the lowest risk up, a group
+  is every job of one person within 0.01 of the group's lowest, and its risks are handed out again,
+  lowest to newest. `newest-wins`: the share of the other openings in the pool that are newer.
+  `unknown-is-anywhere`: a location that hangs on an unconfirmed change stays held.
+- **2026-12-25. Later changes** go in `evals/faults/later/`; the folder decides `after_freeze`. Their
+  author works from `evals/planted_changes.md` and may also read five modules of the package for
+  exact types. The contract does not mention sealed labels, which later changes may not use.
+- **2026-12-25. Power by change is in `reports/power_by_change.json`,** in the shape of
+  `reports/power.json`. MILESTONES gives that name to the simulation with measured variances, and
+  one record holds one number of panels. The threshold is the same in every panel. The share of
+  NO CHANGE is under `assumptions`.
+- **2026-12-25. "Wide-panel effect" in `reports/selftest.json` is `small_effect`,** the only place its
+  schema has. The numbers are in `reports/wide.json`. Small means that both point estimates are
+  inside the margins.
+- **2026-12-25. `make m6b` fails while one of its tests skips** (`tests/morning_read/m6b/conftest.py`),
+  so a missing file cannot look like a pass. `make check` only shows the skips.
+- **2026-12-25. The self-test refuses to run** if an input of the wide panel, a planted change
+  included, was committed after `reports/wide.json`.
+
 ## R1
 
 ## M7
