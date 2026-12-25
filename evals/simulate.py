@@ -102,10 +102,10 @@ MODEL = {
     ),
     "empty_at_margin": (
         "An extra case for the third limit. On top of harmless swaps, some people without three "
-        "empty mornings in a row get three: every job on those mornings is held. The chance is "
-        "worked out for each panel from 4,000 reference people, so 5 in 100 more people are "
-        "affected on average. Those people also lose the good jobs of those mornings, which makes "
-        "BLOCK more likely than from empty mornings alone. It is published and decides no gate."
+        "empty mornings in a row get three, because every job on those mornings is held. The "
+        "chance comes from 4,000 reference people for each panel: on average 5 in 100 more. They "
+        "also lose those mornings' good jobs, so BLOCK is likelier than from empty mornings "
+        "alone. Published, never a gate."
     ),
     "threshold_promise": (
         "For each of many drawn sets of employers and calibration people, the threshold is "
@@ -648,11 +648,16 @@ def run_panel(s: Settings, case_index: int, swap: float, index: int) -> dict[str
     fixed, people_only, facts = _judge(s, rule, old, new, panel.lam, panel.lam, weights)
     own_lam = choose(s, panel.new)
     recalibrated, _, _ = _judge(s, rule, old, new, panel.lam, own_lam, weights)
+    # On its own: no matter what the other conditions and the BLOCK rules say. Sends do not depend
+    # on how labels are coded, so neither does this.
+    limit = rule["ship"]["d_empty3"]["estimate_below"]
+    third = facts["true_d_empty3"] < limit - stats._ROUNDING
     worse = max(fixed.result, recalibrated.result, key=_SEVERITY.index)
     return {
         **facts,
         "lambda": panel.lam,
         "result": fixed.result,
+        "third_condition_met": third,
         "rule_fired": fixed.rule_fired,
         "worse_of_two": worse,
         "people_only": people_only.result,
@@ -943,6 +948,10 @@ def _summary(case: Case, rows: list[dict[str, Any]], s: Settings) -> dict[str, A
     above = sum(1 for row in rows if row["bad_morning"] > s.alpha + 1e-12)
     nothing = sum(1 for row in rows if row["lambda"] < 0)
     ship_low, ship_high = stats.wilson(round(ship * len(rows)), len(rows))
+
+    def counts(key: str) -> dict[str, int]:
+        return {name: sum(row[key] == name for row in rows) for name in _SEVERITY}
+
     return {
         "stated_true_d_bad": case.d_bad,
         "stated_true_d_good": case.d_good,
@@ -951,7 +960,10 @@ def _summary(case: Case, rows: list[dict[str, Any]], s: Settings) -> dict[str, A
         "stated_true_d_empty3": case.d_empty3,
         "mean_true_d_empty3": mean("true_d_empty3"),
         "mean_changed_per_week": mean("changed"),
-        "counts": {name: sum(row["result"] == name for row in rows) for name in _SEVERITY},
+        "counts": counts("result"),
+        "worse_of_two_counts": counts("worse_of_two"),
+        "bootstrap_a_alone_counts": counts("people_only"),
+        "third_condition_met": sum(row["third_condition_met"] for row in rows),
         "rules_fired": dict(sorted(fired.items())),
         "shares": {
             "ship": ship,
@@ -1006,6 +1018,10 @@ def _empty_false_ship(extra: dict[str, dict[str, Any]]) -> dict[str, Any]:
         if key.startswith("empty_at_margin@"):
             return {
                 "true_extra_people": value["stated_true_d_empty3"],
+                "true_good_jobs_change": value["mean_true_d_good"],
+                "third_condition_alone_met": value["third_condition_met"],
+                "third_condition_alone_share": value["third_condition_met"]
+                / sum(value["counts"].values()),
                 "panels": sum(value["counts"].values()),
                 "ship": value["shares"]["ship"],
                 "ship_interval": value["ship_interval"],
@@ -1048,11 +1064,13 @@ def _limits_beside_the_gates(
                 )
         text += "."
     out.append(text)
-    if "empty_at_margin" in short:
+    empty = _empty_false_ship(extra)
+    if "ship" in empty:
         out.append(
             "The limit on people with three empty mornings in a row has no controlled error. A "
-            "change that truly leaves 5 in 100 more people there gets SHIP in "
-            f"{short['empty_at_margin']['ship']:.0%} of panels."
+            f"change that truly leaves 5 in 100 more people there gets SHIP in {empty['ship']:.1%} "
+            "of panels. These people also lose good jobs, which blocks some of the changes. The "
+            f"third condition alone is met in {empty['third_condition_alone_share']:.1%}."
         )
     for name, words in (
         ("h2_harmless", "no true harm"),
@@ -1121,7 +1139,7 @@ def stated_limits(
             f"The cost of caution is power: a harmless change of {last['changed_per_week']} jobs a "
             f"week gets SHIP in {last['ship']:.0%} of panels, against {alone:.0%} with A alone."
         )
-    for name, found in labels.items():
+    for name, found in sorted(labels.items()):  # the order the file will have
         if name.endswith("_employers_vary"):
             continue  # stated below in its own words
         if isinstance(found, dict) and min(found["humans_alone"], found["combined"]) < 0.92:
@@ -1193,6 +1211,9 @@ def simulate(s: Settings, workers: int) -> dict[str, Any]:
             if trios:
                 low, high = stats.wilson(sum(row["any"] for row in trios), len(trios))
                 secondary |= {
+                    "any_count": sum(row["any"] for row in trios),
+                    "adjusted_count": sum(sum(row["adjusted"]) for row in trios),
+                    "alone_count": sum(sum(row["alone"]) for row in trios),
                     "any": sum(row["any"] for row in trios) / len(trios),
                     "any_interval": [round(low, 4), round(high, 4)],
                     "adjusted": float(np.mean([row["adjusted"] for row in trios])),
@@ -1234,6 +1255,8 @@ def simulate(s: Settings, workers: int) -> dict[str, Any]:
                 "threshold": round(check.lam, 4),
                 "labels": check.slots,
                 "mean_true_value": round(float(np.mean(numbers)), 4),
+                "humans_alone_count": sum(row[0] for row in hits),
+                "combined_count": sum(row[1] for row in hits),
                 "humans_alone": round(sum(row[0] for row in hits) / max(1, len(hits)), 4),
                 "combined": round(sum(row[1] for row in hits) / max(1, len(hits)), 4),
             }
