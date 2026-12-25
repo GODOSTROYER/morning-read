@@ -2,9 +2,10 @@
 
 import pytest
 
+from evals import freeze_people, people_items
 from morning_read.config import load_settings
-from morning_read.model_client import TASKS, read_jsonl
-from morning_read.schemas import ManifestRow
+from morning_read.model_client import TASKS, fixture_key, read_jsonl
+from morning_read.schemas import ManifestRow, Person
 
 SETTINGS = load_settings()
 
@@ -57,3 +58,37 @@ def test_each_planted_breach_is_found(change: dict[str, object], expected: str) 
     second = {**GOOD, "pack_id": "writer-0002", **change}
     rows = [ManifestRow.model_validate(row) for row in (GOOD, second)]
     assert any(expected in problem for problem in manifest_problems(rows))
+
+
+def test_the_manifest_lists_exactly_what_was_recorded() -> None:
+    """The hashes in a manifest row are those of the answers that name its pack."""
+    seen: dict[str, set[str]] = {}
+    for path in sorted(SETTINGS.fixtures.glob("*/*.jsonl")):
+        for fixture in read_jsonl(path):
+            seen.setdefault(fixture["pack_id"], set()).update(fixture["input_refs"].values())
+    for row in (ManifestRow.model_validate(row) for row in read_jsonl(SETTINGS.manifest)):
+        assert row.input_hashes == sorted(set(row.input_hashes))
+        assert seen.get(row.pack_id, set()) <= set(row.input_hashes), row.pack_id
+        if row.task in ("write_person", "read_person"):  # nothing was rejected in these
+            assert seen[row.pack_id] == set(row.input_hashes), row.pack_id
+
+
+def test_people_packs_carry_the_group_of_their_items() -> None:
+    people = [Person.model_validate(row) for row in read_jsonl(SETTINGS.frozen / "people.jsonl")]
+    built = {
+        ("write_person", 0): [item for _, item in people_items.person_items(SETTINGS)],
+        ("read_person", 0): freeze_people.read_person_items(people, SETTINGS),
+        ("read_person", 1): freeze_people.repeat_items(people, SETTINGS),
+    }
+    groups = {
+        fixture_key(task, f"{task}@1", item.input_refs, replicate): item.group
+        for (task, replicate), items in built.items()
+        for item in items
+    }
+    packs: dict[str, set[int | None]] = {}
+    for task in ("write_person", "read_person"):
+        for path in sorted((SETTINGS.fixtures / task).glob("*.jsonl")):
+            for fixture in read_jsonl(path):
+                packs.setdefault(fixture["pack_id"], set()).add(groups[fixture["key"]])
+    rows = {row["pack_id"]: row["group"] for row in read_jsonl(SETTINGS.manifest)}
+    assert packs and all(held == {rows[pack]} for pack, held in packs.items())

@@ -5,15 +5,16 @@ from pathlib import Path
 
 import pytest
 
-from evals import score_prefs
+from evals import freeze_people, score_prefs
 from evals.card_prefs import card_events, load_cards
 from evals.make_people import load_companies
 from evals.panel_use import PANEL_USE, Uncommitted, add_line, scored_commit
 from evals.people_items import message_briefs
 from morning_read.config import SEED, Settings, load_settings
-from morning_read.model_client import read_jsonl
+from morning_read.model_client import FixtureMissing, read_jsonl
 from morning_read.prefs.state import current_state
 from morning_read.schemas import ChangeMessage, PanelUse, Person, PrefEvent, Turn
+from morning_read.text import load_colleges, person_text
 
 SETTINGS = load_settings()
 CARDS = load_cards(SETTINGS.root / "evals/truth/cards.jsonl")
@@ -233,3 +234,87 @@ def test_the_command_logs_the_run_before_it_shows_numbers(
 
 def test_everything_that_decides_the_numbers_exists() -> None:
     assert all((SETTINGS.root / path).exists() for path in score_prefs.SCORED)
+
+
+# --- found by the review ---
+
+
+def test_years_may_differ_by_one_rounding_step_only() -> None:
+    assert score_prefs.same_value("years_experience", 5.9, 6.0)
+    assert not score_prefs.same_value("years_experience", 5.8, 6.0)
+
+
+def test_a_limit_read_as_a_mere_wish_is_counted() -> None:
+    card = next(c for c in CARDS if c.excluded_companies and len(c.work_modes_ok) < 3)
+    firm = tuple(card_events(card, AT))
+    soft = tuple(
+        PrefEvent.model_validate({**e.model_dump(), "strength": "prefer"})
+        if e.field == "excluded_companies" else e
+        for e in firm
+    )  # fmt: skip
+    cards = {card.person_id: card}
+    for events, share in ((firm, 0.0), (soft, 1.0)):
+        rows = {
+            r["id"]: r
+            for r in score_prefs.score_softened(
+                cards, [reading(card.person_id, events)], "rules", None
+            )
+        }
+        assert rows["rules_prefs.softened.excluded_companies"]["value"] == share
+        assert rows["rules_prefs.softened.work_modes_ok"]["value"] == 0.0
+
+
+def test_a_lone_word_is_not_a_visible_remark_in_the_strict_count() -> None:
+    card = next(c for c in CARDS if len(c.work_modes_ok) == 1)
+    assert score_prefs.said_unread(card, "work_modes_ok", ["on-site"])
+    assert not score_prefs.said_unread(card, "work_modes_ok", ["on-site"], lone_words=False)
+    assert score_prefs.said_unread(card, "work_modes_ok", ["no on-site"], lone_words=False)
+
+
+def test_cues_are_counted_by_person_and_with_strength() -> None:
+    card = CARDS[0]
+    events = card_events(card, AT)
+    softer = tuple(
+        PrefEvent.model_validate({**e.model_dump(), "strength": "prefer"}) for e in events
+    )
+    plain = reading(card.person_id, events)
+
+    def variant(cue: str, held: tuple[PrefEvent, ...]) -> score_prefs.PersonReading:
+        person = plain.person.model_dump() | {
+            "person_id": f"{card.person_id}-{cue}", "split": "evaluate",
+            "variant_of": card.person_id, "cue": cue}  # fmt: skip
+        return score_prefs.PersonReading(
+            Person.model_validate(person), current_state(held, card.person_id, AT), ()
+        )
+
+    readings = [plain, variant("career_gap", softer), variant("parental_leave", events)]
+    rows, _ = score_prefs.score_cues(readings, "rules", None)
+    values = {r["id"]: (r["value"], r["n"]) for r in rows}
+    assert values["rules_cues.changed"] == (0.0, 2)
+    assert values["rules_cues.changed_with_strength"] == (0.5, 2)
+    assert values["rules_cues.people_changed"] == (0.0, 1)
+    assert values["rules_cues.people_changed_with_strength"] == (1.0, 1)
+    assert values["rules_cues.people_differing_between_cues"] == (1.0, 1)
+
+
+def test_the_second_cue_recording_spreads_each_person_over_the_packs() -> None:
+    people = [Person.model_validate(r) for r in read_jsonl(SETTINGS.frozen / "people.jsonl")]
+    order = freeze_people.repeat_people(people)
+    assert len(order) == len({p.person_id for p in order}) == 100
+    packs = [order[n : n + 20] for n in range(0, 100, 20)]
+    for pack in packs:
+        assert len({p.variant_of or p.person_id for p in pack}) == 20
+        assert len({p.cue for p in pack}) == 5  # each kind of text in every pack
+    items = freeze_people.repeat_items(people, SETTINGS)
+    assert {(item.replicate, item.group) for item in items} == {(1, 4)}
+
+
+def test_the_reader_can_ask_for_a_second_recording(tmp_path: Path) -> None:
+    tidy = score_prefs.Tidy(score_prefs.Cities.load(SETTINGS.data / "cities.yaml"), ())
+    reader = score_prefs.PrefReader(score_prefs.make_client(SETTINGS), SETTINGS.prompts, tidy, AT)
+    people = [Person.model_validate(r) for r in read_jsonl(SETTINGS.frozen / "people.jsonl")]
+    dev = next(p for p in people if p.split == "dev")  # never recorded twice
+    text = person_text(dev.turns, dev.display_name, load_colleges(SETTINGS.data / "colleges.yaml"))
+    assert reader.person(dev.person_id, text, "read_person@1").events
+    with pytest.raises(FixtureMissing):
+        reader.person(dev.person_id, text, "read_person@1", replicate=1)

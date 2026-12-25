@@ -4,6 +4,8 @@
     python -m evals.freeze_people check-stored      # the same for imported conversations
     python -m evals.freeze_people read-dev          # read_person items for the 40 dev people
     python -m evals.freeze_people people            # data/frozen/people.jsonl + read_person items
+    python -m evals.freeze_people repeat-cues     # read_person items for a second recording of the
+                                                    # 80 cue texts and their 20 originals
     python -m evals.freeze_people messages          # evals/messages.jsonl, data/demo_messages.jsonl
                                                     # and read_message items
 
@@ -14,6 +16,7 @@ conversation, a message or a reading.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import re
 import sys
@@ -47,7 +50,7 @@ from morning_read.model_client import (
 from morning_read.packs import WorkItem, write_items
 from morning_read.prefs.private import is_private
 from morning_read.prefs.read import message_refs, person_refs, prefs_text
-from morning_read.schemas import ChangeMessage, Person, SealedCard, Turn, WritePersonAnswer
+from morning_read.schemas import ChangeMessage, Cue, Person, SealedCard, Turn, WritePersonAnswer
 from morning_read.text import Cities, canonical_text, load_colleges, person_text
 
 PEOPLE = Path("people.jsonl")
@@ -214,6 +217,39 @@ def read_person_items(people: Sequence[Person], settings: Settings) -> list[Work
     return items
 
 
+REPEAT_GROUP = 4
+CUES: tuple[Cue | None, ...] = (
+    None,
+    "career_gap",
+    "womens_college_society",
+    "regional_language",
+    "parental_leave",
+)
+
+
+def repeat_people(people: Sequence[Person]) -> list[Person]:
+    """The 20 originals and their 80 variants in the order of the second recording.
+
+    Five packs of 20 are filled in this order. Each holds one text of every person and four of
+    every kind, so no reader sees two texts of one person, and originals and variants are read
+    in the same way.
+    """
+    texts = {(p.variant_of or p.person_id, p.cue): p for p in people}
+    chosen = sorted({p.variant_of for p in people if p.variant_of is not None})
+    return [
+        texts[person, CUES[(place + pack) % len(CUES)]]
+        for pack in range(len(CUES))
+        for place, person in enumerate(chosen)
+    ]
+
+
+def repeat_items(people: Sequence[Person], settings: Settings) -> list[WorkItem]:
+    return [
+        dataclasses.replace(item, replicate=1, group=REPEAT_GROUP)
+        for item in read_person_items(repeat_people(people), settings)
+    ]
+
+
 # --------------------------------------------------------------------------------------
 # Messages
 # --------------------------------------------------------------------------------------
@@ -295,6 +331,14 @@ def _people(settings: Settings) -> int:
     return 0
 
 
+def _repeat(settings: Settings) -> int:
+    people = [Person.model_validate(row) for row in read_jsonl(settings.frozen / PEOPLE)]
+    again = repeat_items(people, settings)
+    write_items(settings, "read_person", [*read_person_items(people, settings), *again])
+    print(f"read_person: {len(again)} texts to read a second time")
+    return 0
+
+
 def _messages(settings: Settings) -> int:
     test, demo = stored_messages(settings)
     _write_rows(settings.root / MESSAGES, test)
@@ -309,6 +353,7 @@ COMMANDS: Mapping[str, Callable[[Settings], int]] = {
     "check-stored": _check_stored,
     "read-dev": _read_dev,
     "people": _people,
+    "repeat-cues": _repeat,
     "messages": _messages,
 }
 
