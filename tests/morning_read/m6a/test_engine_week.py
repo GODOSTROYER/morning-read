@@ -680,6 +680,9 @@ def test_the_same_maybe_said_again_is_not_a_new_question() -> None:
     again = event("p0001", 1, "pay_floor_lpa", 20.0, status="pending", at=DAYS[2])
     twice, _ = record(once, [again], "p0001", DAYS[2])
     assert twice[-1].event_id != once[-1].event_id
+    other = event("p0001", 1, "pay_floor_lpa", 25.0, status="pending")
+    assert engine.change_key("p0001", twice[-1]) == engine.change_key("p0001", once[-1])
+    assert engine.change_key("p0001", other) != engine.change_key("p0001", once[-1])
     # The panel sees the first saying until Tuesday and the second from Wednesday.
     views = [panel_from_events({"p0001": e}, DAYS) for e in (once, twice)]
     mixed = make_panel(
@@ -720,3 +723,33 @@ def test_only_a_change_that_alters_the_list_is_asked_about() -> None:
     assert (run.ask_row == -1).all()
     asked = [run.change_question("p0001", m) for m in range(1, 6)]
     assert [e and e.event_id for e in asked] == ["p0001-e050", None, None, None, None]
+
+
+def full_morning(better: int, **exposure: Any) -> engine.Run:
+    """`better` good jobs, and one that waits for its city and ranks after them."""
+    rows = [(opening(n, f"C{n}", "Engineer"), JOB) for n in range(better)]
+    rows.append((opening(9, "C9", "Clerk"), JOB | {"location": None, "skills": ["excel"]}))
+    policy = changed(BASE, **exposure) if exposure else BASE
+    return week(rows, person_events("p0001", ME), policy)
+
+
+@pytest.mark.parametrize("cap", [None, 3])
+def test_no_question_about_a_job_that_would_find_no_free_place(cap: int | None) -> None:
+    """SPEC section 4: a "pass" would make it a SEND. Three better jobs fill the first morning.
+    On the second they are repeats, and the places are free."""
+    settings = {} if cap is None else {"exposure__panel_cap_per_opening": cap}
+    full = full_morning(3, **settings)
+    assert full.sent[0, 0].sum() == 3
+    assert (full.ask_row[0] >= 0).tolist() == [False, True, False, False, False]
+    free = full_morning(2, **settings)
+    assert free.sent[0, 0].sum() == 2 and free.ask_row[0, 0] >= 0
+
+
+def test_a_better_job_from_the_same_company_leaves_no_place_either() -> None:
+    rows = [
+        (opening(0, "Acme", "Engineer"), JOB),
+        (opening(1, "Acme", "Clerk"), JOB | {"location": None, "skills": ["excel"]}),
+    ]
+    run = week(rows, person_events("p0001", ME))
+    assert run.sent[0, 0].sum() == 1
+    assert (run.ask_row[0] >= 0).tolist() == [False, True, False, False, False]
