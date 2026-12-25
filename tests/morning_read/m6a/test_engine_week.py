@@ -12,7 +12,7 @@ from hypothesis import strategies as st
 
 from morning_read import checks, engine, gate, risk
 from morning_read.engine import Transforms
-from morning_read.exposure import CODE, STAGES
+from morning_read.exposure import CODE, STAGES, allocate
 from morning_read.hashing import number
 from morning_read.prefs.state import current_state, record
 from morning_read.schemas import Policy
@@ -778,3 +778,74 @@ def test_a_checks_hook_always_gets_the_people_of_the_run() -> None:
     assert asked(plain) == asked(None) == [True, False, False, False, False]
     assert len(seen) > 1 and set(seen) == {(("p0001", "p0002"), (2, 1))}
     assert not any(asked(no_floor))  # the floor plays no part, so its change is not asked about
+
+
+def crowded_scene(seed: int) -> Scene:
+    """Many jobs that suit everyone, from few companies. Four in ten do not say where."""
+    draw = np.random.default_rng(seed)
+    known = ["python", "excel", "sql", "go", "java"]
+
+    def some() -> list[str]:
+        return sorted(draw.choice(known, size=int(draw.integers(1, 5)), replace=False).tolist())
+
+    rows = [
+        (
+            opening(n, f"C{draw.integers(8)}", str(draw.choice(["Engineer", "Clerk"]))),
+            JOB | {"skills": some(), "location": None if draw.random() < 0.4 else place("Pune")},
+        )
+        for n in range(24)
+    ]
+    people = {
+        f"p{n:04d}": person_events(f"p{n:04d}", ME | {"skills": some()}) for n in range(1, 13)
+    }
+    return Scene(build_corpus(rows), panel(people))
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+@pytest.mark.parametrize("cap", [None, 2])
+def test_who_is_asked_is_what_giving_out_the_places_again_says(seed: int, cap: int | None) -> None:
+    """Every question, and every one not asked, against the plain way: answer the check, then hand
+    out the places of the morning from the start."""
+    policy = BASE if cap is None else changed(BASE, exposure__panel_cap_per_opening=cap)
+    run = engine.run(crowded_scene(seed), policy, MODEL, 0.8, seed=1)
+    slates, corpus = run.slates, run.slates.scene.corpus
+    full = 0
+    rows, place = slates.mornings[0], slates.places[0]  # nothing was asked before
+    action = gate.decide(rows.risk, rows.if_answered, rows.n_unknown, place > 0, 0.8)
+    best: dict[int, tuple[float, int, int]] = {}
+    for row in np.flatnonzero((action == gate.ASK) & ((place > 0) | rows.held)).tolist():
+        risk, held = rows.risk.copy(), rows.held.copy()
+        risk[row], held[row] = rows.if_answered[row], False
+        free = ~held
+        given = np.zeros(len(risk), dtype=np.int64)
+        given[free], _ = allocate(
+            rows.person[free], rows.opening[free], corpus.company_of[rows.opening[free]],
+            risk[free], rows.tie[free], policy.exposure, policy.slate_size,
+        )  # fmt: skip
+        if given[row] == 0:
+            full += 1
+            continue
+        key = (float(rows.if_answered[row]), int(rows.tie[row]), row)
+        who = int(rows.person[row])
+        best[who] = min(best.get(who, key), key)
+    assert full > 0 and best
+    asked = run.ask_row[:, 0].tolist()
+    assert asked == [best[p][2] if p in best else -1 for p in range(len(asked))]
+
+
+@pytest.mark.parametrize("better", [True, False])
+def test_no_question_about_a_job_that_went_to_a_better_match(better: bool) -> None:
+    """One person per job. p0002 named no city, so the job without one can go to them."""
+    skilled, not_skilled = {"skills": ["python", "sql"]}, {"skills": ["excel"]}
+    named = {k: v for k, v in ME.items() if k not in ("home_city", "relocation", "cities_ok")}
+    waiting = person_events("p0001", ME | (not_skilled if better else skilled))
+    other = person_events("p0002", named | (skilled if better else not_skilled))
+    job = JOB | {"location": None, "skills": ["python", "sql"]}
+    scene = Scene(
+        build_corpus([(opening(0, "C", "Engineer"), job)]),
+        panel({"p0001": waiting, "p0002": other}),
+    )
+    policy = changed(BASE, exposure__panel_cap_per_opening=1)
+    run = engine.run(scene, policy, MODEL, 1.0, seed=1)
+    assert run.sent[1, 0].sum() == 1
+    assert bool(run.ask_row[0, 0] >= 0) is not better

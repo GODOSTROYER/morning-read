@@ -6,11 +6,13 @@ by accident. The risk model and the threshold are invented: only rules are teste
 
 from __future__ import annotations
 
+from itertools import product
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+from evals.pipeline import load_risk_model
 from morning_read import build_db, checks, db, engine, reasons, replay
 from morning_read.config import load_settings
 from morning_read.prefs.state import current_state
@@ -136,3 +138,32 @@ def test_the_ledger_is_stored_once_and_every_row_has_words(world: World, tmp_pat
 
 def test_the_shipped_policies_are_the_ones_tested() -> None:
     assert set(POLICIES) >= {"base", "stretch-1y"}
+
+
+def test_what_the_rule_about_a_free_place_changes(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Counts the mornings on which dev people get another question, or none, because a job is
+    asked about only if a place is free (SPEC section 4). Read the count with `pytest -s`. It uses
+    the committed risk model, every published policy and a row of thresholds."""
+    if not (SETTINGS.policies / "risk@1.json").is_file():
+        pytest.skip("the risk model is not committed yet")
+    fitted = load_risk_model(SETTINGS)
+    policies = [p for _, p in sorted(POLICIES.items())]
+    thresholds = [n / 20 for n in range(1, 20)]
+    slates = [engine.run_slates(world[0], p, fitted) for p in policies]
+    pairs = list(product(slates, thresholds))
+    after = [engine.decide(s, lam, seed=1) for s, lam in pairs]
+    monkeypatch.setattr(engine._Room, "possible", lambda self, at: np.ones(len(at), dtype=np.bool_))
+    monkeypatch.setattr(engine._Room, "certain", lambda self, row: True)
+    before = [engine.decide(s, lam, seed=1) for s, lam in pairs]
+    assert all(np.array_equal(a.sent, b.sent) for a, b in zip(after, before, strict=True))
+    changed_on = sum(
+        int((a.ask_row != b.ask_row).sum()) for a, b in zip(after, before, strict=True)
+    )
+    asked = sum(int((a.ask_row >= 0).sum()) for a in after)
+    print(
+        f"dev people: {changed_on} of {sum(a.ask_row.size for a in after)} person-mornings change, "
+        f"{asked} questions asked, {len(policies)} policies, {len(thresholds)} thresholds"
+    )
+    assert asked > 0

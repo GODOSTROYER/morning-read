@@ -499,11 +499,18 @@ def decide(slates: Slates, lam: float | None, *, seed: int) -> Run:
         action = gate.decide(rows.risk, rows.if_answered, rows.n_unknown, place > 0, lam)
         # Only a place in the slate, or an opening set aside for an unknown, may be asked about.
         worth = np.flatnonzero((action == gate.ASK) & ((place > 0) | rows.held))
+        room = _Room(slates, rows, place)
+        worth = worth[room.possible(worth)]
         worth = worth[np.array([memory.fresh(m, row) for row in worth.tolist()], dtype=np.bool_)]
         worth = worth[waiting.worth_asking(m, worth)]
-        chosen = worth[
-            gate.one_question(rows.person[worth], rows.if_answered[worth], rows.tie[worth])
-        ]
+        while True:
+            chosen = worth[
+                gate.one_question(rows.person[worth], rows.if_answered[worth], rows.tie[worth])
+            ]
+            none = [row for row in chosen.tolist() if not room.certain(row)]
+            if not none:
+                break
+            worth = worth[~np.isin(worth, none)]
         asks[rows.person[chosen], m] = chosen
         for row in chosen.tolist():
             memory.ask(m, row)
@@ -513,6 +520,70 @@ def decide(slates: Slates, lam: float | None, *, seed: int) -> Run:
                 if change is not None:
                     memory.ask_change(m, person, change)
     return Run(slates, lam, seed, allowed & ~withheld, withheld, asks, memory.changes)
+
+
+class _Room:
+    """Whether a job would also get a place that morning if its one unknown were answered.
+
+    One in the slate keeps its place, because the answer only lowers its risk. One set aside joins
+    the others at the risk it would then have, and the places are given out again. Without a cap
+    on people per job `possible` settles that. With one, `certain` has the last word.
+    """
+
+    def __init__(self, slates: Slates, rows: _Morning, place: Ints) -> None:
+        self._slates, self._rows, self._place = slates, rows, place
+        self._company = slates.scene.corpus.company_of
+        self._limits = slates.policy.exposure
+        self._sure: dict[int, bool] = {}
+        won = np.flatnonzero(place > 0)
+        self._won = np.full((len(slates.openings), slates.policy.slate_size), -1, dtype=np.int64)
+        self._won[rows.person[won], place[won] - 1] = won
+        self._people = np.bincount(rows.opening[won], minlength=len(self._company))
+
+    def possible(self, at: Ints) -> Bools:
+        """False where the places ahead of the job are taken, whoever else it goes to."""
+        rows = self._rows
+        won = self._won[rows.person[at]]
+        risk, tie = rows.if_answered[at][:, None], rows.tie[at][:, None]
+        ahead = (won >= 0) & (
+            (rows.risk[won] < risk) | ((rows.risk[won] == risk) & (rows.tie[won] < tie))
+        )
+        company = self._company[rows.opening]
+        same = ahead & (company[won] == company[at][:, None])
+        free = ahead.sum(axis=1) < self._slates.policy.slate_size
+        free &= same.sum(axis=1) < self._limits.per_company_per_morning
+        return np.asarray((self._place[at] > 0) | free, dtype=np.bool_)
+
+    def certain(self, row: int) -> bool:
+        cap = self._limits.panel_cap_per_opening
+        if cap is None or self._place[row] > 0:
+            return True
+        if row not in self._sure:
+            self._sure[row] = self._given_out_again(row, cap)
+        return self._sure[row]
+
+    def _company_ahead(self, row: int) -> bool:
+        """Whether the person has enough better jobs at the company, given to them or not."""
+        rows, person = self._rows, self._rows.person[row]
+        near = slice(*np.searchsorted(rows.person, [person, person + 1]).tolist())
+        risk, tie = rows.risk[near], rows.tie[near]
+        same = self._company[rows.opening[near]] == self._company[rows.opening[row]]
+        answered = rows.if_answered[row]
+        order = (risk < answered) | ((risk == answered) & (tie < rows.tie[row]))
+        return int((same & order & ~rows.held[near]).sum()) >= self._limits.per_company_per_morning
+
+    def _given_out_again(self, row: int, cap: int) -> bool:
+        rows, opening, answered = self._rows, self._rows.opening[row], self._rows.if_answered[row]
+        if self._people[opening] >= cap:
+            taken = (rows.opening == opening) & (self._place > 0)
+            if rows.risk[taken].max() < answered:
+                return False  # the job already went to people it fits better
+        elif not self._company_ahead(row):
+            return True  # the job has room, and one more offer costs nobody else a place at it
+        risk, held = rows.risk.copy(), rows.held.copy()
+        risk[row], held[row] = answered, False
+        again = replace(rows, risk=risk, held=held)
+        return bool(_allocated(self._slates.scene.corpus, self._slates.policy, again)[0][row] > 0)
 
 
 def change_key(person_id: str, change: PrefEvent) -> tuple[str, str, str, str]:
