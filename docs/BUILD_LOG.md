@@ -1120,6 +1120,34 @@ finding 171). What git shows:
   so a missing file cannot look like a pass. `make check` only shows the skips.
 - **2026-12-25. The self-test refuses to run** if an input of the wide panel, a planted change
   included, was committed after `reports/wide.json`.
+- **2026-12-25. One list of what decides the numbers** (audit 2 findings 114, 115, 138 and 139) is in
+  `evals/inputs.py`: a common part, and what each run adds to it. A test follows the imports of each
+  run, also those inside a function, and another watches which files the pipeline opens. What is
+  imported and not listed has its reason beside it. The versions of Python and the libraries are not
+  listed. `reports/wide.json`, `reports/selftest.json` and the report store the hash of each input and
+  the thresholds they used, under `scored`. `docs/SCHEMAS.md` does not show this key yet; its edit is
+  the owner's to allow. `make m6b`, `make report` and the scored run refuse a self-test made from
+  other inputs, and the last two a closed file that is not as frozen. So after the self-test any edit
+  to a listed file, `schemas.py` included, needs the wide panel and the self-test again.
+- **2026-12-25. `make m6b` works out the 18 verdicts again** and compares them with the committed file.
+  `make check` leaves that out. The numbers of the wide panel are not worked out again by a test.
+- **2026-12-25. The draw of slots for people** is compared with its first committed version, because the
+  first scored run writes it.
+- **2026-12-25. Order in history with a second freeze** (audit 2 finding 153). The newest commits of the
+  wide panel and the self-test are compared. The first nine changes must still be older than the
+  first freeze. While a second round is under way `make m6b` fails, since the old reports are stale.
+- **2026-12-25. After a removal** (audit 2 finding 116, owner decision 2) `evals.inputs` recognises the
+  case: a policy was scored, `data/removals.jsonl` has gained lines and lost none since, and every
+  other input that differs is one that `mr remove` may edit. It does not look inside those files. The
+  threshold for each stated risk and the cut-off of the baseline are then kept, each from the newest
+  committed result that used it. Two parts of a report have thresholds of their own by design and
+  still work them out, with no verdict resting on them: the recalibrated comparison, and the stress
+  test on other days and employers.
+- **2026-12-25. Two commits made without reading the checks.** 66f7500 holds a text longer than the
+  licence scan allows, in a test. The file is corrected, and the scan still finds it in history.
+  2395693 took in unfinished work of another builder on `evals/report.py`, which needed a file that
+  was committed only in the next commit, 1042874. At 2395693 alone the report does not build. 1042874 in turn dropped the
+  new refusals from that file; the commit after it on `evals/report.py` puts them back.
 
 ## R1
 
