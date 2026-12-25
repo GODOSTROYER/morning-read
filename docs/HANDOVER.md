@@ -7,8 +7,8 @@ The build is done without any of these seven actions ([MILESTONES](MILESTONES.md
 | Action | Needed for | Can it wait? |
 |---|---|---|
 | 1. Wrong pick | The first 20 seconds of the video | Yes |
-| 2. Reference fields | "Checked by a person: N of 50" | **No.** It needs posting texts that disappear as jobs close |
-| 3. Labellers | Grades from people for numbers 3 and 4 | **No.** Same reason |
+| 2. Reference fields | "Checked by a person: N of 50" | Yes, with the copy you were given. A new export loses fields as jobs close |
+| 3. Labellers | Grades from people for numbers 3 and 4 | **No.** It needs posting texts that disappear as jobs close |
 | 4. Daily capture | A future rate of closed jobs | Yes |
 | 5. JTH | The hiring-outcome test | Yes |
 | 6. Hosting | A link you can send | Before the message |
@@ -18,25 +18,33 @@ The build is done without any of these seven actions ([MILESTONES](MILESTONES.md
 
 **Set up.** You need git, [uv](https://docs.astral.sh/uv/) and a full clone, not a shallow one, because tests read the history. Run `make setup` once, with network. Commands below start with `uv run` and are run from the top folder.
 
-**Get the posting texts back soon.** Full posting texts are never in git, so your clone has none. Actions 2 and 3 need them.
+**Get the posting texts soon.** Posting text is never in git, so your clone has none. Action 3 needs it, and so does a new export in action 2. There are two ways to get it:
 
-```
-uv run mr refetch
-```
+- **From the build session directly,** as a file handed over outside git. Unpack it so that `data/raw/text/` and `data/raw/structured/` exist. This is the only way to get every text.
+- **From the job boards:**
 
-This asks the job boards again and restores the text of every frozen posting that is still online and unchanged. It lists those that changed or closed. Their text cannot be restored this way, and each day more will be on that list. The full set from the day of the capture is only on the disk of the build session, under `data/raw/`.
+  ```
+  uv run mr refetch
+  ```
+
+  This restores only postings that are still online and unchanged. It lists the others, and that list grows. It also writes `data/refetch_status.jsonl`, with opening ids, dates and a status only. Commit that file.
+
+Then run `uv run mr corpus-verify`. It checks the frozen files in git, not the texts themselves. To see whether a text is missing, run `uv run mr near-duplicates`: it stops at the first posting without one. It does not check that a text is unaltered.
 
 **How a new input reaches the page.** Actions 2 and 3 add files under `evals/human/`. The report treats a change there as a new look at the 120 evaluation people, and records it. So the order is always:
 
-1. Commit the new input files.
-2. Run `make report`. Before the first scored run this is enough.
-3. After the first scored run it stops with "changed since the scored run". Then run the next command, with your own reason. It adds a line to `evals/panel_use.jsonl`, and the count on `/limits` goes up. That is intended.
+1. Commit the new input files. The next step refuses to run on uncommitted ones.
+2. Make a new scored run, with your own reason:
 
    ```
    uv run python -m evals.run --reason "Grades from people added"
    ```
-4. Commit `reports/report.json`, `reports/report.md` and `evals/panel_use.jsonl`. `docs/RESULTS.md` is generated from the same report, so it must be regenerated too.
-5. Run `make check`, push, and rebuild the hosted image. The report is copied into the image when it is built.
+
+   It adds to `evals/panel_use.jsonl`, and the count on `/limits` goes up. That is intended. `make report` is not this step: it only rebuilds the last scored run, and stops if an input has changed since. Only if the build has made no scored run yet, use `make report` here; the first scored run belongs to the build.
+3. Commit `reports/report.json`, `reports/report.md`, `docs/RESULTS.md` and `evals/panel_use.jsonl`. The run writes all four. `docs/RESULTS.md` first appears with the first scored report.
+4. Run `make check`, push, and rebuild the hosted image. The report is copied into the image when it is built.
+
+If the hand check and the grades are ready at about the same time, commit both and make one run.
 
 **For every commit.** Name the files one by one; never add a whole folder. Never edit a number by hand. Never squash, rebase or force-push, and merge the pull request with a merge commit: tests read the history to show that rules came before results. Never commit `.env`, or anything under `work/`, `data/raw/`, `data/licensed/` or `reports/private/`.
 
@@ -64,13 +72,15 @@ This asks the job boards again and restores the text of every frozen posting tha
 
 **Steps**
 
-1. Run `uv run mr refetch`, then:
+1. Get the sheet, in one of two ways:
+   - **Use the copy you were given.** The build session exported the sheet once, while every text existed, and handed it to you as a zip outside git. Unpack it so that `work/refcheck/sheet.csv` exists.
+   - **Export it again,** after `uv run mr refetch`:
 
-   ```
-   uv run mr refcheck export
-   ```
+     ```
+     uv run mr refcheck export
+     ```
 
-   The export needs the text of **every** frozen posting, not only the 50 drawn. If one is missing, it stops and says how many are gone. Then it can only be run where the full texts still are (see "Before you start"). Do not work around this by editing a frozen file.
+     This draws the same 50 fields and needs only their texts. A field whose text is gone stays in the sheet as "text no longer available" and is not replaced by another. The export refuses to overwrite a sheet that is already there.
 2. Open the folder `work/refcheck/`. It holds `sheet.csv`, `field_guide.md`, `README.txt` and the full texts under `texts/`.
 3. For each row, open the file named in `text_file`. Decide by the rules in `field_guide.md` whether the posting says what `value` and `state` say.
 4. Fill in three columns: `agrees` is `yes` or `no`; `note` is optional and in your own words, never pasted from the posting; `checked_by` is `owner`.
@@ -82,13 +92,15 @@ This asks the job boards again and restores the text of every frozen posting tha
    uv run python -m evals.fields_report
    ```
 
+Leave a row empty if its text is no longer available; the import refuses an answer there and counts the row as unavailable.
+
 You can stop halfway. Empty rows are skipped, and the count is the number of rows you filled in. Go on in the same sheet and import again: each import replaces the one before.
 
-**What it produces.** `evals/human/refcheck.jsonl` and a new `reports/fields.json`.
+**What it produces.** `evals/human/refcheck.jsonl`, `evals/human/refcheck_unavailable.jsonl` if a text was gone, and a new `reports/fields.json`.
 
-**Commit.** Those two files, then follow "How a new input reaches the page". **Never commit** `work/refcheck/`, which holds full posting texts.
+**Commit.** Those files, then follow "How a new input reaches the page". **Never commit** the zip or `work/refcheck/`, which holds full posting texts.
 
-**What changes on the page.** The card "Fields checked by a person" on `/limits` shows your count. The sentence beside the count is fixed text in `src/morning_read/web/limits.py`; if it still says the check is to come, it must change. If you disagree with a reference value, do not correct it: write `no` and let the report show it. The 50 were drawn field by field, mostly stated values, so the share that agrees is not a rate over all fields.
+**What changes on the page.** The card "Fields checked by a person" on `/limits` shows your count. If you disagree with a reference value, do not correct it: write `no` and let the report show it. The 50 were drawn field by field, mostly stated values, so the share that agrees is not a rate over all fields.
 
 ## 3. Recruit three labellers
 
@@ -96,36 +108,37 @@ You can stop halfway. Empty rows are skipped, and the count is the number of row
 
 There are 240 slots: whole mornings for number 3, and pairs that the rule change altered for number 4. Each person grades about 120 pairs. All three grade 60 of them, to measure how far people agree.
 
-### Before the export
+Find three people who did not work on the project and will grade alone, without an AI tool. Keep the list of who has which code outside the repository.
 
-The slots are drawn from the first scored run of the 120 evaluation people and kept in `work/labels/sample.json`. **When this was written, no command wrote that file.** The draw exists in `evals/labels_sample.py`, and the export stops with a clear message if the file is missing. Ask for that command in a build session; do not write the file by hand.
+### Steps, in order
 
-Then find three people who did not work on the project and will grade alone, without an AI tool. Keep the list of who has which code outside the repository.
-
-### Export and send
-
-1. Run `uv run mr refetch`, so that the postings drawn have their full text.
-2. Write the pages. The sentence about payment is yours, and goes on the consent sheet word for word:
+1. **Commit the sample.** `evals/label_sample.json` holds the drawn slots: ids, chances and rater codes, no text. The first scored run that uses the model's grades writes it. If the build has not committed it yet, commit it. If it does not exist, that run is still to come, and the export stops and says so. Never edit it or write it by hand.
+2. **Get the texts,** with `uv run mr refetch` or from the build session.
+3. **Write the pages.** The sentence about payment is yours, and goes on the consent sheet word for word:
 
    ```
    uv run mr labels export --payment "This is not paid."
    ```
 
-   It prints the number of pairs and the expected hours for each person. If a text is missing it stops. `--allow-missing` leaves those slots off every page and counts them as lost. That loss is not random, because closed and changed jobs are the ones that go, so use it only when a refetch does not help.
-3. Send each person their one page: `r1.html`, `r2.html` or `r3.html` from `work/labels/for_raters/`. **Never send** `work/labels/owner_only/`. Its key says why each pair was chosen.
+   It prints the number of pairs and the expected hours for each person. If a text is missing it stops. `--allow-missing` leaves those slots off every page and counts them as lost. That loss is not random, because closed and changed jobs are the ones that go, so use it only when there is no other way to get the text. Once the pages exist, a new export is refused.
+4. **Send each person their one page:** `r1.html`, `r2.html` or `r3.html` from `work/labels/for_raters/`. **Never send** `work/labels/owner_only/`. Its key says why each pair was chosen. Keep that folder safe: without the key no file can be imported.
+5. **Import what comes back,** one file or several at a time. A second file from the same person replaces the first:
 
-The page works offline and sends nothing. It opens with the consent sheet: the purpose (a job application), the time, the payment, what is published, and how to withdraw. A pair can be graded only after the end of the posting was on screen. The page does not show the model's grade, the policy or the decision. "Save my file" saves a file such as `labels-r1.jsonl`, which the person sends back to you.
+   ```
+   uv run mr labels import labels-r1.jsonl labels-r2.jsonl labels-r3.jsonl
+   ```
+6. **See what is missing.** This lists the open slots by rater code, and how many were drawn, returned and lost:
 
-Once the pages exist, a new export is refused, because pages may already be with people.
+   ```
+   uv run mr labels status
+   ```
+7. **Tell all three before you publish,** when no more grades are expected. The consent sheet promises this, and people can withdraw until then. Give them time to say no. A push counts as publishing, and git keeps what was once pushed.
+8. **Commit `evals/human/grades.jsonl`** and nothing else from this action.
+9. **Make the scored run** and commit what it writes: steps 2 to 4 of "How a new input reaches the page".
 
-### Import
+**What the page does.** It works offline and sends nothing. It opens with the consent sheet: the purpose (a job application), the time, the payment, what is published, and how to withdraw. A pair can be graded only after the end of the posting was on screen. The page does not show the model's grade, the policy or the decision. It asks people not to look up the project before they have sent their file, because the committed sample shows why each pair was drawn. "Save my file" saves a file such as `labels-r1.jsonl`. Each row names its pair only by an opaque id; the import adds the rest from your key.
 
-```
-uv run mr labels import labels-r1.jsonl labels-r2.jsonl labels-r3.jsonl
-uv run mr labels status
-```
-
-You can import one file at a time. A second file from the same person replaces the first. `status` shows which slots are still open. The import refuses a file if it holds:
+**What the import refuses.** A file that holds:
 
 - a row without consent and its date, or with a consent date in the future;
 - a row marked synthetic, or a rater code that names an agent;
@@ -141,21 +154,15 @@ If the employer of a posting asked for its removal, grades on it are left out an
 uv run mr labels withdraw r2
 ```
 
-This deletes that person's stored grades and page, and closes the code for good. Delete the file they sent you too. Their slots stay drawn and count as lost. A lost grade is never filled in and never counted as good. The estimates use the grades that came back, with their weights rescaled to stand for all the drawn ones. That treats a lost grade as missing at random, which nobody can check, and `/limits` says so. Drawn, returned and lost are printed beside every result that uses grades from people.
+This deletes that person's stored grades and page, and closes the code for good. If their grades were already committed, commit the change and make a new scored run. Delete the file they sent you too. Their slots stay drawn and count as lost. A lost grade is never filled in and never counted as good. The estimates use the grades that came back, with their weights rescaled to stand for all the drawn ones. That treats a lost grade as missing at random, which nobody can check, and `/limits` says so. Drawn, returned and lost are printed beside every result that uses grades from people.
 
-If you find another person, `uv run mr labels replace r2` makes a page with the same pairs under a new code. This is optional.
+If you find another person, `uv run mr labels replace r2` makes a page with the same pairs under a new code. This is optional. It needs the posting texts again.
 
-### Publish
-
-The consent sheet promises that people are told **before** their grades are published, and that they can withdraw until then. A push counts as publishing, and git keeps what was once pushed. So:
-
-1. Wait until no more grades are expected. The stored files show why each pair was drawn, so an early push could influence people who are still grading.
-2. Tell all three that you are about to publish, and give them time to say no.
-3. Commit `evals/human/grades.jsonl` and `evals/human/slots.jsonl`, then follow "How a new input reaches the page".
+### Afterwards
 
 **Never commit** `work/labels/`, the files people sent, their names, or anything that links a name to a code.
 
-**What changes on the page.** The count of human labels goes up on every page and on `/limits`. Numbers 3 and 4 get rows for people alone and for the model corrected with people's grades. If that corrected range for mornings with a bad job lies wholly above the stated 1 in 10, the report says "stated risk not supported by human labels". Publish that too. Read `/limits` once more afterwards: some of its sentences are fixed text in `src/morning_read/web/limits.py`, and one that says no grade has come back must then change.
+**What changes on the page.** The count of human labels goes up on every page and on `/limits`. Numbers 3 and 4 get rows for people alone and for the model corrected with people's grades. If that corrected range for mornings with a bad job lies wholly above the stated 1 in 10, the report says "stated risk not supported by human labels". Publish that too.
 
 ## 4. Decide on daily capture
 
@@ -184,7 +191,7 @@ uv run mr capture
 
 **Commit.** `reports/preflight.json` if you want the new check on record, and the workflow file if you add a schedule. **Never commit** `data/raw/`.
 
-**What changes on the page.** Nothing yet. "Captured days" on `/limits` is fixed text, and nothing turns captured days into a closed-job rate. That is a small build job for later.
+**What changes on the page.** Nothing yet. "Captured days" on `/limits` is fixed text that names one day, and nothing turns captured days into a closed-job rate. That is a small build job for later.
 
 **Suggestion.** Leave the schedule off until someone needs a closed-job rate.
 
@@ -222,7 +229,7 @@ uv run mr capture
 **Steps**
 
 1. Look at the pages without Docker: `make demo`, then open `http://localhost:8000`.
-2. Commit everything and run `make verify` on that commit. For the first release `make r1` is enough; for the full demo also run `make m8` ([DEMO](DEMO.md) section 5).
+2. Commit your changes and test that commit. For the first release, `make r1` is enough. For the full demo, [DEMO](DEMO.md) section 5 asks for `make verify` and `make m8`. When this was written, `make verify` was still a stand-in that stops with "not built yet". Do not take that for a pass.
 3. Build the image. This step needs network:
 
    ```
@@ -283,7 +290,7 @@ uv run mr capture
 ## Also yours
 
 - **Merge the pull request,** with a merge commit.
-- **Answer removal requests.** An employer can ask through the issue tracker named in `NOTICE`. Run `uv run mr remove --opening ID` with the opening's id, then `uv run mr build-db` and the report steps above. The command names any file that still holds the posting. Then deploy again.
+- **Answer removal requests.** An employer can ask through the issue tracker named in `NOTICE`. Run `uv run mr remove --opening ID` with the opening's id, then `uv run mr build-db`. Commit the files it edited. They are inputs of the report, so make a new scored run as above. The command names any file that still holds the posting. Then deploy again.
 
 ## Decisions the owner can overrule
 
@@ -294,6 +301,8 @@ The [build log](BUILD_LOG.md) records every choice. These are the ones it leaves
 **2. The removal contact in `NOTICE`.** It is the issue tracker. You may add an email address by hand. This costs nothing.
 
 **3. The wording on payment, and replacing a rater who withdraws.** Both are yours (action 3). They cost nothing, but the payment line cannot change once the pages are out.
+
+**4. The policy `stretch-1y-opt-in` (build log, under `## M7`).** The specification says that each policy differs from `base` in one setting, and also defines this one by two values: how many years, and for whom. The build counts the two as one rule. You can overrule that by dropping the policy and group 9 of the judge's questions. It is a secondary policy, so the main result does not rest on it. The policy files are inputs of the report, so dropping it after a scored run needs a new one. Do not drop it because of its result.
 
 You already decided six points of the specification yourself. They are in the log under "Changes to the specification made on the owner's instruction". One of them set a value in the verdict rule, which is a closed file.
 

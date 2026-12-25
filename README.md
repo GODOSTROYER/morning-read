@@ -20,7 +20,7 @@ You need git, `make` and [uv](https://docs.astral.sh/uv/). uv brings Python 3.12
 | `make setup` | Installs the pinned packages | Network, once |
 | `make demo` | Builds the database from committed files and serves `http://localhost:8000` | No network after setup |
 | `make check` | Lint, types, licence and claims scans, and a quick run of the tests | No network after setup, and a full clone |
-| `make verify` | Runs everything from a clean state | No network after setup, a full clone and Chromium |
+| `make verify` | **Not built yet: it stops with an error.** It is meant to run everything from a clean state | - |
 
 - Use another port with `make demo PORT=9000`.
 - Clone with the whole history, not a shallow copy. Tests read it to show that the rules were fixed before the results.
@@ -36,7 +36,7 @@ docker run --rm -p 8000:8000 morning-read
 
 ## Results and limits
 
-- **Results:** [docs/RESULTS.md](docs/RESULTS.md), generated from `reports/report.json`. No result is typed by hand, here or there.
+- **Results:** [docs/RESULTS.md](docs/RESULTS.md), generated from `reports/report.json` once there is a scored report. Until then the link leads nowhere. No result is typed by hand, here or there.
 - **Limits:** the page `/limits` in the demo lists missed targets first, then what is unproven.
 - **What went wrong, and every choice made on the way:** [docs/BUILD_LOG.md](docs/BUILD_LOG.md).
 
