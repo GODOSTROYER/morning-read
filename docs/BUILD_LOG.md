@@ -527,6 +527,16 @@ as the audit's; they were removed. No code, test or result depended on the first
   both. Without an option the command is unchanged and needs no raw text.
 - **2026-12-25. After `mr remove`** the command points to "After a removal" in `docs/HANDOVER.md`,
   because `make report` stops once a scored input has changed.
+- **2026-12-25. Audit 2, finding 131: one missed poll was recorded as `gone`.** DATA section 3 needs
+  two complete polls. `data/refetch_status.jsonl` now says `missed` after the first and `gone`
+  after the second; a sight of the job in between starts again, and a board that could not be read
+  counts for nothing. A refetch also expects at least half as many postings on a board as the
+  corpus holds from it, so an empty but valid reply is a short page, on a fresh clone too. Left
+  open by DATA and chosen here: the two polls may be on the same day, so the owner can run
+  `mr refetch` twice. A board that really empties never closes its jobs.
+- **2026-12-25. Audit 2, finding 132: `mr remove` did not look in the documents.** It now searches
+  every file in git, also for the board's own id alone, and prints file, line and match. It edits
+  none of them: a sentence in a document is changed by hand.
 - **2026-12-25. A short page** holds fewer postings than it says (Greenhouse gives a total), or
   fewer than half of what the board listed at its last complete poll. Lever is read until an
   empty page. A board that really loses more than half its openings at once therefore closes
