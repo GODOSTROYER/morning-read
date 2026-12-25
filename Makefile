@@ -73,3 +73,14 @@ m9:
 # Full false-verdict simulation. Takes several minutes: run it in the background.
 sim:
 	$(RUN) python -m evals.simulate
+
+# Each milestone below replaces its stand-in. Until then the target fails, so that nothing
+# takes "nothing to be done" for a pass.
+report:
+	@echo "not built yet (arrives with M7)"; exit 1
+
+demo:
+	@echo "not built yet (arrives with M6)"; exit 1
+
+verify:
+	@echo "not built yet (arrives with M9)"; exit 1
