@@ -30,8 +30,10 @@ could remain readable inside an old SQLite file. A new file never held them.
 - **The ledger is append-only within one build.** Each `mr build-db` starts empty and drops earlier
   decisions and labels. They can be worked out again from committed files, but this is not a lasting
   record of what was once sent. A team with real users would need one.
-- **Append-only is a rule of the code, not of the database.** Anyone with the file can edit a row. There
-  is no trigger, signature or access control. Labels are replaced by design, one source at a time.
+- **Append-only is guarded, not guaranteed.** SQLite triggers refuse to change or delete a row of `run`,
+  `decision_event` and `stage_count`. Anyone with the file can still drop them or replace it: there is no
+  signature or access control. Another database would need triggers of its own. Labels are replaced by
+  design, one source at a time.
 - **The features behind each risk are not stored.** The ledger keeps the risk itself. To see the inputs,
   the run must be repeated.
 - **JSON kept as text cannot be searched well.** "Every decision where the pay check was unknown" is
