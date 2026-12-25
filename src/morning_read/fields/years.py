@@ -1,0 +1,525 @@
+"""Years of experience asked for in a text, by rules. A helper of the rules reader.
+
+A figure counts only if the words around it speak of experience and not of something else that
+lasts years: the age of the company, a vesting plan, a degree. A minimum for one tool, technique
+or managing people is a `skill` minimum. It is never the minimum for the job.
+"""
+
+# Dashes and curly marks are matched here on purpose.
+# ruff: noqa: RUF001
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
+from typing import Final
+
+from morning_read.fields.passages import Span, quote_around, sentences
+from morning_read.schemas import Experience, ExperienceAlternative
+
+FindSkills = Callable[[str], Sequence[tuple[int, int, str]]]
+MAX_YEARS: Final = 45
+MAX_ALTERNATIVES: Final = 4
+
+# --------------------------------------------------------------------------------------
+# Figures
+# --------------------------------------------------------------------------------------
+
+_WORDS: Final = [
+    "zero",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+    "thirteen",
+    "fourteen",
+    "fifteen",
+    "sixteen",
+    "seventeen",
+    "eighteen",
+    "nineteen",
+    "twenty",
+]
+_NUMBER: Final = rf"(?:\d{{1,3}}(?:\.\d{{1,2}})?|(?:{'|'.join(reversed(_WORDS))})(?![a-z]))"
+_PAREN: Final = r"(?:\s{0,2}\(\s?\d{1,3}\s?\+?\s?\))?"
+_UNIT: Final = r"(?:(?:years?|yrs?|yoe)(?![a-z])\.?|(?:months?|mos)(?![a-z]))['’]?"
+_FLOOR: Final = (
+    r"at[\s-]least|(?:a\s)?min(?:imum)?\.?(?:\sof)?|no\s(?:less|fewer)\sthan|"
+    r"not\s(?:less|fewer)\sthan|more\sthan|over|above|upwards?\sof|starting\s(?:from|at)|"
+    r">=?|≥|⩾"
+)
+_CAP: Final = (
+    r"up\s?to|(?:a\s)?max(?:imum)?\.?(?:\sof)?|at\smost|no\smore\sthan|not\smore\sthan|"
+    r"(?:less|fewer)\sthan|under|below|<=?|≤|⩽"
+)
+_BEFORE: Final = rf"(?:(?:(?P<floor>{_FLOOR})|(?P<cap>{_CAP}))\s?:?\s?)?"
+_MORE: Final = (
+    r",?\s?(?:or|and|&)\s(?:more|above|over|up|upwards?|beyond|greater|higher|longer)(?![a-z])|"
+    r"\s?plus(?![a-z])(?!\s(?:an?|the)\s)|\sonwards?|\supwards?"
+)
+_AFTER: Final = (
+    rf"(?:(?P<more>\s?\+|{_MORE}|,?\s(?:at\s(?:the\s)?(?:least|(?:very\s)?minimum)|min(?:imum)?)"
+    r"(?![a-z]))|(?P<most>\s(?:at\s(?:the\s)?most|max(?:imum)?|or\s(?:less|fewer|under))(?![a-z])))?"
+)
+_EDGE: Final = r"(?<![\w.,$₹€£/#-])"
+_DASH: Final = r"\s{0,2}(?:-|–|—|−|‑|~|to|till|until|through)\s{0,2}"
+_THEN_CAP: Final = rf",?\s(?:(?:and|but|to)\s)?(?:{_CAP})\s"
+
+_RANGE: Final = re.compile(
+    rf"{_EDGE}{_BEFORE}(?:"
+    rf"(?P<a>{_NUMBER}){_PAREN}(?:\s?\+)?(?:\s?(?P<u1>{_UNIT}))?(?:{_DASH}|{_THEN_CAP})"
+    rf"|between\s(?P<c>{_NUMBER}){_PAREN}(?:\s?(?P<u3>{_UNIT}))?\s(?:and|to)\s)"
+    rf"(?P<b>{_NUMBER}){_PAREN}(?P<open>\s?\+|{_MORE})?(?:\s?-?\s?(?P<u2>{_UNIT}){_AFTER})?",
+    re.I,
+)
+_SINGLE: Final = re.compile(
+    rf"{_EDGE}{_BEFORE}(?P<a>{_NUMBER}){_PAREN}(?P<open>\s?\+|{_MORE})?"
+    rf"\s?-?\s?(?P<u1>{_UNIT}){_AFTER}",
+    re.I,
+)
+_LABELLED: Final = re.compile(
+    r"\b(?:experience|exp|yoe)\b[^\n.:;,\d]{0,30}(?:\s?[:–—-]\s?|\s\(?)"
+    rf"(?P<all>{_BEFORE}(?P<a>{_NUMBER})(?P<plus>\s?\+)?(?:{_DASH}(?P<b>{_NUMBER})(?P<open>\s?\+)?)?)"
+    rf"(?!\s?[\w%+]|{_DASH}\d|\.\d)",
+    re.I,
+)
+_OR_BARE: Final = re.compile(
+    rf"(?:\bor|\beither|[;,/(])\s(?P<all>{_BEFORE}(?P<a>{_NUMBER})(?P<open>\s?\+|{_MORE})?)"
+    r"(?=\s(?:with|if|for|plus)\s)",
+    re.I,
+)
+
+
+@dataclass(frozen=True)
+class Figure:
+    """One stated length of time, in years."""
+
+    start: int
+    end: int
+    low: float | None
+    high: float | None
+    kind: str = "overall"
+    """`overall`, `skill`, or `part`: a share of a figure given earlier in the sentence."""
+
+
+def _years(number: str, unit: str | None) -> float:
+    value = float(_WORDS.index(number.lower())) if number.lower() in _WORDS else float(number)
+    return round(value / 12, 2) if unit and unit.lower().startswith("mo") else value
+
+
+def _figure(match: re.Match[str]) -> Figure | None:
+    got = match.groupdict()
+    first, unit = got.get("a") or got.get("c"), got.get("u2") or got.get("u1") or got.get("u3")
+    if first is None:
+        return None
+    low: float | None = _years(first, got.get("u1") or got.get("u3") or unit)
+    high = _years(got["b"], unit) if got.get("b") else None
+    single = high is None
+    if single and (got.get("cap") or got.get("most")) and not got.get("open"):
+        low, high = None, low
+    more = got.get("more") or ""
+    if got.get("open") or (more and not re.search(r"min|least", more, re.I)):
+        high = None  # "5-7+ years" states no ceiling, and "5-7 years minimum" does
+    if low is not None and high is not None and high < low:
+        return None
+    if max(low or 0, high or 0) > MAX_YEARS:
+        return None
+    start, end = match.span("all") if "all" in got else match.span()
+    return Figure(start, end, low, high)
+
+
+def _figures(sentence: str) -> list[Figure]:
+    """Every length of time in a sentence, whatever it is about, left to right."""
+    found: list[Figure] = []
+
+    def add(match: re.Match[str]) -> None:
+        start, end = match.span("all") if "all" in match.groupdict() else match.span()
+        if not any(start < other.end and end > other.start for other in found):
+            figure = _figure(match)
+            if figure:
+                found.append(figure)
+
+    for match in _RANGE.finditer(sentence):
+        if match["u2"] or match["u1"] or match["u3"]:
+            add(match)
+    for match in _SINGLE.finditer(sentence):
+        add(match)
+    for match in _LABELLED.finditer(sentence):
+        add(match)
+    if found:  # "8+ years, or 5+ with a Master's": the second figure leaves the unit out
+        for match in _OR_BARE.finditer(sentence):
+            add(match)
+    found.sort(key=lambda figure: figure.start)
+    return _joined(found, sentence)
+
+
+def _joined(figures: list[Figure], sentence: str) -> list[Figure]:
+    """ "3 years minimum, 6 years maximum" is one range."""
+    out: list[Figure] = []
+    for figure in figures:
+        last = out[-1] if out else None
+        if (
+            last
+            and last.high is None
+            and last.low is not None
+            and figure.low is None
+            and figure.high is not None
+            and figure.high >= last.low
+            and re.fullmatch(r"\W*(?:(?:and|but|to|with)\W*)?", sentence[last.end : figure.start])
+        ):
+            out[-1] = replace(last, end=figure.end, high=figure.high)
+        else:
+            out.append(figure)
+    return out
+
+
+# --------------------------------------------------------------------------------------
+# What a figure is about
+# --------------------------------------------------------------------------------------
+
+_EXPERIENCE: Final = re.compile(
+    r"\b(?:experienced?|exp|expertise|yoe|background|track record|hands[- ]on|seniority|"
+    r"post[- ]qualification|worked|spent|tenure)\b",
+    re.I,
+)
+_ASKS: Final = re.compile(
+    r"\b(?:you|your|you've|candidates?|applicants?|someone|must|requires?|required|requirements?|"
+    r"needs?|needed|looking for|seeking|seeks?|wanted|ideal|ideally|expect|expects|minimum|"
+    r"qualifications?|should|bring|brings)\b",
+    re.I,
+)
+_FOLLOWED: Final = re.compile(
+    r"\s{0,2}\)?\s{0,2}(?:of|in|as|with|using|working|\w{3,}ing)\b(?!\s(?:business|operation))",
+    re.I,
+)
+_NOT_AFTER: Final = re.compile(
+    r"\W{0,3}(?:ago|old|young|of age|in a row|in business|in operation|in existence|"
+    r"in the (?:making|market)|since|from now|(?:fixed[- ])?(?:contract|term|bond|commitment|lease|"
+    r"warranty|visa|assignment|engagement|project|runway|roadmap|plan|vision|strategy|vesting|cliff|"
+    r"degree|diploma|course|curriculum|program(?:me)?|b\.?\s?tech|bachelor|anniversary|horizon|"
+    r"cycle|streak|journey|history|vest|probation|notice|internship|retention|period)|"
+    r"(?:full[- ]time )?(?:degree|course)|"
+    r"of (?:\w+ ){0,3}(?:growth|funding|runway|operations?|business|history|existence|success|"
+    r"innovation|trust|data|revenue|research funding|profitability|vesting|heritage|parental|"
+    r"leave|study|education|schooling|college|university|partnership|commitment|service agreement|"
+    r"excellence|bond)\b)",
+    re.I,
+)
+_NOT_BEFORE: Final = re.compile(
+    r"(?:\b(?:last|past|next|previous|coming|first|every|after|within|since|founded|established|"
+    r"started|launched|celebrat\w+|turn(?:s|ed|ing)|aged?|vest\w*|over the|in just|in only|in under|"
+    r"grow\w* .{0,30}\bin|each|once every|valid for|lasts?|for the)\W{0,2})$",
+    re.I,
+)
+_COMBINED: Final = re.compile(
+    r"\b(?:combined|collective(?:ly)?|between (?:us|them)|cumulative)\b", re.I
+)
+_OTHERS: Final = re.compile(
+    r"\b(?:we|we've|we're|our|ours|us|founded|founders?|co-?founders?|investors?|the (?:company|firm|"
+    r"business|start-?up|platform|product|group|studio|agency|app|brand|office|team)|"
+    r"(?:company|firm|business|start-?up) (?:has|is|was)|clients|customers|colleagues|leaders|"
+    r"mentors?|manager|cto|ceo|leadership)\b",
+    re.I,
+)
+_LEARN_FROM: Final = re.compile(
+    r"\b(?:learn from|work (?:closely )?(?:with|alongside|under)|report(?:ing)? to|join(?:ing)? (?:a|an|our|the)|"
+    r"led by|guided by|mentored by|mentorship from|alongside|coached by|managed by|"
+    r"(?:manager|mentor|lead|founders?|team|colleagues|leaders) (?:who )?(?:has|have|had|brings?))\b",
+    re.I,
+)
+_ASKS_FOR: Final = re.compile(
+    r"\b(?:require|requires|required|need|needs|look(?:ing)? for|seek(?:ing)?|want|must|hiring|"
+    r"expect|ask for|candidates?|applicants?|ideal|you have|you've|you bring|you should|you will have|"
+    r"you'll have|you need|with (?:at least|a minimum))\b",
+    re.I,
+)
+_OPTIONAL: Final = re.compile(
+    r"\b(?:nice[- ]to[- ]have|good[- ]to[- ]have|bonus|(?:is|would be|are) (?:a |an )?(?:big |huge )?"
+    r"(?:plus|advantage|asset)|desirable|not (?:required|mandatory|necessary|essential|needed)|"
+    r"(?:but|though) not)\b",
+    re.I,
+)
+
+# Lines of work. Years in one of these are years of experience for the job.
+_LINE: Final = re.compile(
+    r"\b(?:engineering|engineers?|developers?|(?:software|web|full[- ]?stack|back[- ]?end|"
+    r"front[- ]?end|mobile|application|app|product|business|game|embedded|platform|systems?|"
+    r"cloud|api|corporate|partner|firmware|curriculum) (?:development|developer)|"
+    r"back[- ]?end|front[- ]?end|full[- ]?stack|devops|infrastructure|site reliability|sre|"
+    r"data (?:science|engineering|platforms?)|analytics|machine learning|artificial intelligence|"
+    r"product (?:management|management roles?|marketing|roles?|ownership|manager|owner|design)|"
+    r"(?:project|program(?:me)?|account|risk|category|supply chain|operations) management|"
+    r"sales|selling|marketing|customer (?:success|support|service|experience)|support|"
+    r"business development|partnerships|consulting|consultancy|finance|banking|fintech|risk|"
+    r"accounting|audit|operations|recruit(?:ing|ment)|human resources|hr|legal|design|research|"
+    r"quality assurance|qa|testing|security|cyber ?security|architecture|programming|coding|it|"
+    r"saas|software|technology|tech|industry|similar roles?|(?:a |the )?(?:similar|related|relevant|"
+    r"same|comparable)|"
+    r"building (?:\w+ ){0,3}(?:software|products?|applications?|systems?|services|platforms?))\b",
+    re.I,
+)
+_PEOPLE: Final = re.compile(
+    r"\b(?:(?:manag|lead|mentor|supervis|coach)ing\b(?! (?:products?|projects?|accounts?))|"
+    r"(?:people|team|line|direct) (?:management|leadership|lead)|(?:leadership|managerial|"
+    r"management) (?:role|position|experience|capacity)|leadership)",
+    re.I,
+)
+_PLACE_OF_WORK: Final = re.compile(
+    r"(?:as|at)\b|(?:with|in|for|at)\s(?:an?|the|any)\s(?:\w+[- ]){0,5}(?:company|companies|start-?up|firm|"
+    r"agency|environment|role|position|organi[sz]ation|industry|domain|sector|setting|capacity|"
+    r"field|space|area|enterprise|bank|product)\b",
+    re.I,
+)
+_FILLER: Final = re.compile(
+    r"(?:\s|\)|,(?=\s(?:ideally|preferably))|['’]|\b(?:of|relevant|professional|hands[- ]on|"
+    r"proven|solid|strong|prior|full[- ]time|practical|commercial|direct|deep|real[- ]world|work|"
+    r"overall|total|progressive|demonstrated|recent|combined|significant|extensive|post[- ]\w+|"
+    r"ideally|preferably|working|(?:work )?experience|exp|expertise|exposure|background)\b\.?)+",
+    re.I,
+)
+_USED_BEFORE: Final = re.compile(
+    r"[^,.;]{0,60}?(?:\b(?:for|of)|[:(–—-]|\bexperience|\bexp|\bskills?)\s{0,2}\(?$", re.I
+)
+_PART: Final = re.compile(
+    r"(?:\b(?:includ(?:ing|es)|of which|out of which|incl\.?|with|where)\W{0,2}(?:the last\s)?)$",
+    re.I,
+)
+
+
+def _kind(sentence: str, figure: Figure, stop: int, skills: FindSkills) -> str:
+    """`skill` if the figure is about one tool, technique or managing people."""
+    after = re.split(
+        r"[.;\n]|,\s(?!and\b)|\s\(", sentence[figure.end : min(stop, figure.end + 200)]
+    )[0]
+    filler = _FILLER.match(after)
+    about = after[filler.end() :] if filler else after
+    if about.strip(" ,:-–—()"):
+        return _about(about.strip(" ,:-–—()"), skills)
+    return "skill" if _names_skill_before(sentence, figure, skills) else "overall"
+
+
+def _names_skill_before(sentence: str, figure: Figure, skills: FindSkills) -> bool:
+    """ "Python: 3+ years", "Tableau (2+ years)", "have used Terraform for 2 years"."""
+    before = re.split(r"[.;\n]", sentence[max(0, figure.start - 120) : figure.start])[-1]
+    named = skills(before)
+    if not named or _LINE.search(before):
+        return False
+    return _USED_BEFORE.fullmatch(before[named[-1][1] :]) is not None
+
+
+def _about(words: str, skills: FindSkills) -> str:
+    if _PLACE_OF_WORK.match(words):
+        return "overall"
+    line, people, named = _LINE.search(words), _PEOPLE.search(words), skills(words)
+    far = len(words) + 1
+    at_line = line.start() if line else far
+    at_skill = min([start for start, _, _ in named] + [people.start() if people else far])
+    # "enterprise sales" is a known skill and also a line of work, so an overlap counts as work.
+    if at_line < far and at_line < max([at_skill + 1] + [end for _, end, _ in named[:1]]):
+        return "overall"
+    if at_skill < far:
+        return "skill"
+    return "skill" if re.match(r"(?:with|using)\s(?!an?\s)", words, re.I) else "overall"
+
+
+def _ruled_out(sentence: str, figure: Figure) -> bool:
+    """The figure is about something else that lasts years, or about other people."""
+    before, after = sentence[: figure.start], sentence[figure.end :]
+    near = before[-160:]
+    return bool(
+        _NOT_AFTER.match(after)
+        or _COMBINED.search(sentence)
+        or _NOT_BEFORE.search(before)
+        or _LEARN_FROM.search(near)
+        or (_OTHERS.search(near) and not _ASKS_FOR.search(sentence))
+    )
+
+
+def _is_experience(sentence: str, figure: Figure, heading: str, skills: FindSkills) -> bool:
+    before, after = sentence[: figure.start], sentence[figure.end :]
+    return bool(
+        _EXPERIENCE.search(before[-100:])
+        or _EXPERIENCE.search(after[:140])
+        or _FOLLOWED.match(after)
+        or _ASKS.search(sentence)
+        or _DEGREE.search(sentence)
+        or _names_skill_before(sentence, figure, skills)
+        or (len(sentence) < 60 and _EXPERIENCE.search(heading))
+    )
+
+
+def _wanted(sentence: str, heading: str, skills: FindSkills) -> list[Figure]:
+    """The figures that speak of experience the job asks for."""
+    kept: list[Figure] = []
+    for figure in _figures(sentence):
+        if _ruled_out(sentence, figure):
+            continue
+        goes_on = kept and re.search(r"\bor\b", sentence[kept[-1].end : figure.start], re.I)
+        if goes_on or _is_experience(sentence, figure, heading, skills):
+            kept.append(figure)
+    return kept
+
+
+# --------------------------------------------------------------------------------------
+# Alternatives
+# --------------------------------------------------------------------------------------
+
+_DEGREE: Final = re.compile(
+    r"\b(?P<doctor>ph\.?\s?d|doctorate|doctoral)\b|\b(?P<mba>mba|pgdm)\b|"
+    r"\b(?P<master>master(?:['’]?s)?|m\.?\s?tech|m\.?\s?sc|m\.?\s?s\b|mca|post-?graduate|postgraduation)\b|"
+    r"\b(?P<bachelor>bachelor(?:['’]?s)?|b\.?\s?tech|b\.?\s?e\b|b\.?\s?sc|b\.?\s?s\b|bca|undergraduate)\b|"
+    r"\b(?P<degree>(?<!or )(?:advanced |relevant |technical )?(?:degree|diploma)|graduates?)\b",
+    re.I,
+)
+_DEGREE_WORDS: Final = {
+    "doctor": "with a doctorate",
+    "mba": "with an MBA",
+    "master": "with a master's degree",
+    "bachelor": "with a bachelor's degree",
+    "degree": "with a degree",
+}
+_OR_DEGREE: Final = re.compile(rf"\bor\b.*{_DEGREE.pattern}", re.I | re.S)
+_LEVEL: Final = re.compile(
+    r"\bfor (?:an? |the )?[\w/-]+(?: [\w/-]+)? (?:level|role|position|grade)s?\b", re.I
+)
+_CONDITION: Final = re.compile(r"\b(?:if|for|with|plus|provided|when|in|as|at)\s[^,;.()\n]+", re.I)
+
+
+def _condition(segment: str) -> str | None:
+    """A few of our own words for what an alternative asks for besides the years."""
+    degree = _DEGREE.search(segment)
+    if degree and degree.lastgroup:
+        return _DEGREE_WORDS[degree.lastgroup]
+    match = _CONDITION.search(segment)
+    if match is None:
+        return None
+    words = match.group().split()[:5]  # six words in a row would copy the posting
+    return " ".join(words)[:100].lower()
+
+
+def _linked(sentence: str, first: Figure, second: Figure, stop: int) -> int | None:
+    """Where the second alternative begins, or None if both figures are asked for together."""
+    between = sentence[first.end : second.start]
+    words = list(re.finditer(r"\b(?:or|and|plus)\b|[;/]", between, re.I))
+    ors = [word for word in words if word.group().lower() == "or"]
+    tail = sentence[second.end : stop]
+    for word in reversed(ors):
+        if word is words[-1] or _DEGREE.search(between[word.end() :]):
+            return first.end + word.start()
+    if (_DEGREE.search(between) and _DEGREE.search(tail)) or (
+        _LEVEL.search(between) and _LEVEL.search(tail)
+    ):
+        marks = [match.start() for match in re.finditer(r"[,;/]|\band\b", between)]
+        return first.end + marks[-1] if marks else None
+    return None
+
+
+def _only_degree(sentence: str, last: Figure) -> str | None:
+    """ "5+ years, or a PhD": an alternative with no years."""
+    rest = sentence[last.end :]
+    match = re.search(r"\bor (?:an? )?", rest, re.I)
+    if match is None or _DEGREE.search(rest[: match.start()]):
+        return None
+    degree = _DEGREE.match(rest, match.end())
+    return _DEGREE_WORDS[degree.lastgroup] if degree and degree.lastgroup else None
+
+
+@dataclass(frozen=True)
+class Asked:
+    """One requirement: its alternatives, what they are about, and the words that say so."""
+
+    value: Experience
+    quote: str
+    optional: bool
+
+
+def _alternative(figure: Figure, condition: str | None) -> ExperienceAlternative:
+    return ExperienceAlternative(min=figure.low, max=figure.high, condition=condition)
+
+
+def _asked_in(text: str, span: Span, heading: str, skills: FindSkills) -> list[Asked]:
+    sentence = text[span[0] : span[1]]
+    figures = _wanted(sentence, heading, skills)
+    if not figures:
+        return []
+    placed = []
+    for n, figure in enumerate(figures):
+        stop = figures[n + 1].start if n + 1 < len(figures) else len(sentence)
+        kind = _kind(sentence, figure, stop, skills)
+        between = sentence[figures[n - 1].end : figure.start] if n else ""
+        if _PART.search(between) and not _OR_DEGREE.search(between):
+            kind = "part"
+        placed.append(replace(figure, kind=kind))
+
+    groups: list[list[tuple[Figure, int]]] = []  # each figure with the start of its own words
+    for n, figure in enumerate(placed):
+        stop = placed[n + 1].start if n + 1 < len(placed) else len(sentence)
+        cut = (
+            _linked(sentence, placed[n - 1], figure, stop) if n and figure.kind != "part" else None
+        )
+        if cut is not None and groups:
+            groups[-1].append((figure, cut))
+        else:
+            groups.append([(figure, 0 if n == 0 else placed[n - 1].end)])
+
+    asked = []
+    for number, group in enumerate(groups):
+        ends = [cut for _, cut in group[1:]]
+        ends.append(groups[number + 1][0][0].start if number + 1 < len(groups) else len(sentence))
+        alternatives = []
+        for (figure, begin), end in zip(group, ends, strict=True):
+            around = sentence[begin : figure.start] + " " + sentence[figure.end : end]
+            known = _DEGREE.search(around)
+            own = around if known else sentence[figure.end : end]
+            alternatives.append(_alternative(figure, _condition(own) if len(group) > 1 else None))
+        last = group[-1][0]
+        degree = _only_degree(sentence[: ends[-1]], last)
+        if degree:
+            alternatives.append(ExperienceAlternative(min=None, max=None, condition=degree))
+        scope = "overall" if any(f.kind == "overall" for f, _ in group) else "skill"
+        core = (span[0] + group[0][0].start, span[0] + last.end)
+        first = (span[0] + group[0][0].start, span[0] + group[0][0].end)
+        quote = quote_around(text, core, span) or quote_around(text, first, span)
+        if quote:
+            value = Experience.model_validate(
+                {"alternatives": [a.row() for a in alternatives[:MAX_ALTERNATIVES]], "scope": scope}
+            )
+            asked.append(Asked(value, quote, bool(_OPTIONAL.search(sentence))))
+    return asked
+
+
+# --------------------------------------------------------------------------------------
+# The whole text
+# --------------------------------------------------------------------------------------
+
+
+def read_years(text: str, skills: FindSkills) -> Asked | None:
+    """What the text asks for, or None if it asks for no number of years.
+
+    Several requirements for the whole job must all be met, so the highest one is the minimum.
+    A `skill` minimum is given only if there is no other. What is merely welcome is left out.
+    """
+    found: list[Asked] = []
+    heading = ""
+    for start, end in sentences(text):
+        found += [a for a in _asked_in(text, (start, end), heading, skills) if not a.optional]
+        if end - start < 80:
+            heading = text[start:end]
+    overall = [asked for asked in found if asked.value.scope == "overall"]
+    if overall:
+        return max(overall, key=_height)  # the first of equals
+    return found[0] if found else None
+
+
+def _height(asked: Asked) -> tuple[float, bool]:
+    first = asked.value.alternatives[0]
+    return (first.min or 0.0, first.max is not None)

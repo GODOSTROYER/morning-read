@@ -1,0 +1,769 @@
+"""Typed fields without a model: structured ATS data, the rules reader, the merge, span checks.
+
+Everything here is a pure function of its inputs. The rules reader is also what runs on pasted
+text, so it takes any text and reports what it cannot find as `not_stated`.
+"""
+
+# Curly marks and dashes are matched here on purpose.
+# ruff: noqa: RUF001
+
+from __future__ import annotations
+
+import hashlib
+import re
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Final, Self, get_args
+
+import yaml
+
+from morning_read.fields.passages import Span, quote_around, sentences
+from morning_read.fields.pay import ashby_pay, lakh_per_year, lever_pay, read_pay, same_pay
+from morning_read.fields.years import read_years
+from morning_read.schemas import (
+    CANARY_FIELD,
+    FieldName,
+    MergedField,
+    Pay,
+    QuoteRef,
+    ReaderField,
+    State,
+)
+from morning_read.text import Cities, canonical_text, find_quote, span_problem
+
+__all__ = [
+    "FIELDS",
+    "FieldRead",
+    "RulesReader",
+    "SkillNames",
+    "ats_fields",
+    "lakh_per_year",
+    "merge",
+    "same_reading",
+    "span_problems",
+    "to_rows",
+]
+
+FIELDS: Final[tuple[FieldName, ...]] = get_args(FieldName)
+MAX_SKILLS: Final = 12
+MAX_POSTING_WORDS: Final = 100
+DROP_ORDER: Final[tuple[FieldName, ...]] = (
+    "role_family",
+    "employment_type",
+    "work_mode",
+    "location",
+    "pay",
+    "experience_years",
+)
+"""Which quote gives up its text first when a posting has too many quoted words."""
+
+
+@dataclass(frozen=True)
+class FieldRead:
+    """One field as one reader sees it. `value` is in the plain form used in files."""
+
+    value: Any = None
+    state: State = "not_stated"
+    quote_ref: QuoteRef | None = None
+    ats_field: str | None = None
+
+
+NOT_STATED: Final = FieldRead()
+
+
+# --------------------------------------------------------------------------------------
+# Skills
+# --------------------------------------------------------------------------------------
+
+
+class SkillNames:
+    """Skill names from `data/skills.yaml`, found in a text or tidied from a list."""
+
+    def __init__(self, data: Mapping[str, Mapping[str, Sequence[str]]]) -> None:
+        self._names: dict[str, str] = {}
+        self._exact: dict[str, str] = {}
+        for name, others in data["any_case"].items():
+            for word in (name, *others):
+                self._names[_plain(word)] = name
+        for group in ("exact", "letters"):
+            for name, forms in data[group].items():
+                self._names.setdefault(name, name)
+                for form in forms:
+                    self._exact[form] = name
+                    self._names.setdefault(_plain(form), name)
+        loose = [word for word in self._names if word not in map(_plain, self._exact)]
+        letters = [form for forms in data["letters"].values() for form in forms]
+        exact = [form for form in self._exact if form not in letters]
+        self._loose = re.compile(rf"(?<![\w.+#-]){_any(loose)}(?![\w+#])", re.I)
+        self._strict = re.compile(rf"(?<![\w.+#-]){_any(exact)}(?![\w+#]|\s(?:to|at)\b)")
+        self._letters = re.compile(
+            rf"(?:(?<=[,/(] )|(?<=[,/(])|(?<=\b(?:in|or) )|(?<=\b(?:and) )|(?<=\b(?:with) )|(?<=\bof )|^)"
+            rf"{_any(letters)}"
+            r"(?=\s?[,/).;:]|\s(?:and|or|programming|language|developer|services|microservices)\b|\s?$)",
+            re.M,
+        )
+
+    def find(self, text: str) -> list[tuple[int, int, str]]:
+        """Every known skill named in a text, in order, without overlaps."""
+        found = [
+            (m.start(), m.end(), self._names[_plain(m[0])]) for m in self._loose.finditer(text)
+        ]
+        for pattern in (self._strict, self._letters):
+            found += [(m.start(), m.end(), self._exact[m[0]]) for m in pattern.finditer(text)]
+        found.sort(key=lambda entry: (entry[0], -entry[1]))
+        kept: list[tuple[int, int, str]] = []
+        for entry in found:
+            if not kept or entry[0] >= kept[-1][1]:
+                kept.append(entry)
+        return kept
+
+    def top(self, text: str) -> list[str]:
+        """Up to 12 names: those named most often, and of these the ones named first."""
+        count: dict[str, int] = {}
+        for _, _, name in self.find(text):
+            count[name] = count.get(name, 0) + 1
+        order = {name: n for n, name in enumerate(count)}
+        return sorted(count, key=lambda name: (-count[name], order[name]))[:MAX_SKILLS]
+
+    def tidy(self, names: Iterable[str]) -> list[str]:
+        """The usual spelling of each name, once, in the order given."""
+        plain = (_plain(name) for name in names)
+        return list(dict.fromkeys(self._names.get(name, name) for name in plain if name))
+
+
+def _plain(text: str) -> str:
+    return " ".join(text.split()).lower()
+
+
+def _any(words: Iterable[str]) -> str:
+    longest_first = sorted(set(words), key=lambda word: (-len(word), word))
+    return "(?:" + "|".join(re.escape(word) for word in longest_first) + ")"
+
+
+# --------------------------------------------------------------------------------------
+# Places
+# --------------------------------------------------------------------------------------
+
+_NO_CITY: Final = re.compile(
+    r"\b(?:remote|hybrid|on-?site|office|anywhere|multiple|various|all|any|pan|region|north|south|"
+    r"east|west|central|apac|emea|amer|americas|asia|europe|hq|headquarters|state|province|"
+    r"andhra pradesh|assam|bihar|chhattisgarh|gujarat|haryana|himachal pradesh|jharkhand|"
+    r"karnataka|kerala|madhya pradesh|maharashtra|odisha|punjab|rajasthan|tamil nadu|tamilnadu|"
+    r"telangana|uttar pradesh|uttarakhand|west bengal|california|texas|virginia|maryland|ontario|"
+    r"illinois|florida|colorado|massachusetts|new jersey|north carolina)\b|\d",
+    re.I,
+)
+_MODE_WORDS: Final = re.compile(
+    r"\b(?:fully |100% )?(?:remote|hybrid|on-?site)\b(?: (?:in|from|within))?", re.I
+)
+
+
+def _places(text: str, cities: Cities) -> list[dict[str, str | None]]:
+    """Known places in a location text, such as "Bengaluru, India; Remote - US"."""
+    found: list[tuple[str | None, str | None]] = []
+    for part in re.split(r"[;|•\n]|\bor\b", text):
+        named = [mention.place for mention in cities.find(part)]
+        if not named:  # short names such as "US" count only when they stand alone
+            alone = cities.resolve(_MODE_WORDS.sub("", part).strip(" ,-–—/()"))
+            named = [alone] if alone else []
+        known: list[tuple[str | None, str | None]] = [
+            (place.country, place.city) for place in named if place.city
+        ]
+        countries = list(dict.fromkeys(place.country for place in named if not place.city))
+        if not known and len(countries) == 1:
+            first = re.split(r",| [-–—] |\(", part)[0].strip()
+            is_city = "," in part and not cities.find(first) and not _NO_CITY.search(first)
+            known = [
+                (
+                    countries[0],
+                    first if is_city and re.fullmatch(r"[^\W\d_][\w .'’-]{2,40}", first) else None,
+                )
+            ]
+        elif len(known) == 1 and len(countries) == 1 and known[0][0] != countries[0]:
+            known = [(countries[0], known[0][1])]  # London, Canada
+        else:
+            known += [(c, None) for c in countries if c not in {country for country, _ in known}]
+        found += known
+    whole = {country for country, city in found if city}
+    kept = [(c, city) for c, city in dict.fromkeys(found) if city or c not in whole]
+    return [{"country": country, "city": city} for country, city in kept]
+
+
+_PLACE_LINE: Final = re.compile(
+    r"\b(?:job |work |office |base )?locations?\s?[:–—-]\s?(?P<where>[^\n]{2,120})|"
+    r"\b(?:based (?:in|out of|at)|located in|(?:role|position|job) is in|join us in|"
+    r"(?:in|from|at) our)\s(?P<place>[^\n.;]{2,60})",
+    re.I,
+)
+
+
+# --------------------------------------------------------------------------------------
+# Work mode, employment type, role family
+# --------------------------------------------------------------------------------------
+
+_DAYS: Final[Mapping[str, int]] = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
+_OFFICE_DAYS: Final = re.compile(
+    r"\b(?P<days>[1-6]|one|two|three|four|five|six)(?:\s?(?:-|–|to)\s?[1-6])?\+?\s(?:full\s)?days?\s?"
+    r"(?:(?:a|per|each|every|/)\s?week\s)?(?:[\w-]+\s){0,3}?(?:in(?:-| the | our | )(?:\w+ )?office|"
+    r"from (?:the |our )?(?:\w+ )?office|on-?site|in person|wfo)",
+    re.I,
+)
+_HYBRID: Final = re.compile(
+    r"\bhybrid\b(?![ -](?:cloud|clouds|infrastructure|app|apps|application|mobile|data|search|"
+    r"environment|environments|deployment|it|multi|quantum|solution|solutions|architecture|"
+    r"model of|vehicle|threat|retrieval|on-prem))",
+    re.I,
+)
+_REMOTE: Final = re.compile(
+    r"\b(?:fully|100%|completely|entirely|permanent(?:ly)?) remote\b|\bremote[- ]first\b|"
+    r"\bremote (?:role|position|job|opportunity|opening|work from|within|in|from|across|only|"
+    r"\(|-|–|,)|\b(?:role|position|job|this) (?:is|can be|will be) (?:fully |100% )?remote\b|"
+    r"\bwork(?:ing)? (?:fully )?(?:remotely|from (?:home|anywhere))\b(?! (?:allowance|stipend|setup))|"
+    r"\bwfh\b",
+    re.I,
+)
+_ONSITE: Final = re.compile(
+    r"\b(?:role|position|job|this|work) (?:is|will be) (?:fully |100% |an? )?(?:on-?site|in[- ]office|"
+    r"in[- ]person|office[- ]based)\b|\b(?:on-?site|in[- ]office|office[- ]based) (?:role|position|job|only)|"
+    r"\bwork(?:ing)? from (?:the |our )?office\b|\bwfo\b|\bfully (?:on-?site|in[- ]office)\b|"
+    r"\b(?:no|not(?: a)?) remote\b",
+    re.I,
+)
+_MODE_LABEL: Final = re.compile(
+    r"\b(?:work(?:ing)?|workplace|job|location)[ -]?(?:mode|model|type|arrangement|setup|style)s?\s?"
+    r"[:–—-]\s?(?P<mode>[^\n]{2,60})",
+    re.I,
+)
+_BARE_MODE: Final[Mapping[str, str]] = {"onsite": "onsite", "hybrid": "hybrid", "remote": "remote"}
+
+
+def _bare_mode(text: str) -> str | None:
+    """The one work mode a short label names, such as "On-site" or "Remote - India"."""
+    words = {
+        re.sub(r"\W", "", m.lower()) for m in re.findall(r"(?i)\bon-?site|hybrid|remote", text)
+    }
+    words |= (
+        {"onsite"} if re.search(r"(?i)\b(?:in[- ]office|work from office|wfo)\b", text) else set()
+    )
+    return _BARE_MODE.get(words.pop()) if len(words) == 1 else None
+
+
+_TYPES: Final[Mapping[str, re.Pattern[str]]] = {
+    "internship": re.compile(r"\binterns?(?:hip)?\b", re.I),
+    "contract": re.compile(
+        r"\bcontract(?:or|ual)?\b|\bfixed[- ]term\b|\btemporary\b|\bfreelance\b|\bconsultant basis\b",
+        re.I,
+    ),
+    "part_time": re.compile(r"\bpart[- ]?time\b", re.I),
+    "full_time": re.compile(r"\bfull[- ]?time\b|\bpermanent\b|\bon[- ]roll\b", re.I),
+}
+_TYPE_SAID: Final[Mapping[str, re.Pattern[str]]] = {
+    "internship": re.compile(
+        r"\b(?:this|the|our|\d+[- ]month) internship\b|\binternship (?:program(?:me)?|duration|role|"
+        r"position|opportunity)\b|\bas an intern\b|\bstipend\b",
+        re.I,
+    ),
+    "contract": re.compile(
+        r"\b(?:on (?:a )?contract|contract(?:ual)? (?:role|position|basis|job|to[- ]hire)|"
+        r"contract[- ]to[- ]hire|fixed[- ]term (?:role|position|contract|basis)|"
+        r"\d+[- ]months? contract|freelance (?:role|position|basis))\b",
+        re.I,
+    ),
+    "part_time": re.compile(
+        r"\bpart[- ]time\b(?! (?:work |jobs? |study )?(?:experience|studies))", re.I
+    ),
+    "full_time": re.compile(
+        r"\bfull[- ]time\b(?! (?:work |professional |industry |relevant )*(?:experience|degree|course|mba|education|"
+        r"internships?|studies|years))|\bpermanent (?:role|position|job|employment|employee)\b",
+        re.I,
+    ),
+}
+_TYPE_LABEL: Final = re.compile(
+    r"\b(?:employment|job|contract|position|engagement)[ -]?(?:type|status|nature)\s?[:–—-]\s?"
+    r"(?P<type>[^\n]{2,60})",
+    re.I,
+)
+
+
+def _types(text: str) -> list[str]:
+    """Employment types named by a short label. "Full-time contract" is a contract."""
+    found = [name for name, pattern in _TYPES.items() if pattern.search(text)]
+    return (
+        found[:1]
+        if found[1:] == ["full_time"] and found[0] in ("contract", "internship")
+        else found
+    )
+
+
+# First match wins, so the narrow names come before "engineer" and "manager".
+_FAMILIES: Final[Sequence[tuple[str, re.Pattern[str]]]] = tuple(
+    (family, re.compile(pattern, re.I))
+    for family, pattern in (
+        (
+            "other",
+            r"\b(?:mechanical|civil|electrical|hardware|manufacturing|chemical|industrial|structural|"
+            r"asic|rtl|vlsi|silicon|physical design|analog|field (?:service|technician)|facilities|"
+            r"construction)\b.*\b(?:engineer|engineering|architect|manager|lead|technician)|"
+            r"\bproduct (?:design|designer|counsel)|\b(?:recruit\w*|talent|people (?:partner|operations)|"
+            r"human resources|hr|payroll|account(?:ant|ing)|counsel|legal|paralegal|"
+            r"executive assistant|designer|teacher|tutor)\b",
+        ),
+        (
+            "gtm",
+            r"\b(?:sales|account (?:executive|manager|director|management)|business development|bdr|sdr|"
+            r"(?:solutions?|pre-?sales|customer success|customer|partner|field|forward deployed)\s"
+            r"(?:engineer|architect|consultant|specialist)|customer (?:success|support|service|"
+            r"experience|care)|(?:technical|product|application)\s?support|support (?:engineer|"
+            r"specialist|associate|executive|representative)|marketing|marketer|growth|seo|brand|"
+            r"partnerships?|partner manager|alliances|go[- ]to[- ]market|gtm|revenue|demand gen\w*|"
+            r"evangelist|key accounts?|channel|renewals?|community manager|content (?:writer|strategist)|"
+            r"public relations|communications|pre-?sales|merchant acquisition)\b",
+        ),
+        (
+            "product",
+            r"\b(?:product (?:manager|owner|management|lead|leader|head|director|specialist|strategy|"
+            r"operations|associate|intern)|(?:head|director|vp|vice president|chief|lead)(?: of|,)? product|"
+            r"chief product officer|(?:associate|senior|principal|group|staff|technical)\s"
+            r"product manager|apm)\b(?! (?:engineer|security))",
+        ),
+        (
+            "data_ml",
+            r"\b(?:data (?:scien\w+|analy\w+|engineer\w*|architect\w*|platform|warehouse|modell?er|"
+            r"governance|quality)|machine learning|ml|mlops|ai|artificial intelligence|genai|llm|"
+            r"nlp|deep learning|computer vision|applied scien\w+|research (?:scien\w+|engineer)|"
+            r"decision scien\w+|statistician|analytics|bi|business intelligence|product analyst|"
+            r"quantitative (?:researcher|analyst))\b",
+        ),
+        (
+            "software",
+            r"\b(?:software|sde|sdet|swe|sre|developer|programmer|devops|devsecops|back[- ]?end|"
+            r"front[- ]?end|full[- ]?stack|android|ios|web|platform|cloud|infrastructure|"
+            r"site reliability|qa|quality assurance|test|testing|automation|security|firmware|embedded|"
+            r"application|systems?|network|database|mobile|kernel|compiler|java|python|golang|"
+            r"react|node(?:\.js)?|\.net)\b.*\b(?:engineer\w*|developer|architect\w*|lead|manager|"
+            r"tester|intern|administrator|specialist)\b|\b(?:sde|sdet|swe|sre|developer|programmer|devops|"
+            r"software|engineering manager|engineer|member of technical staff|technical lead|tech lead|"
+            r"(?:head|director|vp|vice president) of engineering|dba)\b",
+        ),
+    )
+)
+_TITLE_LINE: Final = re.compile(
+    r"^(?:job title|title|role|position|designation)\s?[:–—-]\s?(?P<title>[^\n]{2,120})$",
+    re.I | re.M,
+)
+
+
+def role_family(title: str) -> str:
+    """The family a job title belongs to, by the first rule that fits."""
+    title = title[:300]
+    return next((family for family, pattern in _FAMILIES if pattern.search(title)), "other")
+
+
+# --------------------------------------------------------------------------------------
+# The rules reader
+# --------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class RulesReader:
+    cities: Cities
+    skills: SkillNames
+
+    @classmethod
+    def load(cls, data: Path) -> Self:
+        """From the folder that holds `cities.yaml` and `skills.yaml`."""
+        names = yaml.safe_load((data / "skills.yaml").read_text("utf-8"))
+        return cls(Cities.load(data / "cities.yaml"), SkillNames(names))
+
+    def read(self, text: str, title: str = "", location: str = "") -> dict[FieldName, FieldRead]:
+        """All seven fields. `text` is canonical text; `title` and `location` are the listing's."""
+        named = self.skills.top(f"{title}\n{text}")
+        return {
+            "location": self._location(text, location),
+            "work_mode": self._work_mode(text, title, location),
+            "experience_years": self._experience(text, title),
+            "pay": self._pay(text),
+            "employment_type": self._employment_type(text, title),
+            "role_family": self._role_family(text, title),
+            "skills": FieldRead(named, "stated") if named else NOT_STATED,
+        }
+
+    def read_pasted(self, raw: str) -> tuple[str, dict[FieldName, FieldRead]]:
+        """Text from a visitor, which may be anything: its canonical text and what it states."""
+        text = canonical_text(raw)
+        return text, self.read(text)
+
+    # A model may name a city or a skill in another way. These two make readers comparable.
+
+    def tidy(self, name: str, value: Any) -> Any:
+        """A value with the usual names of cities, countries and skills."""
+        if value is None:
+            return None
+        if name == "skills":
+            return self.skills.tidy(value)[:MAX_SKILLS] or None
+        if name == "location":
+            places = [self._tidy_place(place) for place in value]
+            return [place for n, place in enumerate(places) if place not in places[:n]]
+        return value
+
+    def _tidy_place(self, place: Mapping[str, str | None]) -> dict[str, str | None]:
+        country, city = place["country"], place["city"]
+        land = self.cities.resolve(country) if country else None
+        if land and land.city is None:
+            country = land.country
+        elif land and city is None:
+            return {"country": land.country, "city": land.city}
+        known = self.cities.resolve(city) if city else None
+        if known and country in (None, known.country):
+            return {"country": known.country, "city": known.city}
+        return {"country": country, "city": city}
+
+    def same(self, name: str, one: FieldRead, other: FieldRead) -> bool:
+        return same_reading(name, one, other)
+
+    # --- one method per field ---------------------------------------------------------
+
+    def _location(self, text: str, location: str) -> FieldRead:
+        places = _places(location, self.cities)
+        if places:
+            return FieldRead(places, "stated", None, "location")
+        for match in _PLACE_LINE.finditer(text):
+            part = "where" if match["where"] else "place"
+            places = _places(match[part], self.cities)
+            if places:
+                return _quoted(text, match.span(), places)
+        for n, line in enumerate(re.finditer(r"[^\n]+", text)):  # a listing's head: title, place
+            if n >= 5:
+                break
+            places = _places(line[0], self.cities) if len(line[0]) <= 80 else []
+            if places:
+                return _quoted(text, line.span(), places)
+        return NOT_STATED
+
+    def _work_mode(self, text: str, title: str, location: str) -> FieldRead:
+        for place, field in ((location, "location"), (title, "title")):
+            mode = _bare_mode(place)
+            if mode:
+                return FieldRead(mode, "stated", None, field)
+        for label in _MODE_LABEL.finditer(text):
+            mode = _bare_mode(label["mode"])
+            if mode:
+                return _quoted(text, label.span(), mode)
+        days = _OFFICE_DAYS.search(text)
+        if days:
+            word = days["days"].lower()
+            count = _DAYS.get(word) or int(word)
+            return _quoted(text, days.span(), "onsite" if count >= 5 else "hybrid")
+        hybrid = _HYBRID.search(text)
+        if hybrid:
+            return _quoted(text, hybrid.span(), "hybrid")
+        remote, onsite = _REMOTE.search(text), _ONSITE.search(text)
+        if onsite and remote and "remote" not in onsite[0].lower():
+            return _quoted(text, remote.span(), None, "ambiguous")
+        if onsite:
+            return _quoted(text, onsite.span(), "onsite")
+        return _quoted(text, remote.span(), "remote") if remote else NOT_STATED
+
+    def _experience(self, text: str, title: str) -> FieldRead:
+        asked = read_years(text, self.skills.find)
+        if asked is None or asked.value.scope == "skill":
+            in_title = read_years(f"Experience: {title}", self.skills.find) if title else None
+            if in_title and in_title.value.scope == "overall":
+                return FieldRead(in_title.value.row(), "stated", None, "title")
+        if asked is None:
+            return NOT_STATED
+        return FieldRead(asked.value.row(), "stated", find_quote(text, asked.quote))
+
+    def _pay(self, text: str) -> FieldRead:
+        found = read_pay(text)
+        if not found:
+            return NOT_STATED
+        ref = find_quote(text, found[0].quote)
+        if len(found) > 1:
+            return FieldRead(None, "ambiguous", ref)
+        return FieldRead(found[0].value.row(), "stated", ref)
+
+    def _employment_type(self, text: str, title: str) -> FieldRead:
+        named = _types(title)
+        if len(named) == 1:
+            return FieldRead(named[0], "stated", None, "title")
+        for label in _TYPE_LABEL.finditer(text):
+            named = _types(label["type"])
+            if len(named) == 1:
+                return _quoted(text, label.span(), named[0])
+        said = [(name, match) for name, p in _TYPE_SAID.items() if (match := p.search(text))]
+        if not said:
+            return NOT_STATED
+        if len(said) == 1:
+            return _quoted(text, said[0][1].span(), said[0][0])
+        return _quoted(text, said[0][1].span(), None, "ambiguous")
+
+    def _role_family(self, text: str, title: str) -> FieldRead:
+        if title.strip():
+            return FieldRead(role_family(title), "stated", None, "title")
+        labelled = _TITLE_LINE.search(text)
+        if labelled:
+            return _quoted(text, labelled.span(), role_family(labelled["title"]))
+        first = re.match(r"[^\n]+", text)
+        if first and len(first[0].split()) <= 12:
+            family = role_family(first[0])
+            if family != "other":  # the first line may be no title at all
+                return _quoted(text, first.span(), family)
+        return NOT_STATED
+
+
+def _quoted(text: str, core: Span, value: Any, state: State = "stated") -> FieldRead:
+    """A reading with the words around `core` as its source. Without a quote nothing is stated."""
+    around = next((s for s in sentences(text) if s[0] <= core[0] < s[1]), core)
+    core = (core[0], min(core[1], around[1]))
+    quote = quote_around(text, core, around) or quote_around(text, (core[0], core[0] + 1), around)
+    ref = find_quote(text, quote) if quote else None
+    return FieldRead(value, state, ref) if ref else NOT_STATED
+
+
+# --------------------------------------------------------------------------------------
+# Structured ATS fields
+# --------------------------------------------------------------------------------------
+
+_TYPE_FIELDS: Final = ("Employment Type", "Time Type")
+
+
+def ats_fields(structured: Mapping[str, Any], cities: Cities) -> dict[FieldName, FieldRead]:
+    """What the ATS itself states, each with the name of its field. Other fields are absent.
+
+    `isRemote` is never read: Ashby also sets it for hybrid jobs.
+    """
+    found: dict[FieldName, FieldRead] = {}
+
+    def add(name: FieldName, value: Any, field: str) -> None:
+        if value and name not in found:
+            found[name] = FieldRead(value, "stated", None, field)
+
+    add("location", _places(str(structured.get("location_text") or ""), cities), "location")
+    workplace = re.sub(r"\W", "", str(structured.get("workplaceType") or "")).lower()
+    add("work_mode", _BARE_MODE.get(workplace), "workplaceType")
+
+    categories = structured.get("categories")
+    commitment = categories.get("commitment") if isinstance(categories, dict) else None
+    named: list[tuple[str, Any]] = [
+        (
+            "employmentType",
+            re.sub(r"(?<=[a-z])(?=[A-Z])", " ", str(structured.get("employmentType") or "")),
+        ),
+        ("categories.commitment", commitment),
+    ]
+    for entry in structured.get("metadata") or []:
+        if isinstance(entry, dict) and entry.get("name") in _TYPE_FIELDS:
+            named.append((f"metadata: {entry['name']}", entry.get("value")))
+    for field, words in named:
+        types = _types(words) if isinstance(words, str) else []
+        if len(types) == 1:
+            add("employment_type", types[0], field)
+
+    for pay, field in (
+        (lever_pay(structured.get("salaryRange")), "salaryRange"),
+        (ashby_pay(structured.get("compensation")), "compensation"),
+    ):
+        add("pay", pay.row() if pay else None, field)
+    return found
+
+
+def to_rows(
+    content_hash: str, reader: str, reads: Mapping[FieldName, FieldRead]
+) -> list[ReaderField]:
+    """Readings in the form of `data/frozen/reader_fields.jsonl`: offsets and hashes, no text."""
+    return [
+        ReaderField.model_validate(
+            {
+                "content_hash": content_hash,
+                "name": name,
+                "reader": reader,
+                "value": reads[name].value,
+                "state": reads[name].state,
+                "quote_ref": reads[name].quote_ref,
+                "ats_field": reads[name].ats_field,
+                "canary": CANARY_FIELD,
+            }
+        )
+        for name in FIELDS
+        if name in reads
+    ]
+
+
+# --------------------------------------------------------------------------------------
+# Do two readings say the same?
+# --------------------------------------------------------------------------------------
+
+
+def same_reading(name: str, one: FieldRead, other: FieldRead) -> bool:
+    """The same state and, field by field, the same meaning.
+
+    Conditions are compared as present or absent, because each reader words them alone. Two
+    lists of skills agree if they share at least half of all the names in them.
+    """
+    if one.state != other.state:
+        return False
+    a, b = one.value, other.value
+    if a is None or b is None:
+        return a is b
+    if name == "experience_years":
+        return a["scope"] == b["scope"] and _alternatives(a) == _alternatives(b)
+    if name == "pay":
+        return same_pay(Pay.model_validate(a), Pay.model_validate(b))
+    if name == "location":
+        return _place_set(a) == _place_set(b)
+    if name == "skills":
+        return skill_overlap(a, b) >= 0.5
+    return bool(a == b)
+
+
+def _alternatives(value: Mapping[str, Any]) -> set[tuple[Any, Any, bool]]:
+    return {(a["min"], a["max"], a["condition"] is not None) for a in value["alternatives"]}
+
+
+def _place_set(places: Iterable[Mapping[str, Any]]) -> set[tuple[str, str]]:
+    return {(_plain(p["country"] or ""), _plain(p["city"] or "")) for p in places}
+
+
+def skill_overlap(one: Iterable[str], other: Iterable[str]) -> float:
+    """Names in both lists as a share of names in either."""
+    a, b = set(one), set(other)
+    return len(a & b) / len(a | b) if a | b else 1.0
+
+
+# --------------------------------------------------------------------------------------
+# Merge
+# --------------------------------------------------------------------------------------
+
+
+def _read_of(row: ReaderField | None) -> FieldRead | None:
+    if row is None:
+        return None
+    return FieldRead(row.row()["value"], row.state, row.quote_ref, row.ats_field)
+
+
+def _choose(
+    name: FieldName, ats: FieldRead | None, rules: FieldRead | None, model: FieldRead | None
+) -> FieldRead:
+    if ats and ats.state == "stated":
+        return ats
+    rules_stated = rules is not None and rules.state == "stated"
+    if model is None:
+        return rules or NOT_STATED
+    if (
+        name in ("experience_years", "pay")
+        and rules
+        and rules_stated
+        and not _agree(name, rules, model)
+    ):
+        source = model if model.quote_ref or model.ats_field else rules
+        return FieldRead(None, "ambiguous", source.quote_ref, source.ats_field)
+    if model.state == "not_stated" and rules:
+        return rules
+    return model
+
+
+def _agree(name: FieldName, rules: FieldRead, model: FieldRead) -> bool:
+    """Whether a stated value by rules fits the model's reading.
+
+    A skill minimum sets no minimum for the job. So two of them agree, and so do one of them and
+    "not stated".
+    """
+    if name == "experience_years" and rules.value["scope"] == "skill":
+        return model.state == "not_stated" or (
+            model.state == "stated" and model.value["scope"] == "skill"
+        )
+    return same_reading(name, rules, model)
+
+
+def merge(content_hash: str, rows: Iterable[ReaderField], text: str | None) -> list[MergedField]:
+    """The one reading that everything else uses, from the `ats`, `rules` and `model` rows.
+
+    With `text` the rows carry their quotes, within the limits for one posting. Without it, in a
+    clone that has no posting text, everything but the quotes comes out the same.
+    """
+    by_reader: dict[tuple[str, str], ReaderField] = {}
+    for row in rows:
+        if row.content_hash != content_hash:
+            raise ValueError("a row belongs to another posting")
+        if row.reader != "reference":
+            by_reader[row.reader, row.name] = row
+    chosen = {
+        name: _choose(
+            name, *(_read_of(by_reader.get((r, name))) for r in ("ats", "rules", "model"))
+        )
+        for name in FIELDS
+    }
+    spans = {} if text is None else _kept_spans(chosen, text)
+    return [
+        MergedField.model_validate(
+            {
+                "name": name,
+                "value": read.value,
+                "state": read.state,
+                "span": spans.get(name),
+                "start": read.quote_ref.start if read.quote_ref else None,
+                "end": read.quote_ref.end if read.quote_ref else None,
+                "span_hash": read.quote_ref.span_hash if read.quote_ref else None,
+                "ats_field": read.ats_field,
+                "reader": "merged",
+                "content_hash": content_hash,
+                "canary": CANARY_FIELD,
+            }
+        )
+        for name, read in chosen.items()
+    ]
+
+
+def _kept_spans(chosen: Mapping[FieldName, FieldRead], text: str) -> dict[FieldName, str]:
+    """Quotes that may be stored: none overlaps another, and all together stay within the limit."""
+    refs = {name: read.quote_ref for name, read in chosen.items() if read.quote_ref}
+    spans = {name: text[ref.start : ref.end] for name, ref in refs.items()}
+    for name, span in spans.items():
+        if _hash(span) != refs[name].span_hash:
+            raise ValueError(f"the quote for {name} is not in the text at its place")
+    spans = {name: span for name, span in spans.items() if span_problem(span) is None}
+
+    def clash(name: FieldName) -> bool:
+        a = refs[name]
+        others = (refs[other] for other in spans if other != name)
+        return any(
+            a.start < b.end and b.start < a.end and (a.start, a.end) != (b.start, b.end)
+            for b in others
+        )
+
+    for name in DROP_ORDER:
+        too_long = sum(len(span.split()) for span in set(spans.values())) > MAX_POSTING_WORDS
+        if name in spans and (clash(name) or too_long):
+            del spans[name]
+    return spans
+
+
+def _hash(text: str) -> str:
+    return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def span_problems(rows: Iterable[MergedField], text_of: Callable[[str], str | None]) -> list[str]:
+    """Every stored quote that does not fit its hash, its limits or, if at hand, the posting."""
+    problems = []
+    for row in rows:
+        where = f"{row.content_hash[:19]} {row.name}"
+        if row.span is not None:
+            if _hash(row.span) != row.span_hash:
+                problems.append(f"{where}: the hash is not that of the span")
+            problem = span_problem(row.span)
+            if problem:
+                problems.append(f"{where}: {problem}")
+        text = text_of(row.content_hash)
+        if text is not None and row.start is not None and row.end is not None:
+            source = text[row.start : row.end]
+            if _hash(source) != row.span_hash or (row.span is not None and row.span != source):
+                problems.append(f"{where}: the posting says something else there")
+        if (
+            row.state == "stated"
+            and row.name != "skills"
+            and not (row.ats_field or row.start is not None)
+        ):
+            problems.append(f"{where}: stated with no source")
+    return problems
