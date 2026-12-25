@@ -152,6 +152,20 @@ def test_rule_breaks_use_confirmed_preferences_only(world: World) -> None:
     assert pipeline.breaks(with_views(emptied), planted) == []
 
 
+@pytest.mark.parametrize("unsure", [replay.CANNOT_TELL, replay.UNLABELLED])
+def test_an_uncertain_label_counts_as_bad_when_the_threshold_is_chosen(
+    world: World, unsure: int
+) -> None:
+    code = world.labels["code"]
+    known = pipeline.calibrate(world, "base")
+    full = world.with_labels("full", np.where(code == replay.BAD, unsure, code).astype(np.int8))
+    assert pipeline.calibrate(full, "base", label_source="full") == known
+    # Read as good, the same pairs would let everything through.
+    lenient = world.with_labels("full", np.full_like(code, replay.GOOD))
+    assert known is not None
+    assert pipeline.calibrate(lenient, "base", label_source="full") == 1.0 > known
+
+
 def test_unknown_people_are_refused(world: World) -> None:
     with pytest.raises(ValueError, match="nobody"):
         world.ids("nobody")
