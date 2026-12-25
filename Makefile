@@ -18,8 +18,16 @@ lint:
 types:
 	$(RUN) mypy --strict src/morning_read
 
+# Nothing in git, now or in history, that docs/DATA.md section 5 keeps out.
+check-license:
+	$(RUN) python scripts/check_license.py
+
+# No published text makes a claim the rules forbid.
+check-claims:
+	$(RUN) python scripts/check_claims.py
+
 # Quick pass over everything finished so far: under 5 minutes, reduced simulation counts.
-check: lint types
+check: lint types check-license check-claims
 	MR_FAST=1 $(PYTEST) $(T)
 
 m1:
