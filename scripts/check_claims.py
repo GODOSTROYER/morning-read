@@ -2,8 +2,9 @@
 
 Reads README.md, docs/PRIOR_ART.md, docs/RESULTS.md, every page template and every report.
 A claim is looked for one sentence at a time. A claim that is denied passes, so the limits page may
-say "No OpenSearch adapter ships". The denial must stand in the same clause as the claim and at
-most five words before it.
+say "No OpenSearch adapter ships". The denial must stand in the same clause as the claim, before
+it and at most five words away. A new subject and verb begin a new clause ("With no key it is"),
+except after a word such as "say" or "claim". A "not" inside the claim excuses nothing.
 
 A clean result is not proof. The script knows a list of phrases and no meaning: a claim in other
 words, in a picture or split over two sentences gets through. Someone still has to read the text.
@@ -182,20 +183,50 @@ _DENIAL = re.compile(
 _CLAUSE = re.compile(
     r"[,;:()\u2013\u2014]| - |\b(?:and|but|yet|so|because|since|while|though|although|as)\b", re.I
 )
+# A new subject and its verb also end it: "with no key | it is the only tool".
+_VERB = (
+    r"(?:is|are|was|were|has|have|does|do|gives?|handles?|includes?|integrates?|offers?|runs?|"
+    r"scales?|ships?|supports?|uses?|works?|built|found|made)\b"
+)
+_PRONOUN = re.compile(
+    rf"\b(?:it|this|that|these|those|they|we|you|there)(?:'s\b|'re\b| {_VERB})", re.I
+)
+# "No part of the tool supports" denies the verb, "without setup the tool supports" does not.
+_NOUN = re.compile(rf"\b(?:the|this|our|its) (?:[\w-]+ ){{1,2}}{_VERB}", re.I)
+_FRONTED = re.compile(r"\b(?:with|for|at|in) $", re.I)
+# "We do not say this is" does deny what follows.
+_SAYING = re.compile(
+    r"\s*(?:one |need to |mean to )?"
+    r"(?:say|claim|state|suggest|imply|think|believe|pretend|promise|argue)(?:s|ing|d|ed)?\b"
+    r"(?: is| was)?(?: made)?",
+    re.I,
+)
 _NEAR = 5
 """The most words between a denial and the claim it denies."""
 _LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 
 
+def _clause_end(sentence: str, denial: re.Match[str]) -> int:
+    """Where the clause of a "not" or "no" ends."""
+    start = denial.end()
+    ends = [_CLAUSE.search(sentence, start)]
+    if not _SAYING.match(sentence, start):
+        ends.append(_PRONOUN.search(sentence, start))
+        fronted = _FRONTED.search(sentence[: denial.start()])
+        if fronted or denial.group().lower() == "without":
+            ends.append(_NOUN.search(sentence, start))
+    return min((end.start() for end in ends if end), default=len(sentence))
+
+
 def _denial(sentence: str, claim: re.Match[str]) -> tuple[int, int] | None:
-    """Where a claim is denied: from a "not" or "no" close before it or inside it, in the same
-    clause, to the end of that clause."""
-    for denial in _DENIAL.finditer(sentence, 0, claim.end()):
-        after = _CLAUSE.search(sentence, denial.end())
-        end = after.start() if after else len(sentence)
-        target = claim.end() if denial.start() >= claim.start() else claim.start()
-        near = len(sentence[denial.end() : claim.start()].split()) <= _NEAR
-        if target <= end and near:
+    """Where a claim is denied: from a "not" or "no" close before it, in the same clause, to the
+    end of that clause."""
+    for denial in _DENIAL.finditer(sentence, 0, claim.start()):
+        end = _clause_end(sentence, denial)
+        said = _SAYING.match(sentence, denial.end())
+        between = sentence[said.end() if said else denial.end() : claim.start()]
+        near = len(between.split()) <= _NEAR
+        if claim.start() < end and near:
             return denial.start(), end
     return None
 
@@ -227,7 +258,7 @@ def _sentences(text: str) -> Iterator[str]:
     text = _LINK.sub(" that project ", text)
     text = re.sub(r"https?://\S+", " ", text)
     text = re.sub(r"\belip-[\w-]+|\belip intelligence lab\b", "that project", text, flags=re.I)
-    text = re.sub(r"\btryelip\b(?:\.com\b)?", "Elip", text, flags=re.I)
+    text = re.sub(r"\btryelip\b(?:\.(?:com|ai)\b)?", "Elip", text, flags=re.I)
     text = text.replace("\u2019", "'").replace("`", "").replace("*", "")
     # A blank line, a table cell, a list item or a heading ends a sentence too.
     for part in re.split(r"\n\s*\n|\||\n\s*(?:[-+]|\d+\.|#+)\s", text):
