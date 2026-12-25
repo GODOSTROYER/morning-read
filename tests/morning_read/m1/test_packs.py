@@ -504,11 +504,12 @@ def test_pack_commands_wait_for_each_other(config: Settings, command: str) -> No
         assert waiting.result(timeout=20) is not None
 
 
+@pytest.mark.parametrize("bad", [{}, {"i01": BAD_ANSWERS["schema"][0]}])
 def test_a_number_known_only_from_the_state_is_not_used_again(
-    exported: tuple[Settings, str],
+    exported: tuple[Settings, str], bad: dict[str, Any]
 ) -> None:
     config, pack_id = exported
-    answer(config, pack_id, i01=BAD_ANSWERS["schema"][0])
+    answer(config, pack_id, **bad)
     packs.import_answers(config, "judge_fit", "2026-12-26")
     config.manifest.unlink()
     for path in config.packs.iterdir():
