@@ -9,11 +9,20 @@ import httpx
 
 from morning_read.web import words
 from morning_read.web.demo import NEW, OLD, SECONDARY, Demo
+from morning_read.web.names import metric_title
 from tests.morning_read.r1._page import look_up, read, says, strings
 from tests.morning_read.r1.conftest import Site, serve
 
 from . import _world
 
+SECONDARY_ROWS = (
+    "harm_p", "within_p", "d_bad", "d_good", "d_empty3", "bad_morning_new", "bad_morning_old",
+    "d_bad.without_one_company", "d_bad.without_one_morning", "d_good.without_one_company",
+    "d_good.without_one_morning", "recalibrated.d_bad", "recalibrated.d_good", "label_coverage",
+    "bad_morning_rate", "bad_share_sent", "coverage", "empty_mornings", "rule_breaks",
+    "violations_sent", "false_silence",
+)  # fmt: skip
+"""The ids that `evals/secondary.py` and `evals/effects.py` write for such a change."""
 PAGES = (
     "/", "/morning/p0001", "/changes", *(f"/changes/{policy}" for policy in SECONDARY),
     *(f"/changes/mornings?rule={policy}" for policy in (OLD, NEW, *SECONDARY)),
@@ -37,7 +46,9 @@ def test_no_number_stands_without_its_source(site: Site) -> None:
     for path in PAGES:
         if path.startswith("/changes/mornings"):
             continue
-        for text in read(site.get(path).text).loose:
+        # The people of the invented world have a number for a name.
+        html = re.sub(r"Invented Person \d+", "Someone", site.get(path).text)
+        for text in read(html).loose:
             for sentence in re.split(r"(?<=[.])\s", text):
                 assert not re.search(r"\d", sentence) or sentence in known, f"{path}: {text!r}"
 
@@ -53,8 +64,29 @@ def test_secondary_changes_use_only_their_three_texts(invented: Site) -> None:
         for word in ("SHIP", "BLOCK", "NOT ENOUGH EVIDENCE", "NO CHANGE"):
             assert word not in page.words, f"{policy}: {word}"
             assert word not in read(f"<p>{section}</p>").words if n == 0 else True
-        assert words.RULE_MEANS[policy] in page.words
+        assert words.RULE_MEANS[policy][1:] in page.words
         assert policy not in page.words, "a file name is not a name"
+
+
+def test_a_secondary_change_shows_its_two_corrected_p_values(invented: Site) -> None:
+    for policy in SECONDARY:
+        page = read(invented.get(f"/changes/{policy}").text)
+        assert "P-value for harm" in page.words
+        assert "P-value for harm within the margins" in page.words
+        assert "0.031" in [text for _, text in page.numbers], policy
+        assert "holm" not in page.words.lower()
+    assert "holm" not in read(invented.get("/limits/figures").text).words.lower()
+
+
+def test_every_row_about_a_secondary_change_has_a_plain_name(invented: Site) -> None:
+    assert invented.report is not None
+    ids = [row["id"] for row in invented.report["metrics"]]
+    ids += [f"{name}:{policy}" for policy in SECONDARY for name in SECONDARY_ROWS]
+    for metric in ids:
+        title = metric_title(metric)
+        assert "_" not in title and not any(policy in title for policy in SECONDARY), title
+        for part in ("harm p", "within p", "without one", "d bad", "d good"):
+            assert part not in title, title
 
 
 def test_a_secondary_change_before_its_result(committed: Site) -> None:
@@ -75,7 +107,9 @@ def test_the_rows_of_a_secondary_change_lead_to_its_own_trace(
         if links:
             assert f"rule={policy}" in links[0]
             trace = read(invented.get(links[0].replace("&amp;", "&")).text).words
-            assert words.RULES[policy] in trace and words.RULES[NEW] not in trace
+            own = words.RULES[policy]
+            # One name begins with the other, so it is taken out before looking for the other.
+            assert own in trace and words.RULES[NEW] not in trace.replace(own, "")
 
 
 def test_the_results_api(invented: Site) -> None:

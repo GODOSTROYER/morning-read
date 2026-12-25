@@ -22,6 +22,8 @@ PARAPHRASES = (
     "Had to rush home to Jaipur, dad fell sick, will see how long it takes",
 )
 """Invented rewordings of the recorded example. They were written before the pages were."""
+P_VALUE = "Holm-adjusted p-value"
+"""The unit that `evals/secondary.py` writes."""
 RESULTS = (
     "Secondary: harm found", "Secondary: within the margins", "Secondary: not enough evidence",
 )  # fmt: skip
@@ -34,6 +36,13 @@ def report(world: Demo) -> dict[str, Any]:
         first.row("stress.empty_mornings", 0.523, "share of mornings"),
         first.row("evaluation_runs", 7, "scored runs", "none", n=None),
     ]
+    for policy in SECONDARY:
+        made["metrics"] += [
+            first.row(f"harm_p:{policy}", 0.0312, P_VALUE, reason="corrected for three policies"),
+            first.row(f"within_p:{policy}", 0.4, P_VALUE, reason="corrected for three policies"),
+            first.row(f"d_bad.without_one_company:{policy}", 0.02, "jobs per person-week"),
+            first.row(f"d_good.without_one_morning:{policy}", -0.6, "jobs per person-week"),
+        ]
     made["comparisons"] += [
         secondary(world, policy, RESULTS[n]) for n, policy in enumerate(SECONDARY)
     ]

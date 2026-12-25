@@ -70,7 +70,9 @@ def fits(page: Any) -> None:
     for control in page.locator("main button:visible, main .button:visible").all():
         assert control.bounding_box()["height"] >= 32
     for box in page.locator("main textarea:visible, main input:visible, main select:visible").all():
-        assert page.evaluate("e => e.type === 'checkbox' || e.labels.length === 1", box.element_handle())
+        assert page.evaluate(
+            "e => e.type === 'checkbox' || e.labels.length === 1", box.element_handle()
+        )
 
 
 # --- the walkthrough ---
@@ -351,7 +353,9 @@ def test_a_posting_that_gives_orders_changes_nothing(browser: Any, site: Site) -
             page.locator("#posting").fill(text)
             page.get_by_role("button", name="Read this posting").click()
             assert "Read by rules only; no model was used." in page.locator("main").inner_text()
-            shown.append((page.locator(".sides").inner_text(), page.locator(".checks").inner_text()))
+            shown.append(
+                (page.locator(".sides").inner_text(), page.locator(".checks").inner_text())
+            )
     assert shown[0] == shown[1]
 
 
@@ -393,7 +397,9 @@ def test_the_keyboard_is_enough(browser: Any, site: Site) -> None:
         for _ in range(200):
             page.keyboard.press("Tab")
             if page.evaluate("s => document.activeElement.matches(s)", wanted):
-                assert page.evaluate("getComputedStyle(document.activeElement).outlineStyle") != "none"
+                assert (
+                    page.evaluate("getComputedStyle(document.activeElement).outlineStyle") != "none"
+                )
                 return
         raise AssertionError(f"{wanted} cannot be reached")
 
