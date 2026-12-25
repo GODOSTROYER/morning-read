@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import shutil
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -24,7 +25,7 @@ from morning_read.labels import grades, packet
 from morning_read.labels.packet import Key, Question
 from morning_read.schemas import HumanGrade
 
-from ._labels_world import REPO, TODAY, files, panel, rater_file, sample, write_world
+from ._labels_world import REPO, TODAY, files, page_data, panel, rater_file, sample, write_world
 
 SENT, CHANGED = panel()
 SAMPLE = sample(SENT, CHANGED)
@@ -38,7 +39,10 @@ def as_key(synthetic: bool) -> Key:
         Question(item_id=f"q{n:012d}", slots=slots)
         for n, (_, slots) in enumerate(sorted(pairs.items()))
     ]
-    return Key(synthetic=synthetic, questions=questions)
+    return Key(
+        synthetic=synthetic, payment="This is not paid.", raters=["r1", "r2", "r3"],
+        withdrawn=[], questions=questions, without_text=[],
+    )  # fmt: skip
 
 
 REAL, INVENTED = as_key(False), as_key(True)
@@ -135,7 +139,7 @@ def read_all(key: Key, grade: Callable[[str, str], int | None], **changes: Any) 
 def test_a_file_becomes_the_rows_of_the_schema() -> None:
     rows = read_all(REAL, good)
     slots = {slot.slot_id: slot for slot in SAMPLE.slots}
-    assert grades.collected(rows) == 240 == len({row.slot_id for row in rows if row.is_primary})
+    assert len({row.slot_id for row in rows if row.is_primary}) == 240
     for row in rows:
         slot = slots[row.slot_id]
         assert (row.sample, row.morning, row.person_id, row.opening_id, row.inclusion_prob) == (
@@ -245,16 +249,19 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
     settings = write_world(tmp_path / "project")
     (settings.root / "reports").mkdir()
     (settings.root / "reports" / "report.json").write_text('{"metrics": []}\n', "utf-8")
-    packet.write_json(packet.key_path(settings), REAL)
+    packet.write_sample(settings, sample(SENT, CHANGED, synthetic=False))
+    packet.export(settings, payment="This is not paid.")
     monkeypatch.setenv("MR_ROOT", str(settings.root))
+    monkeypatch.setattr("morning_read.cli_labels.today", lambda: TODAY)
     return settings
 
 
 def test_a_refused_file_changes_nothing(project: Settings, tmp_path: Path) -> None:
     before = files(project.root)
+    key = packet.read_key(project)
     for number, changes in enumerate([{"synthetic": True}, {"synthetic": False, "consent": False}]):
         path = tmp_path / f"{number}.jsonl"
-        path.write_text(rater_file(REAL, "r1", good, **changes), "utf-8")
+        path.write_text(rater_file(key, "r1", good, **changes), "utf-8")
         done = CliRunner().invoke(app, ["labels", "import", str(path)])
         assert done.exit_code == 2 and str(path) in done.output
     assert files(project.root) == before
@@ -273,39 +280,160 @@ def test_synthetic_rows_are_neither_stored_nor_read_back(project: Settings) -> N
         grades.load(project)
 
 
-def test_import_replaces_a_rater_leaves_the_report_and_withdraw_deletes(
-    project: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The way of a real file, with rows made up here and kept in the test's own folder."""
-    monkeypatch.setattr("morning_read.cli_labels.today", lambda: TODAY)
-    before = files(project.root)
-    run = CliRunner()
-    paths = []
-    for rater in ("r2", "r1"):
-        paths.append(tmp_path / f"{rater}.jsonl")
-        paths[-1].write_text(rater_file(REAL, rater, good, synthetic=False), "utf-8")
-    done = run.invoke(app, ["labels", "import", *map(str, paths)])
+def send(project: Settings, folder: Path, *raters: str, lines: int | None = None) -> str:
+    """Files as those raters would send them, made up here and kept in the test's own folder."""
+    key, paths = packet.read_key(project), []
+    for rater in raters:
+        text = rater_file(key, rater, good, synthetic=False).splitlines(keepends=True)
+        paths.append(folder / f"{rater}.jsonl")
+        paths[-1].write_text("".join(text[:lines]), "utf-8")
+    return mr("import", *map(str, paths))
+
+
+def tally(project: Settings) -> list[grades.Count]:
+    return grades.counts(packet.read_sample(project), grades.load(project))
+
+
+def mr(*words: str) -> str:
+    done = CliRunner().invoke(app, ["labels", *words])
     assert done.exit_code == 0, done.output
-    assert "No report was changed" in done.output and "of 240 planned" in done.output
-    waiting = 240 - grades.collected(grades.load(project))
-    assert waiting > 0 and f"{waiting} slots still have no grade" in done.output
+    return done.output
+
+
+def test_import_replaces_a_raters_rows_and_leaves_the_report(
+    project: Settings, tmp_path: Path
+) -> None:
+    before = files(project.root)
+    assert "No report was changed" in send(project, tmp_path, "r2", "r1")
     after = files(project.root)
     assert set(after) - set(before) == {"evals/human/grades.jsonl"}
     assert {name: after[name] for name in before} == before
-    stored = grades.load(project)
-    assert [(r.slot_id, r.rater) for r in stored] == sorted((r.slot_id, r.rater) for r in stored)
-
-    # The same file again changes nothing. A shorter one replaces what was there.
-    run.invoke(app, ["labels", "import", str(paths[1])])
+    order = [(row.slot_id, row.rater) for row in grades.load(project)]
+    assert order == sorted(order)
+    # The same files again change nothing. A shorter one replaces what was there.
+    send(project, tmp_path, "r2", "r1")
     assert files(project.root) == after
-    paths[1].write_text(paths[1].read_text("utf-8").splitlines()[0] + "\n", "utf-8")
-    run.invoke(app, ["labels", "import", str(paths[1])])
+    send(project, tmp_path, "r1", lines=1)
     assert len({row.opening_id for row in grades.load(project) if row.rater == "r1"}) == 1
 
-    for rater in ("r1", "r2"):
-        assert run.invoke(app, ["labels", "withdraw", rater]).exit_code == 0
-        assert all(row.rater != rater for row in grades.load(project))
-    assert files(project.root) == before
+
+def test_every_drawn_slot_is_recorded_as_returned_or_not(project: Settings, tmp_path: Path) -> None:
+    drawn = {slot.slot_id: slot for slot in SAMPLE.slots}
+    assert "human labels 0 of 240 planned" in mr("status")
+    said = send(project, tmp_path, "r1")
+    back = sum(slot.primary == "r1" for slot in SAMPLE.slots)
+    assert {row.slot_id for row in grades.load(project) if row.is_primary} == {
+        slot.slot_id for slot in SAMPLE.slots if slot.primary == "r1"
+    }
+    h1, h2 = tally(project)
+    assert (h1.drawn + h2.drawn, h1.returned + h2.returned) == (240, back)
+    assert h1.lost + h2.lost == 240 - back and h1.line() in said and h2.line() in said
+    assert f"H2: {h2.drawn} drawn, {h2.returned} returned, {h2.drawn - h2.returned} lost" in said
+    # A morning has one main rater, so it comes back whole.
+    mornings = {
+        (s.person_id, s.morning): s.primary == "r1" for s in SAMPLE.slots if s.sample == "H1"
+    }
+    assert (h1.mornings_drawn, h1.mornings_returned) == (len(mornings), sum(mornings.values()))
+    assert h2.mornings_drawn == 0 and "may still come" in said
+
+    waiting = {row.rater: row for row in grades.still_open(project, packet.read_key(project))}
+    assert waiting["r1"].main == waiting["r1"].shared == []
+    for rater in ("r2", "r3"):
+        assert waiting[rater].main == [s for s in sorted(drawn) if drawn[s].primary == rater]
+        assert waiting[rater].shared == [s for s in sorted(drawn) if rater in drawn[s].others]
+        assert f"{rater}: {len(waiting[rater].main)} main" in said
+    assert waiting["r3"].main[0] in said
+
+    said = send(project, tmp_path, "r2", "r3")
+    assert [count.lost for count in tally(project)] == [0, 0]
+    assert "How a new input reaches the page" in said and "may still come" not in said
+
+
+def test_a_gap_is_never_filled_or_hidden(project: Settings, tmp_path: Path) -> None:
+    send(project, tmp_path, "r1", "r2")
+    send(project, tmp_path, "r3", lines=-1)  # all but the last pair
+    stored = grades.load(project)
+    gaps = {slot.slot_id for slot in SAMPLE.slots} - {r.slot_id for r in stored if r.is_primary}
+    assert sum(count.lost for count in tally(project)) == len(gaps)
+    # Grades that come from another draw are not counted at all.
+    other = SAMPLE.model_copy(update={"slots": SAMPLE.slots[1:]})
+    first = [row for row in read_all(REAL, good) if row.slot_id == SAMPLE.slots[0].slot_id]
+    with pytest.raises(ValueError, match="another draw"):
+        grades.counts(other, first)
+
+
+def test_a_morning_with_a_gap_does_not_count_as_whole() -> None:
+    slots = [slot for slot in SAMPLE.slots if slot.sample == "H1"]
+    pairs = [(slot.person_id, slot.morning) for slot in slots]
+    many = next(n for n, pair in enumerate(pairs) if pairs.count(pair) > 1)
+    rows = [row for row in read_all(REAL, good) if row.slot_id != slots[many].slot_id]
+    h1, h2 = grades.counts(SAMPLE, rows)
+    assert (h1.lost, h2.lost) == (1, 0) and h1.mornings_drawn - h1.mornings_returned == 1
+
+
+def test_a_withdrawal_deletes_the_grades_and_closes_the_code(
+    project: Settings, tmp_path: Path
+) -> None:
+    send(project, tmp_path, "r1", "r2", "r3")
+    kept = [row for row in grades.load(project) if row.rater != "r2"]
+    said = mr("withdraw", "r2")
+    assert "r2 (withdrawn): " in said and "count as lost" in said and "may still come" not in said
+    assert grades.load(project) == kept
+    assert "r2" not in grades.grades_path(project).read_text("utf-8")
+    assert not packet.page_path(project, "r2").exists()
+    # Their slots stay drawn, and are lost: never filled, never taken out of the count.
+    assert sum(count.drawn for count in tally(project)) == 240
+    assert sum(count.lost for count in tally(project)) > 60
+    # The file they sent, if somebody kept it, is refused, and so is a second withdrawal.
+    again = CliRunner().invoke(app, ["labels", "import", str(tmp_path / "r2.jsonl")])
+    assert again.exit_code == 2 and "withdrawn" in again.output
+    assert CliRunner().invoke(app, ["labels", "withdraw", "r2"]).exit_code == 2
+
+
+def test_an_optional_replacement_gets_exactly_the_slots_of_who_withdrew(
+    project: Settings, tmp_path: Path
+) -> None:
+    send(project, tmp_path, "r1", "r3")
+    kept = grades.load(project)
+    before = packet.read_key(project)
+    pages = {rater: packet.page_path(project, rater).read_bytes() for rater in ("r1", "r3")}
+    refused = CliRunner().invoke(app, ["labels", "replace", "r2"])
+    assert refused.exit_code == 2 and "has not withdrawn" in refused.output
+    mr("withdraw", "r2")
+    copy = tmp_path / "copy"
+    shutil.copytree(project.root, copy)
+    said = mr("replace", "r2")
+    after = packet.read_key(project)
+
+    def renamed(slot: packet.Slot) -> dict[str, Any]:
+        row = slot.row()
+        new = {"r2": "r4"}
+        row["primary"] = new.get(row["primary"], row["primary"])
+        return {**row, "others": [new.get(other, other) for other in row["others"]]}
+
+    # Same draw, same chances, same questions. Only the code changed, and nobody else's page.
+    assert [slot.row() for slot in after.slots] == [renamed(slot) for slot in before.slots]
+    assert [q.item_id for q in after.questions] == [q.item_id for q in before.questions]
+    assert grades.load(project) == kept
+    assert pages == {r: packet.page_path(project, r).read_bytes() for r in ("r1", "r3")}
+    data = page_data(packet.page_path(project, "r4"))
+    asked = {item["id"] for group in data["groups"] for item in group["items"]}
+    mine = {q.item_id for q in before.questions if "r2" in (q.slots[0].primary, *q.slots[0].others)}
+    assert asked == mine and data["rater"] == "r4" and f"r4.html: {len(mine)} pairs" in said
+
+    # The rule is fixed: the same steps on a copy give the same files.
+    packet.replace(Settings(copy), "r2")
+    for name in ("owner_only/key.json", "for_raters/r4.html"):
+        assert (copy / "work/labels" / name).read_bytes() == (
+            project.root / "work/labels" / name
+        ).read_bytes()
+
+    send(project, tmp_path, "r4")
+    assert [count.lost for count in tally(project)] == [0, 0]
+    # The next one gets a fresh code, never one that was used before.
+    mr("withdraw", "r4")
+    mr("replace", "r4")
+    assert packet.read_key(project).raters == ["r1", "r5", "r3"]
 
 
 def test_the_repository_holds_no_invented_grade() -> None:
@@ -314,7 +442,12 @@ def test_the_repository_holds_no_invented_grade() -> None:
     tracked = subprocess.run(
         ["git", "ls-files", "work", "evals/human"], cwd=REPO.root, capture_output=True, text=True
     ).stdout.split()
-    assert set(tracked) <= {"evals/human/grades.jsonl", "evals/human/refcheck.jsonl"}
+    assert set(tracked) <= {
+        "evals/human/grades.jsonl",
+        "evals/human/refcheck.jsonl",
+    }
+    if packet.sample_path(REPO).exists():
+        assert not packet.read_sample(REPO).synthetic
     if stored:
         return
     found = []

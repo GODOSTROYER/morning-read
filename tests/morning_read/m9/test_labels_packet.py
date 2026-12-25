@@ -28,7 +28,7 @@ PAID = "This is not paid."
 @pytest.fixture(scope="module")
 def world(tmp_path_factory: pytest.TempPathFactory) -> Settings:
     settings = write_world(tmp_path_factory.mktemp("labels"))
-    packet.write_sample(settings, sample(*panel()))
+    packet.write_sample(settings, sample(*panel()), accept_synthetic=True)
     packet.export(settings, payment=PAID)
     return settings
 
@@ -97,7 +97,7 @@ def test_nothing_on_a_page_says_why_a_pair_was_chosen(world: Settings) -> None:
 @pytest.mark.parametrize("name", sorted(CANARIES))
 def test_a_record_of_the_system_in_a_text_stops_the_export(tmp_path: Path, name: str) -> None:
     settings = write_world(tmp_path, lambda n: f"Desk {n}. {CANARIES[name]}")
-    packet.write_sample(settings, sample(*panel()))
+    packet.write_sample(settings, sample(*panel()), accept_synthetic=True)
     with pytest.raises(ValueError, match="canary"):
         packet.export(settings, payment=PAID)
     assert not packet.key_path(settings).exists()
@@ -138,15 +138,41 @@ def test_export_never_overwrites_a_packet_and_the_draw_stays(world: Settings) ->
     before = packet.page_path(world, "r1").read_bytes()
     with pytest.raises(ValueError, match="already be with raters"):
         packet.export(world, payment=PAID)
-    with pytest.raises(ValueError, match="already be with raters"):
-        packet.write_sample(world, sample(*panel(seed=9)))
+    packet.write_sample(world, sample(*panel()), accept_synthetic=True)  # the same draw is fine
+    with pytest.raises(ValueError, match="another draw"):
+        packet.write_sample(world, sample(*panel(seed=9)), accept_synthetic=True)
     assert packet.page_path(world, "r1").read_bytes() == before
+
+
+def test_the_stored_draw_holds_ids_chances_and_codes_only(world: Settings) -> None:
+    path = packet.sample_path(world)
+    assert path == world.root / "evals" / "label_sample.json"
+    data = json.loads(path.read_text("utf-8"))
+    assert set(data) == {
+        "seed", "label_source", "base_run", "new_run", "mornings_able", "people_able",
+        "changed_pairs", "synthetic", "slots",
+    }  # fmt: skip
+    for slot in data["slots"]:
+        assert set(slot) == {
+            "slot_id", "sample", "morning", "person_id", "opening_id", "inclusion_prob",
+            "primary", "others",
+        }  # fmt: skip
+    ignored = subprocess.run(
+        ["git", "check-ignore", "-q", "evals/label_sample.json"], cwd=REPO.root
+    )
+    assert ignored.returncode == 1
+
+
+def test_an_invented_draw_is_never_stored_by_the_report_path(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="never stored"):
+        packet.write_sample(Settings(tmp_path), sample(*panel()))
+    assert not packet.sample_path(Settings(tmp_path)).exists()
 
 
 def test_a_missing_text_stops_the_export_unless_allowed(tmp_path: Path) -> None:
     settings = write_world(tmp_path)
     drawn = sample(*panel())
-    packet.write_sample(settings, drawn)
+    packet.write_sample(settings, drawn, accept_synthetic=True)
     gone = drawn.slots[0].opening_id
     rows = [json.loads(line) for line in (settings.frozen / "openings.jsonl").open()]
     digest = next(row["content_hash"] for row in rows if row["opening_id"] == gone)
@@ -167,7 +193,7 @@ def test_the_command_writes_only_under_work(
     run = CliRunner()
     early = run.invoke(app, ["labels", "export", "--payment", PAID])
     assert early.exit_code == 2 and "first scored run" in early.output
-    packet.write_sample(settings, sample(*panel()))
+    packet.write_sample(settings, sample(*panel()), accept_synthetic=True)
     before = {p for p in tmp_path.rglob("*") if p.is_file()}
     done = run.invoke(app, ["labels", "export", "--payment", PAID])
     assert done.exit_code == 0, done.output
@@ -210,7 +236,7 @@ def test_the_page_works_by_keyboard_and_saves_a_file(
     script = Path(__file__).with_name("labels_page.cjs")
     done = subprocess.run(
         ["node", str(script), str(pages(world)["r1"]), str(width), str(tmp_path)],
-        env=env, capture_output=True, text=True, timeout=100,
+        env=env, capture_output=True, text=True, timeout=240,
     )  # fmt: skip
     assert done.returncode == 0, done.stderr
     out = json.loads(done.stdout)

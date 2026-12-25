@@ -3,7 +3,11 @@
 A rater's file holds what the rater did. The import checks it, then adds from the owner's key
 what the rater was not shown: the slot, the sample, the morning and the chance of being drawn.
 It refuses what says it is not a person's own grade. It cannot prove that a person typed it.
-Nothing here touches a report: `make report` reads the stored grades.
+Nothing here touches a report: `make report` reads the stored files.
+
+Together with the draw in `evals/label_sample.json`, the grades say what was drawn, returned and
+lost. A slot without a grade is never filled in and never counted as good: the estimates let the
+returned grades stand for it.
 """
 
 from __future__ import annotations
@@ -18,11 +22,28 @@ from typing import Final
 
 from morning_read.capture import removed_ids
 from morning_read.config import Settings
-from morning_read.labels.packet import RATERS, Key, Question, read_key
+from morning_read.labels.packet import (
+    Key,
+    Question,
+    Sample,
+    read_key,
+    withdraw,
+)
 from morning_read.model_client import canonical_json, read_jsonl, write_file
-from morning_read.schemas import Grade, HumanGrade, IsoDate, Label, Record, Text
+from morning_read.schemas import (
+    Grade,
+    HumanGrade,
+    IsoDate,
+    Label,
+    Record,
+    Text,
+)
 
 _AGENT: Final = re.compile(r"\bagent(?:[-_ ]|\b)|-run-\d", re.I)
+
+
+DRAWN: Final = ("sample", "morning", "person_id", "opening_id", "inclusion_prob")
+"""What a stored grade repeats from its slot."""
 
 
 class RaterRow(Record):
@@ -90,7 +111,7 @@ def read_file(
             row = RaterRow.model_validate(raw)
         except ValueError as error:
             raise ValueError(f"{where}: {' '.join(str(error).split())}") from error
-        _check(row, questions, today, where)
+        _check(row, key, questions, today, where)
         if found and row.rater != next(iter(found.values())).rater:
             raise ValueError(f"{where}: a second rater in one file")
         if row.item_id in found:
@@ -114,9 +135,15 @@ def _raters(question: Question) -> tuple[str, ...]:
     return (question.slots[0].primary, *question.slots[0].others)
 
 
-def _check(row: RaterRow, questions: Mapping[str, Question], today: str, where: str) -> None:
-    if row.rater not in RATERS:
-        raise ValueError(f"{where}: rater must be one of {', '.join(RATERS)}, not {row.rater!r}")
+def _check(
+    row: RaterRow, key: Key, questions: Mapping[str, Question], today: str, where: str
+) -> None:
+    if row.rater in key.withdrawn:
+        raise ValueError(f"{where}: {row.rater} has withdrawn; delete this file")
+    if row.rater not in key.raters:
+        raise ValueError(
+            f"{where}: rater must be one of {', '.join(key.raters)}, not {row.rater!r}"
+        )
     question = questions.get(row.item_id)
     if question is None:
         raise ValueError(f"{where}: question {row.item_id} is not in this packet")
@@ -180,20 +207,93 @@ def load(settings: Settings) -> list[HumanGrade]:
     return rows
 
 
-def collected(rows: Sequence[HumanGrade]) -> int:
-    """N in "human labels N of 240 planned": slots with a grade from their primary rater."""
-    return len({row.slot_id for row in rows if row.is_primary})
+@dataclass(frozen=True)
+class Count:
+    """What is printed beside every result that uses human grades, for one sample."""
+
+    sample: str
+    drawn: int
+    returned: int
+    mornings_drawn: int
+    """H1 only: its results rest on whole mornings."""
+    mornings_returned: int
+    """H1 only: mornings in which every sent job has its grade."""
+
+    @property
+    def lost(self) -> int:
+        """Drawn and not back, whatever the reason."""
+        return self.drawn - self.returned
+
+    def line(self) -> str:
+        text = f"{self.sample}: {self.drawn} drawn, {self.returned} returned, {self.lost} lost"
+        if not self.mornings_drawn:
+            return text
+        lost = self.mornings_drawn - self.mornings_returned
+        return (
+            f"{text}. A morning with one lost grade is wholly lost: {self.mornings_drawn} mornings "
+            f"drawn, {self.mornings_returned} returned, {lost} lost"
+        )
 
 
-def still_missing(key: Key, rows: Sequence[HumanGrade]) -> int:
-    """Slots of the packet with no grade from their primary rater yet."""
-    given = {row.slot_id for row in rows if row.is_primary}
-    return sum(slot.slot_id not in given for q in key.questions for slot in q.slots)
+def counts(sample: Sample, rows: Sequence[HumanGrade]) -> list[Count]:
+    """Drawn, returned and lost, for H1 and for H2. Only a primary grade returns a slot."""
+    slots = {slot.slot_id: slot for slot in sample.slots}
+    for row in rows:
+        slot = slots.get(row.slot_id)
+        if slot is None or any(getattr(slot, name) != getattr(row, name) for name in DRAWN):
+            raise ValueError(f"the grade for {row.slot_id} belongs to another draw")
+    graded = {row.slot_id for row in rows if row.is_primary}
+    found = []
+    for name in ("H1", "H2"):
+        mine = [slot for slot in sample.slots if slot.sample == name]
+        mornings = {(slot.person_id, slot.morning) for slot in mine if name == "H1"}
+        broken = {(slot.person_id, slot.morning) for slot in mine if slot.slot_id not in graded}
+        returned = sum(slot.slot_id in graded for slot in mine)
+        found.append(Count(name, len(mine), returned, len(mornings), len(mornings - broken)))
+    return found
 
 
-def import_file(settings: Settings, path: Path, today: str) -> tuple[Read, list[HumanGrade]]:
+@dataclass(frozen=True)
+class Open:
+    """What one rater still has to send back."""
+
+    rater: str
+    withdrawn: bool
+    main: list[str]
+    """Slots whose published grade is theirs."""
+    shared: list[str]
+    """Slots they grade only to measure agreement. No estimate uses these."""
+
+
+def still_open(settings: Settings, key: Key) -> list[Open]:
+    """Slots without a grade, by rater code."""
+    given = {(row.slot_id, row.rater) for row in load(settings)}
+    return [
+        Open(
+            rater,
+            rater in key.withdrawn,
+            [
+                s.slot_id
+                for s in key.slots
+                if s.primary == rater and (s.slot_id, rater) not in given
+            ],
+            [s.slot_id for s in key.slots if rater in s.others and (s.slot_id, rater) not in given],
+        )
+        for rater in key.raters
+    ]
+
+
+def import_file(settings: Settings, path: Path, today: str) -> Read:
     """Check one rater's file and store it. A later file from the same rater replaces it."""
-    read = read_file(
-        path.read_text("utf-8"), read_key(settings), today, removed=removed_ids(settings)
-    )
-    return read, store(settings, read.rater, read.rows)
+    key = read_key(settings)
+    read = read_file(path.read_text("utf-8"), key, today, removed=removed_ids(settings))
+    store(settings, read.rater, read.rows)
+    return read
+
+
+def withdraw_rater(settings: Settings, rater: str) -> int:
+    """Delete every grade of a rater who withdraws, and close the code. Returns the rows deleted."""
+    withdraw(settings, rater)
+    before = len(load(settings))
+    left = store(settings, rater, [])
+    return before - len(left)

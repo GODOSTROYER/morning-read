@@ -1037,10 +1037,13 @@ where they differ, and both implementations follow them.
   (`rater`, `grade`, `cannot_tell`, `saw_full_text`, `consent`, `consent_date`, `synthetic`) and an
   opaque `item_id`. `mr labels import` adds the rest from the owner's key and stores exactly the
   SCHEMAS row. No field was added to it. A pair in both samples becomes two rows, one per slot.
-- **2026-12-25. Where the draw lives.** `evals/labels_sample.py` draws and writes
-  `work/labels/sample.json`; `mr labels export` reads it, since the package may not run `evals`.
-  The sample names both runs. The draw is a pure function of the runs and the seed, so the report
-  can repeat it to know which rows were drawn, also those never graded.
+- **2026-12-25. Where the draw lives.** In `evals/label_sample.json`, committed: ids, chances and rater
+  codes, no text. `evals/labels_sample.py` draws it and the scored run has to store it, since the
+  package may not run `evals`. It is not under `evals/human/`, because those files are inputs of a
+  scored run: a draw made after the run would at once count as a changed input. The draw is a pure
+  function of the two runs and the seed, so a report can repeat it. A different draw never replaces
+  a stored one. Being public, the file says why each pair was drawn. The consent sheet therefore asks
+  raters not to look up the project before they have sent their file.
 - **2026-12-25. Raters.** Mornings and single pairs go in random order to the rater with the fewest
   pairs. Each rater then shares 20 of their own, in whole mornings where they fit, with the other
   two. That gives 60 pairs graded three times and about 120 each. Codes are `r1` to `r3`; a replacement gets a new one.
@@ -1049,19 +1052,19 @@ where they differ, and both implementations follow them.
   false) would tilt the comparison with the judge. So the page saves `true`; the import also takes `false`.
 - **2026-12-25. Missing text.** Export stops if the full text of a drawn posting is gone.
   `--allow-missing` puts those slots on no page; they stay drawn and count as lost. Such a loss is
-  not at random, since closed or changed jobs are the ones that go.
+  one lost grade loses the morning, as in the report. A morning has one primary rater, so a
+  withdrawal loses whole mornings.
 - **2026-12-25. The consent sheet makes one promise for the owner:** raters are told before their
   grades are published. The sheet also says that the date of consent is published, as it is in the
   row. The payment line is the owner's own (`--payment`). Hours are counted from the real texts, at
   450 words a minute for skimming and 230 for careful reading.
-- **2026-12-25. Drawn, returned, lost.** The import also writes `evals/human/slots.jsonl`, a record
-  SCHEMAS does not have: every drawn slot with its sample, morning, person, opening, chance,
-  primary rater now (`rater`) and `returned`. `grades.counts` gives the numbers per sample. Nothing
-  fills a gap, and reading stops if the record and the grades disagree. Only a primary grade returns
-  a slot. Both files show why a pair was drawn, so commit them only when no more grades are expected.
+- **2026-12-25. Drawn, returned, lost.** `grades.counts` sets the stored grades against the draw, for
+  H1 and H2. Nothing fills a gap, and a grade from another draw stops it. Only a primary grade
+  returns a slot; the shared pairs measure agreement only. Commit `evals/human/grades.jsonl` only
+  when no more grades are expected.
 - **2026-12-25. The design has no strata.** H1 is people, then one morning of each; H2 is simple random
-  among changed pairs. H1 counts whole mornings, so `counts` also says how many came back whole. A
-  morning has one primary rater, so a withdrawal loses whole mornings.
+  among changed pairs. H1 counts whole mornings, so `counts` also gives mornings:
+  one lost grade loses the morning, as in the report. A morning has one primary rater, so a withdrawal loses whole mornings.
 - **2026-12-25. Extra commands `mr labels status` and `withdraw`; `replace` is optional.** `withdraw r2`
   deletes the rater's rows and page and closes the code; a file from a closed code is refused, and
   the slots are lost. If the owner finds another person, `replace r2` gives that person all the same

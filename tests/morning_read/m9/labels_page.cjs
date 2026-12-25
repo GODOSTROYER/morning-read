@@ -15,6 +15,16 @@ const { chromium } = require("playwright");
   const text = (id) => page.locator("#" + id).innerText();
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
+  // A browser may drop a scroll key that comes right after a jump to the top, so press as a person would.
+  const toTheEnd = async () => {
+    for (let n = 0; n < 40; n++) {
+      await page.keyboard.press("End");
+      await page.waitForTimeout(250);
+      if (await page.evaluate(() => document.getElementById("end").getBoundingClientRect().top <= innerHeight - 50)) return;
+    }
+    throw new Error("the End key never reached the end of the posting");
+  };
+
   await page.goto("file://" + page_);
   out.opens_with_consent = (await visible("consent")) && !(await visible("work")) && !(await visible("bar"));
   await page.screenshot({ path: folder + "/consent.png", fullPage: true });
@@ -35,13 +45,11 @@ const { chromium } = require("playwright");
   out.too_early = [await text("progress"), await text("message")];
   await page.screenshot({ path: folder + "/pair.png" });
   await page.evaluate(() => document.querySelector("h1").focus());
-  await page.keyboard.press("End");
-  await page.waitForTimeout(400);
+  await toTheEnd();
   await page.keyboard.press("2");
   await page.screenshot({ path: folder + "/graded.png" });
   await page.keyboard.press("n");
-  await page.keyboard.press("End");
-  await page.waitForTimeout(400);
+  await toTheEnd();
   await page.keyboard.press("c");
   await page.keyboard.press("p");
   out.pressed = await page.locator('[aria-pressed="true"]').innerText();
@@ -61,7 +69,7 @@ const { chromium } = require("playwright");
   await other.check("#agree");
   await other.click("#start");
   await other.setInputFiles("#load", folder + "/saved.jsonl");
-  await other.waitForTimeout(200);
+  await other.waitForFunction(() => document.getElementById("message").textContent.startsWith("Loaded"));
   out.loaded = await other.locator("#progress").innerText();
   await browser.close();
   console.log(JSON.stringify(out));

@@ -132,6 +132,8 @@ def test_the_sample_is_drawn_from_two_runs_of_an_invented_world() -> None:
     found = pipeline.compare_runs(world, old, new, people="evaluate", draws=200)
     sample = labels_sample.from_runs(old, new, found, synthetic=True)
     assert sample.slots and sample.synthetic
+    # Drawn again from the same runs, it is the same: a report can check what was asked.
+    assert labels_sample.from_runs(old, new, found, synthetic=True) == sample
     people = set(world.ids("evaluate"))
     assert {slot.person_id for slot in sample.slots} <= people
     changed = {(change.person_id, change.opening_id) for change in found.changes}

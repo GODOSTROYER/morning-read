@@ -2,9 +2,10 @@
 
     from evals import labels_sample
     sample = labels_sample.from_runs(base_run, new_run, comparison, synthetic=False)
-    packet.write_sample(settings, sample)      # then the owner runs `mr labels export`
+    packet.write_sample(settings, sample)      # evals/label_sample.json, for `mr labels export`
 
-`draw` is a pure function of what was sent, what changed and a seed. It never sees a grade.
+`sample_of` does the same from plain lists. Both are pure functions of what was sent, what changed
+and a seed, and never see a grade.
 """
 
 from __future__ import annotations
@@ -168,6 +169,31 @@ def _slot(
     )
 
 
+def sample_of(
+    sent: Iterable[tuple[str, int, str]],
+    changed: Iterable[Pair],
+    *,
+    label_source: str,
+    base_run: str,
+    new_run: str,
+    synthetic: bool,
+    seed: int = SEED,
+) -> Sample:
+    """What goes into `evals/label_sample.json`, from the rows that `draw` takes."""
+    drawn = draw(sent, changed, seed)
+    return Sample(
+        seed=seed,
+        label_source=label_source,
+        base_run=base_run,
+        new_run=new_run,
+        mornings_able=drawn.mornings_able,
+        people_able=drawn.people_able,
+        changed_pairs=drawn.changed_pairs,
+        synthetic=synthetic,
+        slots=drawn.slots,
+    )
+
+
 def from_runs(
     base: engine.Run,
     new: engine.Run,
@@ -189,18 +215,15 @@ def from_runs(
             opening = int(base.slates.openings[row, morning, place])
             sent.append((person_id, morning + 1, scene.corpus.opening_ids[opening]))
     changed = [(change.person_id, change.opening_id) for change in comparison.changes]
-    drawn = draw(sent, changed, seed)
     source = comparison.label_source
     if source not in ("code", "full"):
         raise ValueError(f"no such label source for a threshold: {source}")
-    return Sample(
-        seed=seed,
+    return sample_of(
+        sent,
+        changed,
         label_source=source,
         base_run=base.run_id(source),  # type: ignore[arg-type]
         new_run=new.run_id(source),  # type: ignore[arg-type]
-        mornings_able=drawn.mornings_able,
-        people_able=drawn.people_able,
-        changed_pairs=drawn.changed_pairs,
         synthetic=synthetic,
-        slots=drawn.slots,
+        seed=seed,
     )

@@ -1,8 +1,12 @@
 """The rater packet: one offline page for each rater, and a key that only the owner keeps.
 
-    work/labels/sample.json              the 240 slots, written by the sampler
+    evals/label_sample.json              the 240 slots as drawn: ids, chances and rater codes
     work/labels/owner_only/key.json      which question stands for which slots
     work/labels/for_raters/r1.html ...   what each rater gets
+
+When a rater withdraws, `withdraw` closes their code, and their slots count as drawn and lost. If
+the owner finds another person, `replace` gives that person all their pairs under the next free
+code, `r4` first. That step is optional. The draw itself never changes.
 
 A page holds the person's words, the full posting text and the grading policy. It holds no
 grade, no policy id and no decision, and also not which sample a pair is in, its chance of being
@@ -21,7 +25,7 @@ from pathlib import Path
 from random import Random
 from typing import Annotated, Any, Final, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, StringConstraints, model_validator
 
 from morning_read.capture import raw_text, removed_ids
 from morning_read.config import SEED, Settings
@@ -44,7 +48,7 @@ from morning_read.text import load_colleges, person_text
 RATERS: Final = ("r1", "r2", "r3")
 PLANNED: Final = 240
 """Label slots in EVAL_PLAN section 2.4."""
-Rater = Literal["r1", "r2", "r3"]
+Rater = Annotated[str, StringConstraints(pattern=r"^r[1-9]\d?$")]
 
 POLICY: Final = Path("evals") / "fit_policy.md"
 TEMPLATE: Final = Path(__file__).with_name("templates") / "page.html"
@@ -71,13 +75,14 @@ class Slot(Record):
     def _consistent(self) -> Self:
         if (self.morning is None) != (self.sample == "H2"):
             raise ValueError("morning is set for H1 and null for H2")
-        if self.others and sorted([self.primary, *self.others]) != list(RATERS):
+        everyone = {self.primary, *self.others}
+        if self.others and (len(self.others) != 2 or len(everyone) != 3):
             raise ValueError("a pair is graded by one rater or by all three")
         return self
 
 
 class Sample(Record):
-    """`work/labels/sample.json`."""
+    """`evals/label_sample.json`: what was drawn. It is committed and holds no text."""
 
     seed: int
     label_source: Text
@@ -104,11 +109,26 @@ class Key(Record):
     """`work/labels/owner_only/key.json`."""
 
     synthetic: bool
+    payment: Text
+    """The owner's sentence on the consent sheet."""
+    raters: list[Rater]
+    withdrawn: list[Rater]
+    """Codes that are closed for good. A code stays in `raters` until it is replaced."""
     questions: list[Question]
+    without_text: list[Slot]
+    """Drawn, but on no page, so their grades are lost."""
+
+    @property
+    def slots(self) -> list[Slot]:
+        """Everything that was drawn."""
+        asked = [slot for question in self.questions for slot in question.slots]
+        return sorted([*asked, *self.without_text], key=lambda slot: slot.slot_id)
 
 
 @dataclass(frozen=True)
 class Exported:
+    """What `export` wrote, by rater code."""
+
     pages: Mapping[str, Path]
     pairs: Mapping[str, int]
     """Pairs on each rater's page."""
@@ -123,7 +143,8 @@ def folder(settings: Settings) -> Path:
 
 
 def sample_path(settings: Settings) -> Path:
-    return folder(settings) / "sample.json"
+    """Not under `evals/human/`: those files are inputs of a scored run, and this one follows it."""
+    return settings.root / "evals" / "label_sample.json"
 
 
 def key_path(settings: Settings) -> Path:
@@ -138,12 +159,29 @@ def write_json(path: Path, record: Record) -> None:
     write_file(path, json.dumps(record.row(), indent=1, sort_keys=True, ensure_ascii=False) + "\n")
 
 
-def write_sample(settings: Settings, sample: Sample) -> Path:
-    """Store the draw. Refused once a packet exists, whose grades would no longer fit."""
-    _no_packet_yet(settings)
+def write_sample(settings: Settings, sample: Sample, *, accept_synthetic: bool = False) -> Path:
+    """Store the draw. Storing the same one again is fine; another one is refused, because pages
+    made from the first may be with raters. `accept_synthetic` exists for tests only."""
+    if sample.synthetic and not accept_synthetic:
+        raise ValueError("a sample of invented people is never stored")
     path = sample_path(settings)
+    if path.is_file() and read_sample(settings) != sample:
+        raise ValueError(
+            f"{path} holds another draw. Pages made from it may be with raters, and their grades "
+            "would not fit this one. Delete it only if no page was ever sent"
+        )
     write_json(path, sample)
     return path
+
+
+def read_sample(settings: Settings) -> Sample:
+    path = sample_path(settings)
+    if not path.is_file():
+        raise ValueError(
+            f"{path} does not exist. The slots are drawn from the first scored run of the 120 "
+            "evaluation people; see docs/HANDOVER.md"
+        )
+    return Sample.model_validate_json(path.read_text("utf-8"))
 
 
 def _no_packet_yet(settings: Settings) -> None:
@@ -169,62 +207,142 @@ def export(settings: Settings, *, payment: str, allow_missing: bool = False) -> 
     _no_packet_yet(settings)
     if not payment.strip():
         raise ValueError("say whether the raters are paid, for example 'This is not paid.'")
-    path = sample_path(settings)
-    if not path.is_file():
-        raise ValueError(
-            f"{path} does not exist. The slots are drawn from the first scored run of the 120 "
-            "evaluation people; see docs/HANDOVER.md"
-        )
-    sample = Sample.model_validate_json(path.read_text("utf-8"))
-    people = _people(settings)
-    postings = _postings(settings)
-    policy = (settings.root / POLICY).read_text("utf-8").strip()
-
-    removed = removed_ids(settings)
+    sample = read_sample(settings)
+    material = _Material.load(settings)
     pairs: dict[tuple[str, str], list[Slot]] = {}
     without_text: list[Slot] = []
     for slot in sample.slots:
-        if slot.opening_id in postings and slot.opening_id not in removed:
+        if slot.opening_id in material.postings:
             pairs.setdefault((slot.person_id, slot.opening_id), []).append(slot)
         else:
             without_text.append(slot)
     if without_text and not allow_missing:
         raise ValueError(
             f"the full text is missing for {len(without_text)} of {len(sample.slots)} slots, such "
-            f"as {without_text[0].opening_id}. Run `mr refetch`, or use --allow-missing to leave "
-            "them without a label"
+            f"as {without_text[0].opening_id}. Run `mr refetch`. With --allow-missing they are "
+            "on no page and count as lost"
         )
-
-    questions: dict[str, list[tuple[str, str, str]]] = {rater: [] for rater in RATERS}
-    key = []
+    questions = []
     for (person_id, opening_id), slots in sorted(pairs.items()):
         if len({(slot.primary, tuple(slot.others)) for slot in slots}) > 1:
             raise ValueError(f"{person_id} and {opening_id} have two different primary raters")
-        parts = [person_id, opening_id, people[person_id], postings[opening_id].block, policy]
-        item_id = "q" + hash_text("\x1f".join(parts)).removeprefix("sha256:")[:12]
-        key.append(Question(item_id=item_id, slots=slots))
-        for rater in (slots[0].primary, *slots[0].others):
-            questions[rater].append((person_id, opening_id, item_id))
-
-    pages: dict[str, str] = {}
-    hours: dict[str, tuple[int, int]] = {}
-    for name, asked in questions.items():
-        groups = _groups(asked, people, postings, name)
-        hours[name] = _hours(groups)
-        page = _page(name, groups, policy, payment.strip(), hours[name], sample.synthetic)
-        if CANARY_PATTERN.search(page):
-            raise ValueError(f"the page of {name} holds a canary token; nothing was exported")
-        pages[name] = page
-    for name, page in pages.items():
-        write_file(page_path(settings, name), page)
-    write_json(key_path(settings), Key(synthetic=sample.synthetic, questions=key))
+        questions.append(Question(item_id=material.item_id(person_id, opening_id), slots=slots))
+    key = Key(
+        synthetic=sample.synthetic,
+        payment=payment.strip(),
+        raters=list(RATERS),
+        withdrawn=[],
+        questions=questions,
+        without_text=without_text,
+    )
+    made = {rater: _made(material, key, rater) for rater in RATERS}
+    for rater, page in made.items():
+        write_file(page_path(settings, rater), page.html)
+    write_json(key_path(settings), key)
     return Exported(
-        {rater: page_path(settings, rater) for rater in RATERS},
-        {rater: len(asked) for rater, asked in questions.items()},
-        hours,
+        {rater: page_path(settings, rater) for rater in made},
+        {rater: page.pairs for rater, page in made.items()},
+        {rater: page.hours for rater, page in made.items()},
         len(sample.slots),
         len(without_text),
     )
+
+
+def withdraw(settings: Settings, rater: str) -> Key:
+    """Close a rater's code for good and delete their page. Their slots stay drawn."""
+    key = read_key(settings)
+    if rater in key.withdrawn:
+        raise ValueError(f"{rater} has already withdrawn")
+    if rater not in key.raters:
+        raise ValueError(f"rater must be one of {', '.join(key.raters)}, not {rater!r}")
+    key = key.model_copy(update={"withdrawn": [*key.withdrawn, rater]})
+    write_json(key_path(settings), key)
+    page_path(settings, rater).unlink(missing_ok=True)
+    return key
+
+
+def replace(settings: Settings, rater: str) -> tuple[Key, str, Made]:
+    """Give every pair of a rater who withdrew to the next free code, and write that page.
+
+    The owner chooses nothing here: the code follows from the key, and the order of the page from
+    the seed and the code. Grades, chances and the other raters' pairs stay as they are.
+    """
+    key = read_key(settings)
+    if rater not in key.withdrawn or rater not in key.raters:
+        raise ValueError(f"{rater} has not withdrawn, or is replaced already")
+    new = f"r{max(int(code[1:]) for code in (*RATERS, *key.raters, *key.withdrawn)) + 1}"
+
+    def given(slot: Slot) -> Slot:
+        codes = {rater: new}
+        primary = codes.get(slot.primary, slot.primary)
+        others = [codes.get(other, other) for other in slot.others]
+        return Slot.model_validate({**slot.row(), "primary": primary, "others": others})
+
+    key = Key(
+        synthetic=key.synthetic,
+        payment=key.payment,
+        raters=[new if code == rater else code for code in key.raters],
+        withdrawn=key.withdrawn,
+        questions=[
+            Question(item_id=question.item_id, slots=[given(slot) for slot in question.slots])
+            for question in key.questions
+        ],
+        without_text=[given(slot) for slot in key.without_text],
+    )
+    page = _made(_Material.load(settings), key, new)
+    write_file(page_path(settings, new), page.html)
+    write_json(key_path(settings), key)
+    return key, new, page
+
+
+@dataclass(frozen=True)
+class Made:
+    """One rater's page."""
+
+    html: str
+    pairs: int
+    hours: tuple[int, int]
+
+
+@dataclass(frozen=True)
+class _Material:
+    """Every text a page can hold."""
+
+    people: Mapping[str, str]
+    postings: Mapping[str, Posting]
+    policy: str
+
+    @classmethod
+    def load(cls, settings: Settings) -> Self:
+        policy = (settings.root / POLICY).read_text("utf-8").strip()
+        return cls(_people(settings), _postings(settings), policy)
+
+    def item_id(self, person_id: str, opening_id: str) -> str:
+        """Stands for the pair and for the exact texts it was graded on."""
+        texts = [self.people[person_id], self.postings[opening_id].block, self.policy]
+        digest = hash_text("\x1f".join([person_id, opening_id, *texts]))
+        return "q" + digest.removeprefix("sha256:")[:12]
+
+
+def _made(material: _Material, key: Key, rater: str) -> Made:
+    asked = []
+    for question in key.questions:
+        slot = question.slots[0]
+        if rater not in (slot.primary, *slot.others):
+            continue
+        if slot.opening_id not in material.postings:
+            raise ValueError(f"the full text of {slot.opening_id} is gone; run `mr refetch`")
+        if material.item_id(slot.person_id, slot.opening_id) != question.item_id:
+            raise ValueError(
+                f"a text of {question.item_id} changed since the first pages were made"
+            )
+        asked.append((slot.person_id, slot.opening_id, question.item_id))
+    groups = _groups(asked, material.people, material.postings, rater)
+    hours = _hours(groups)
+    page = _page(rater, groups, material.policy, key.payment, hours, key.synthetic)
+    if CANARY_PATTERN.search(page):
+        raise ValueError(f"the page of {rater} holds a canary token; nothing was exported")
+    return Made(page, len(asked), hours)
 
 
 def _people(settings: Settings) -> dict[str, str]:
@@ -235,11 +353,12 @@ def _people(settings: Settings) -> dict[str, str]:
 
 
 def _postings(settings: Settings) -> dict[str, Posting]:
-    """The postings whose full text is on this disk, by opening."""
+    """The postings whose full text is on this disk and that nobody asked to remove."""
     found = {}
+    removed = removed_ids(settings)
     for opening in read_openings(settings):
         text = raw_text(opening.content_hash, settings)
-        if text is not None:
+        if text is not None and opening.opening_id not in removed:
             found[opening.opening_id] = Posting(
                 opening.content_hash, text, opening.title, opening.location_text
             )
