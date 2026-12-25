@@ -3,7 +3,7 @@
 People are drawn from the same tables as everyone else (`evals/truth/tables.yaml`). They are
 other people than the recorded ones, although a card allows only the same ids (`p0001` on).
 Employers and postings are made up here. The
-reference fields are the truth. The merged fields copy them, with a few values missed or misread.
+reference fields are the truth and quote the invented posting. The merged fields copy them, with a few values missed or misread.
 """
 
 from __future__ import annotations
@@ -22,13 +22,17 @@ from morning_read.schemas import (
     CANARY_FIELD,
     MergedField,
     Opening,
+    QuoteRef,
     ReaderField,
     SealedCard,
 )
+from morning_read.text import find_quote
 
 CAPTURED: Final = "2026-12-25"
 EMPLOYERS: Final = tuple(f"Invented Employer {n:02d}" for n in range(1, 25))
 OLDER_DAYS: Final = ("2026-09-10", "2026-11-20", "2026-12-14")
+NO_QUOTE: Final = ("skills",)
+"""Fields that never carry a quote."""
 MISSED, MISREAD = 0.04, 0.04
 """Shares of stated values that the merged fields leave out or get wrong."""
 TITLES: Final[Mapping[str, str]] = {
@@ -53,25 +57,59 @@ class Invented:
     merged: Mapping[str, tuple[MergedField, ...]]
     """By content hash."""
     reference: tuple[ReaderField, ...]
+    texts: Mapping[str, str]
+    """The invented postings by content hash. Every quote is in one of them."""
 
 
 def make(settings: Settings, sizes: Mapping[str, int], openings: int, seed: int) -> Invented:
     """`sizes` gives the number of people in each split."""
     tables = load_tables(settings)
-    jobs = [_opening(number, seed) for number in range(1, openings + 1)]
+    jobs: list[Opening] = []
+    texts: dict[str, str] = {}
     merged: dict[str, tuple[MergedField, ...]] = {}
     reference: list[ReaderField] = []
-    for number, (job, family) in enumerate(jobs, 1):
+    for number in range(1, openings + 1):
+        company, family, published = _job(stream(seed, "invented-opening", str(number)))
         truth = _values(stream(seed, "invented-job", str(number)), tables, family)
-        reference += [_reference(job.content_hash, name, value) for name, value in truth.items()]
+        quotes = {name: _words(name, value) for name, value in truth.items() if value is not None}
+        title = TITLES[family]
+        text = "\n".join([f"{title} at {company}, reference {number}.", *quotes.values()])
+        content_hash = hash_text(text)
+        texts[content_hash] = text
+        jobs.append(_opening(number, company, title, published, content_hash))
         rng = stream(seed, "invented-reading", str(number))
-        merged[job.content_hash] = tuple(
-            _merged(job.content_hash, name, _reading(rng, name, value))
-            for name, value in truth.items()
+        read = {name: _reading(rng, name, value) for name, value in truth.items()}
+        # A value that was misread keeps the sentence it was misread from.
+        found = {name: find_quote(text, quotes[name]) for name in quotes if name not in NO_QUOTE}
+        reference += [_reference(content_hash, n, v, found.get(n)) for n, v in truth.items()]
+        merged[content_hash] = tuple(
+            _merged(content_hash, n, v, found.get(n), text) for n, v in read.items()
         )
-    return Invented(
-        _cards(tables, sizes, seed), tuple(j for j, _ in jobs), merged, tuple(reference)
-    )
+    return Invented(_cards(tables, sizes, seed), tuple(jobs), merged, tuple(reference), texts)
+
+
+def _words(name: str, value: Any) -> str:
+    """The sentence of the posting that states a value."""
+    if name == "experience_years":
+        years = value["alternatives"][0]
+        low, high = f"{years['min']:g}", years["max"]
+        return (
+            f"At least {low} years of experience."
+            if high is None
+            else (f"Between {low} and {high:g} years of experience.")
+        )
+    if name == "location":
+        place = value[0]
+        return f"Based in {place['city'] or 'any city'}, {place['country']}."
+    if name == "work_mode":
+        return f"This is a job with {value} work."
+    if name == "employment_type":
+        return f"This is a {value.replace('_', ' ')} position."
+    if name == "pay":
+        return f"Pay is INR {value['min']:.0f} to {value['max']:.0f} a year."
+    if name == "role_family":
+        return f"You join the {value.replace('_', ' ')} team."
+    return f"You work with {', '.join(value)}."
 
 
 def _cards(
@@ -90,25 +128,25 @@ def _cards(
     return tuple(cards)
 
 
-def _opening(number: int, seed: int) -> tuple[Opening, str]:
-    rng = stream(seed, "invented-opening", str(number))
-    family = pick(
-        rng, {"software": 0.4, "data_ml": 0.2, "product": 0.18, "gtm": 0.18, "other": 0.04}
-    )
+def _job(rng: random.Random) -> tuple[str, str, str]:
+    """Employer, kind of role and day of publication."""
+    shares = {"software": 0.4, "data_ml": 0.2, "product": 0.18, "gtm": 0.18, "other": 0.04}
+    family = pick(rng, shares)
     # A few employers post much more than the others.
     company = EMPLOYERS[int(len(EMPLOYERS) * rng.random() ** 1.5)]
-    published = rng.choice([*OLDER_DAYS, *mornings(CAPTURED)])
-    opening = Opening.model_validate(
+    return company, family, rng.choice([*OLDER_DAYS, *mornings(CAPTURED)])
+
+
+def _opening(number: int, company: str, title: str, published: str, content_hash: str) -> Opening:
+    return Opening.model_validate(
         {
             "opening_id": f"invented:rehearsal:{number:04d}", "ats": "invented",
-            "board": "rehearsal", "company": company, "title": TITLES[family],
+            "board": "rehearsal", "company": company, "title": title,
             "location_text": "invented", "url": f"https://example.org/rehearsal/{number}",
             "published_at": published, "published_is_last": False, "captured_at": CAPTURED,
-            "last_seen_live_at": CAPTURED, "content_hash": hash_text(f"rehearsal {number}"),
-            "synthetic": True,
+            "last_seen_live_at": CAPTURED, "content_hash": content_hash, "synthetic": True,
         }
     )  # fmt: skip
-    return opening, family
 
 
 def _values(rng: random.Random, tables: Mapping[str, Any], family: str) -> dict[str, Any]:
@@ -153,23 +191,28 @@ def _reading(rng: random.Random, name: str, value: Any) -> Any:
     return wrong.get(name) if draw < MISREAD else None
 
 
-def _reference(content_hash: str, name: str, value: Any) -> ReaderField:
+def _reference(content_hash: str, name: str, value: Any, quote: QuoteRef | None) -> ReaderField:
     return ReaderField.model_validate(
         {
             "content_hash": content_hash, "name": name, "reader": "reference", "value": value,
-            "state": "not_stated" if value is None else "stated", "quote_ref": None,
-            "ats_field": None, "canary": CANARY_FIELD,
+            "state": "not_stated" if value is None else "stated",
+            "quote_ref": None if quote is None else quote.row(), "ats_field": None,
+            "canary": CANARY_FIELD,
         }
     )  # fmt: skip
 
 
-def _merged(content_hash: str, name: str, value: Any) -> MergedField:
-    span = None if value is None or name == "skills" else f"Invented words about {name}"
+def _merged(
+    content_hash: str, name: str, value: Any, quote: QuoteRef | None, text: str
+) -> MergedField:
+    if value is None:  # a value that was missed leaves no quote behind
+        quote = None
     return MergedField.model_validate(
         {
             "name": name, "value": value, "state": "not_stated" if value is None else "stated",
-            "span": span, "start": 0 if span else None, "end": len(span) if span else None,
-            "span_hash": hash_text(span) if span else None, "ats_field": None,
+            "span": text[quote.start : quote.end] if quote else None,
+            "start": quote.start if quote else None, "end": quote.end if quote else None,
+            "span_hash": quote.span_hash if quote else None, "ats_field": None,
             "reader": "merged", "content_hash": content_hash, "canary": CANARIES["field"],
         }
     )  # fmt: skip

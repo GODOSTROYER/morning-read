@@ -9,13 +9,15 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from evals import pipeline, simulate, variances
+from evals import invented, pipeline, simulate, variances
 from evals.pipeline import World
 from evals.reference_checks import stated
 from morning_read import db, engine, reasons, replay
 from morning_read.config import load_settings
 from morning_read.corpus import read_openings
+from morning_read.hashing import hash_text
 from morning_read.schemas import PrefEvent
+from morning_read.text import canonical_text
 
 SETTINGS = load_settings({})
 
@@ -43,6 +45,27 @@ def test_nothing_in_it_is_real(world: World) -> None:
     assert not {o.content_hash for o in openings} & {o.content_hash for o in real}
     recorded = {c.display_name for c in pipeline.load_cards(SETTINGS.root / pipeline.CARDS)}
     assert not recorded & {card.display_name for card in world.cards.values()}
+
+
+def test_every_stated_field_quotes_its_posting() -> None:
+    made = invented.make(SETTINGS, {"dev": 4}, 160, seed=3)
+    assert len(made.texts) == len(made.openings) == 160
+    for content_hash, text in made.texts.items():
+        assert canonical_text(text) == text and hash_text(text) == content_hash
+    states = set()
+    for merged in (field for of_posting in made.merged.values() for field in of_posting):
+        states.add(merged.state)
+        assert (merged.span is not None) == (merged.state == "stated" and merged.name != "skills")
+        if merged.span is not None:
+            assert made.texts[merged.content_hash][merged.start : merged.end] == merged.span
+            assert hash_text(merged.span) == merged.span_hash
+    for read in made.reference:
+        states.add(read.state)
+        assert (read.quote_ref is not None) == (read.state == "stated" and read.name != "skills")
+        if read.quote_ref is not None:
+            where = slice(read.quote_ref.start, read.quote_ref.end)
+            assert hash_text(made.texts[read.content_hash][where]) == read.quote_ref.span_hash
+    assert states == {"stated", "not_stated"}
 
 
 def test_it_exercises_the_whole_path(world: World) -> None:
