@@ -56,7 +56,13 @@ def labels_import(
             f"stored, {full} with the full text seen, {read.removed} left out (posting removed)"
         )
         typer.echo(f"human labels: {grades.collected(stored)} of {packet.PLANNED} planned")
-    typer.echo("No report was changed. Run `make report` to use the grades.")
+        missing = grades.still_missing(packet.read_key(settings), stored)
+    typer.echo("No report was changed.")
+    if missing:
+        typer.echo(f"{missing} slots still have no grade from their main rater. Wait for them:")
+        typer.echo("an estimate from part of the sample would be wrong.")
+    else:
+        typer.echo("Every slot in the packet has its grade. Run `make report` to use them.")
 
 
 @labels_app.command("withdraw")

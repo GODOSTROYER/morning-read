@@ -185,6 +185,12 @@ def collected(rows: Sequence[HumanGrade]) -> int:
     return len({row.slot_id for row in rows if row.is_primary})
 
 
+def still_missing(key: Key, rows: Sequence[HumanGrade]) -> int:
+    """Slots of the packet with no grade from their primary rater yet."""
+    given = {row.slot_id for row in rows if row.is_primary}
+    return sum(slot.slot_id not in given for q in key.questions for slot in q.slots)
+
+
 def import_file(settings: Settings, path: Path, today: str) -> tuple[Read, list[HumanGrade]]:
     """Check one rater's file and store it. A later file from the same rater replaces it."""
     read = read_file(
