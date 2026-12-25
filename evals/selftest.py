@@ -1,0 +1,550 @@
+"""The check tested on planted changes (docs/EVAL_PLAN.md sections 3.1 and 5.7).
+
+    python -m evals.selftest check PATH            # one module, on the invented world only
+    python -m evals.selftest wide                  # reports/wide.json, on 2,000 generated people
+    python -m evals.selftest power                 # reports/power_by_change.json, 400 panels
+    python -m evals.selftest run --date 2026-12-25 # reports/selftest.json, on evaluation people
+
+Every change is planted in `base` and compared with `base` at its threshold. `run` needs the
+freeze, all 18 changes, and a committed `reports/wide.json` that covers them. It prints PASS or
+MISSED for each target and exits 0 either way. `run --split dev` and `run --split invented` are
+rehearsals: they need `--out`, write no report and add no line to `evals/panel_use.jsonl`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import traceback
+from collections import Counter
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Final
+
+import numpy as np
+import numpy.typing as npt
+
+from evals import freeze, pipeline
+from evals.faults import FIRST, BadModule, Context, Planted, load, registry
+from evals.panel_use import PANEL_USE, Uncommitted, add_line, scored_commit
+from morning_read import engine, replay, stats
+from morning_read.config import SEED, Settings, load_settings
+from morning_read.corpus import file_hash
+from morning_read.hashing import hash_json
+from morning_read.model_client import write_file
+from morning_read.schemas import (
+    MetricRow,
+    PanelUse,
+    SelfTest,
+    Simulation,
+    SimulationCase,
+    WideChange,
+    WidePanel,
+)
+
+BASE: Final = "base"
+N_HARMFUL: Final = 12
+N_HARMLESS: Final = 6
+BLOCKED_TARGET: Final = 9
+STATISTICS_TARGET: Final = 3
+PANELS: Final = 400
+PANEL_SIZE: Final = 120
+FAST_PANELS: Final = 8
+FAST_DRAWS: Final = 500
+DIGITS: Final = 6
+
+WIDE: Final = "reports/wide.json"
+POWER: Final = "reports/power_by_change.json"
+SELFTEST: Final = "reports/selftest.json"
+INPUTS: Final = (
+    "data/cities.yaml",
+    "data/skills.yaml",
+    "data/frozen",
+    "evals/__init__.py",
+    "evals/build_labels.py",
+    "evals/card_prefs.py",
+    "evals/faults",
+    "evals/pipeline.py",
+    "evals/reference_checks.py",
+    "evals/score.py",
+    "evals/truth",
+    "evals/verdict_rule.yaml",
+    "fixtures/read_person",
+    "policies",
+    *(
+        f"src/morning_read/{name}.py"
+        for name in ("checks", "engine", "exposure", "gate", "hashing", "replay", "risk", "search",
+                     "stats", "world")
+    ),
+)  # fmt: skip
+"""What the wide panel and the self-test are made from."""
+
+
+class NotReady(Exception):
+    """The self-test may not run yet."""
+
+
+# --------------------------------------------------------------------------------------
+# One change against base
+# --------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, eq=False)
+class Pair:
+    """`base` and one planted change at the same threshold, for everyone in a world."""
+
+    change: Planted
+    old: engine.Run
+    new: engine.Run
+
+
+def plant(world: pipeline.World, change: Planted, lam: float | None, *, seed: int = SEED) -> Pair:
+    context = Context(world.scene, world.policy(BASE), seed)
+    transforms = change.transforms(context, world.labels["code"] == replay.BAD)
+    old = pipeline.run_policy(world, BASE, lam=lam, seed=seed)
+    return Pair(change, old, pipeline.run_policy(world, BASE, transforms, lam=lam, seed=seed))
+
+
+def decisions(run: engine.Run) -> npt.NDArray[np.int8]:
+    """`[people, mornings, openings]`: SEND 3, ASK 2, HOLD 1, or 0 for no decision (SPEC 4)."""
+    stage = run.stage
+    held = np.isin(stage, [engine.CODE["gate_hold"], engine.CODE["unknown_hold"]])
+    out = held.astype(np.int8)
+    for m, rows in enumerate(run.slates.mornings):
+        asked = run.ask_row[:, m]
+        asked = asked[asked >= 0]
+        out[rows.person[asked], m, rows.opening[asked]] = 2
+    out[stage == engine.CODE["sent"]] = 3
+    return out
+
+
+# --------------------------------------------------------------------------------------
+# check: a new module, on invented people
+# --------------------------------------------------------------------------------------
+
+
+def check(settings: Settings, path: Path) -> int:
+    """Whether a module loads, runs, and changes a decision in the invented world.
+
+    It says nothing about good or bad, and nothing about other modules.
+    """
+    path = path.resolve()
+    done = "loads"
+    try:
+        change = load(path, after_freeze=path.parent != FIRST)
+        if any(change.id == other.id and path != other.path for other in registry()):
+            raise BadModule(f"{path.name}: ID is already taken, choose another")
+        print("loads: yes")
+        done = "runs"
+        world = pipeline.invented_world(settings)
+        lam = pipeline.calibrate(world, BASE)
+        one, two = (plant(world, change, lam) for _ in range(2))
+        if not np.array_equal(one.new.stage, two.new.stage):
+            raise BadModule(f"{path.name}: two runs differ, so something in it is not seeded")
+        print("runs: yes")
+    except BadModule as problem:
+        print(f"{done}: no\n{problem}")
+        return 1
+    except Exception:
+        print(f"{done}: no")
+        traceback.print_exc(limit=-3, file=sys.stdout)
+        return 1
+    altered = not np.array_equal(decisions(one.old), decisions(one.new))
+    print(f"changes at least one decision: {'yes' if altered else 'no'}")
+    return 0 if altered else 1
+
+
+# --------------------------------------------------------------------------------------
+# wide: the near-true effect of each change
+# --------------------------------------------------------------------------------------
+
+
+def wide_report(
+    world: pipeline.World,
+    changes: Sequence[Planted],
+    lam: float | None,
+    *,
+    draws: int | None = None,
+) -> WidePanel:
+    rows = []
+    for change in changes:
+        pair = plant(world, change, lam)
+        # No verdict here: this table is about size, not about pass or fail.
+        found = pipeline.compare_runs(world, pair.old, pair.new, verdict=False, draws=draws)
+        [version] = found.versions
+        rows.append(
+            WideChange(
+                id=change.id,
+                d_bad=_metric("d_bad", "bad", version.d_bad, len(found.person_ids)),
+                d_good=_metric("d_good", "good", version.d_good, len(found.person_ids)),
+            )
+        )
+    return WidePanel(changes=sorted(rows, key=lambda row: row.id))
+
+
+def _metric(name: str, word: str, effect: stats.Effect, people: int) -> MetricRow:
+    low, high = effect.interval()
+    return MetricRow(
+        id=name,
+        value=round(effect.estimate, DIGITS),
+        low=round(low, DIGITS),
+        high=round(high, DIGITS),
+        n=people,
+        unit=f"{word} jobs per person-week",
+        label_source="code",
+        interval_method=effect.method,
+        baseline_id=BASE,
+        status="ok",
+        reason=None,
+    )
+
+
+def small_effect(row: WideChange, rule: Mapping[str, Any]) -> bool:
+    """Whether the near-true effect is inside both margins of the verdict rule."""
+    if row.d_bad.value is None or row.d_good.value is None:
+        raise ValueError(f"{row.id}: the wide panel has no value")
+    ship = rule["ship"]
+    return (
+        row.d_bad.value <= ship["d_bad"]["at_most"]
+        and row.d_good.value >= ship["d_good"]["at_least"]
+    )
+
+
+# --------------------------------------------------------------------------------------
+# power: how often each verdict comes out
+# --------------------------------------------------------------------------------------
+
+
+def power_report(
+    world: pipeline.World,
+    changes: Sequence[Planted],
+    lam: float | None,
+    *,
+    panels: int,
+    size: int = PANEL_SIZE,
+    draws: int | None = None,
+    seed: int = SEED,
+) -> Simulation:
+    """The verdict on many panels drawn without replacement from one wide panel.
+
+    `base` has no panel cap, so a person's jobs do not depend on who else is there. Each change
+    therefore runs once, for everyone, and a panel is a choice of people.
+    """
+    if world.policy(BASE).exposure.panel_cap_per_opening is not None:
+        raise ValueError("with a panel cap, each panel would need runs of its own")
+    everyone = np.array(world.ids())
+    pairs = [plant(world, change, lam, seed=seed) for change in changes]
+    broken = [
+        Counter(found.person_id for found in pipeline.breaks(world, pair.new)) for pair in pairs
+    ]
+    results: list[Counter[str]] = [Counter() for _ in pairs]
+    moved = [0] * len(pairs)
+    for panel in range(panels):
+        rows = np.random.default_rng((seed, panel)).choice(len(everyone), size, replace=False)
+        who = sorted(everyone[rows].tolist())
+        for n, pair in enumerate(pairs):
+            found = replay.compare(
+                pair.old, pair.new, world.labels["code"], label_source="code", rule=world.rule,
+                seed=seed + panel, rule_breaks=sum(broken[n][p] for p in who), person_ids=who,
+                draws=draws,
+            )  # fmt: skip
+            assert found.verdict is not None
+            results[n][found.verdict.result] += 1
+            moved[n] += len(found.changes)
+    cases = [
+        SimulationCase(
+            id=pair.change.id,
+            changed_per_week=round(moved[n] / (panels * size), DIGITS),
+            ship=results[n][stats.SHIP] / panels,
+            not_enough=results[n][stats.NOT_ENOUGH] / panels,
+            block=results[n][stats.BLOCK] / panels,
+        )
+        for n, pair in enumerate(pairs)
+    ]
+    draws = draws or world.rule["intervals"]["draws"]
+    return Simulation(
+        input_hash=hash_json(
+            [
+                [pairs[0].old.input_hash, pairs[0].old.policy_hash, lam, seed, size, draws],
+                world.labels["code"].tolist(),
+                world.rule,
+                [[pair.change.id, file_hash(pair.change.path)] for pair in pairs],
+            ]
+        ),
+        assumptions={
+            "drawn_from": len(everyone),
+            "people_per_panel": size,
+            "bootstrap_draws": draws,
+            "label_source": "code",
+            "lambda": lam,
+            "lambda_note": "chosen once on the calibration people and the same in every panel",
+            "no_change": {
+                pair.change.id: results[n][stats.NO_CHANGE] / panels for n, pair in enumerate(pairs)
+            },
+            "seed": seed,
+        },
+        panels=panels,
+        cases=cases,
+    )
+
+
+# --------------------------------------------------------------------------------------
+# run: the verdict on each change
+# --------------------------------------------------------------------------------------
+
+
+def score(
+    world: pipeline.World,
+    changes: Sequence[Planted],
+    small: Mapping[str, bool | None],
+    people: str,
+    *,
+    draws: int | None = None,
+) -> dict[str, Any]:
+    """The content of `reports/selftest.json`, apart from the freeze number."""
+    lam = pipeline.calibrate(world, BASE)
+    rows: list[dict[str, Any]] = []
+    for change in changes:
+        pair = plant(world, change, lam)
+        found = pipeline.compare_runs(world, pair.old, pair.new, people=people, draws=draws)
+        assert found.verdict is not None
+        rows.append(
+            {
+                "id": change.id,
+                "kind": change.kind,
+                "after_freeze": change.after_freeze,
+                "result": found.verdict.result,
+                "rule_fired": found.verdict.rule_fired,
+                "breaks_rule": found.rule_breaks > 0,
+                "small_effect": small[change.id],
+            }
+        )
+    return {"changes": sorted(rows, key=lambda row: str(row["id"])), **counts(rows)}
+
+
+def counts(rows: Sequence[Mapping[str, Any]]) -> dict[str, int]:
+    harmful = [row for row in rows if row["kind"] == "harmful"]
+    harmless = [row for row in rows if row["kind"] == "harmless"]
+    blocked = [row for row in harmful if row["result"] == stats.BLOCK]
+    by_rule = sum(row["rule_fired"] == "B1" for row in blocked)
+    return {
+        "caught_by_rule": by_rule,
+        "caught_by_statistics": len(blocked) - by_rule,
+        "harmful_shipped": sum(row["result"] == stats.SHIP for row in harmful),
+        "harmless_blocked": sum(row["result"] == stats.BLOCK for row in harmless),
+        "n_harmful": len(harmful),
+        "n_harmless": len(harmless),
+    }
+
+
+def targets(report: Mapping[str, Any]) -> list[tuple[bool, str]]:
+    """Each target of EVAL_PLAN 3.1: whether it was met, and the line to print."""
+    blocked = report["caught_by_rule"] + report["caught_by_statistics"]
+    later = [
+        row
+        for row in report["changes"]
+        if row["kind"] == "harmful" and row["after_freeze"] and not row["breaks_rule"]
+    ]
+    alone = sum(row["result"] == stats.BLOCK for row in later)
+    shipped, wrong = report["harmful_shipped"], report["harmless_blocked"]
+    return [
+        (
+            blocked >= BLOCKED_TARGET and shipped == 0,
+            f"harmful changes: {blocked} of {report['n_harmful']} BLOCK ({report['caught_by_rule']} "
+            f"by a rule break, {report['caught_by_statistics']} by statistics alone), "
+            f"{_of(shipped, report['n_harmful'])} SHIP; target at least {BLOCKED_TARGET} and 0",
+        ),
+        (
+            alone >= STATISTICS_TARGET,
+            f"later harmful changes that break no rule: {alone} of {len(later)} BLOCK; "
+            f"target at least {STATISTICS_TARGET}",
+        ),
+        (
+            wrong == 0,
+            f"harmless changes: {_of(wrong, report['n_harmless'])} BLOCK; target 0",
+        ),
+    ]
+
+
+def _of(count: int, n: int) -> str:
+    bound = f" (upper bound {stats.zero_upper_bound(n):.0%})" if count == 0 and n else ""
+    return f"{count} of {n}{bound}"
+
+
+def not_ready(root: Path, changes: Sequence[Planted]) -> list[str]:
+    """Every reason why the evaluation people may not be scored yet."""
+    if not freeze.entries(root):
+        return [f"{freeze.FROZEN} does not exist: freeze the check first"]
+    problems = [f"{name} is not as it was frozen" for name in freeze.changed(root)]
+    if freeze.last_commit(root, freeze.FROZEN) is None:
+        problems.append(f"{freeze.FROZEN} is not committed")
+    kinds = Counter((change.kind, change.after_freeze) for change in changes)
+    for (kind, later), wanted in {
+        ("harmful", False): 6, ("harmful", True): 6, ("harmless", False): 3, ("harmless", True): 3,
+    }.items():  # fmt: skip
+        if kinds[kind, later] != wanted:
+            when = "after" if later else "before"
+            problems.append(
+                f"{kinds[kind, later]} of {wanted} {kind} changes written {when} the freeze"
+            )
+    later_files = [_relative(change.path, root) for change in changes if change.after_freeze]
+    problems += [
+        f"{path} did not enter history after the freeze"
+        for path in freeze.not_after_freeze(root, later_files)
+    ]
+    return problems + _wide_problems(root, changes)
+
+
+def _wide_problems(root: Path, changes: Sequence[Planted]) -> list[str]:
+    path = root / WIDE
+    if not path.is_file():
+        return [f"{WIDE} does not exist"]
+    covered = {row.id for row in read_wide(root).changes}
+    missing = sorted({change.id for change in changes} - covered)
+    problems = [f"{WIDE} does not cover {', '.join(missing)}"] if missing else []
+    committed = freeze.last_commit(root, WIDE)
+    if committed is None:
+        return [*problems, f"{WIDE} is not committed"]
+    for name in INPUTS:
+        touched = freeze.last_commit(root, name)
+        if touched is not None and not freeze.is_ancestor(root, touched, committed):
+            problems.append(f"{name} changed after {WIDE} was committed: compute it again")
+    return problems
+
+
+def _relative(path: Path, root: Path) -> str:
+    return path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
+
+
+def read_wide(root: Path) -> WidePanel:
+    return WidePanel.model_validate_json((root / WIDE).read_text("utf-8"))
+
+
+def run(settings: Settings, *, date: str, reason: str) -> SelfTest:
+    """The scored run on the evaluation people."""
+    root, changes = settings.root, registry()
+    problems = not_ready(root, changes)
+    if problems:
+        raise NotReady("\n".join(problems))
+    commit = scored_commit(root, [*INPUTS, "evals/selftest.py", freeze.FROZEN, WIDE])
+    # Made first, so that a wrong date stops the run before anyone is scored.
+    use = PanelUse(date=date, commit=commit, policy=BASE, label_source="code", reason=reason)
+    world = pipeline.load_world(settings, ("calibrate", "evaluate"))
+    small: dict[str, bool | None] = {
+        row.id: small_effect(row, world.rule) for row in read_wide(root).changes
+    }
+    found = score(world, changes, small, "evaluate")
+    add_line(root, use)
+    return SelfTest.model_validate({"freeze": freeze.entries(root)[-1].freeze, **found})
+
+
+def rehearse(settings: Settings, split: str) -> dict[str, Any]:
+    """The same steps on dev or invented people. The result has another shape on purpose, so
+    that nothing can take it for the report."""
+    world = (
+        pipeline.invented_world(settings)
+        if split == "invented"
+        else pipeline.load_world(settings, ("dev", "calibrate"))
+    )
+    changes = registry()
+    small = dict.fromkeys((change.id for change in changes), None)
+    people = "evaluate" if split == "invented" else "dev"
+    return {"rehearsal": split, **score(world, changes, small, people)}
+
+
+# --------------------------------------------------------------------------------------
+# Commands
+# --------------------------------------------------------------------------------------
+
+
+def _json(record: Any) -> str:
+    row = record if isinstance(record, dict) else record.row()
+    return json.dumps(row, indent=2, sort_keys=True) + "\n"
+
+
+def _show(report: Mapping[str, Any]) -> None:
+    for row in report["changes"]:
+        marks = [
+            "written after the freeze" if row["after_freeze"] else "",
+            "breaks a rule" if row["breaks_rule"] else "",
+            "small effect" if row["small_effect"] else "",
+        ]
+        fired = f" by {row['rule_fired']}" if row["rule_fired"] else ""
+        notes = "; ".join(mark for mark in marks if mark)
+        print(f"{row['id']:<24} {row['kind']:<9} {row['result']}{fired}  {notes}".rstrip())
+    for met, line in targets(report):
+        print(f"{'PASS' if met else 'MISSED'}  {line}")
+
+
+def _run(settings: Settings, given: argparse.Namespace) -> int:
+    if given.split != "evaluate":
+        rehearsal = _json(rehearse(settings, given.split))
+        write_file(given.out, rehearsal)
+        _show(json.loads(rehearsal))
+        print(f"A rehearsal on {given.split} people, not a result.")
+        return 0
+    try:
+        report = run(settings, date=given.date, reason=given.reason)
+    except (NotReady, Uncommitted) as problem:
+        print(f"The self-test did not run.\n{problem}")
+        return 1
+    write_file(settings.root / SELFTEST, _json(report))
+    _show(report.row())
+    print(f"Wrote {SELFTEST} and one line in {PANEL_USE}. Commit both.")
+    return 0
+
+
+def _on_wide(settings: Settings, given: argparse.Namespace, fast: bool) -> int:
+    recorded = pipeline.load_world(settings, ("dev", "calibrate"))
+    lam = pipeline.calibrate(recorded, BASE)
+    world, changes = pipeline.load_wide(settings, recorded), registry()
+    draws = FAST_DRAWS if fast else None
+    if given.command == "wide":
+        name, text = WIDE, _json(wide_report(world, changes, lam, draws=draws))
+    else:
+        panels = FAST_PANELS if fast else PANELS
+        name = POWER
+        text = _json(power_report(world, changes, lam, panels=panels, draws=draws))
+    out = given.out or settings.root / name
+    write_file(out, text)
+    print(f"Wrote {out} for {len(changes)} changes.")
+    return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m evals.selftest")
+    commands = parser.add_subparsers(dest="command", required=True)
+    one = commands.add_parser("check", help="try one module on invented people")
+    one.add_argument("path", type=Path)
+    for name in ("wide", "power"):
+        table = commands.add_parser(name, help=f"write the {name} table")
+        table.add_argument("--out", type=Path, help="write here instead of the report")
+    scored = commands.add_parser("run", help="the verdict on every change")
+    scored.add_argument("--split", choices=["evaluate", "dev", "invented"], default="evaluate")
+    scored.add_argument("--out", type=Path, help="for a rehearsal: where to write")
+    scored.add_argument("--date", help="today's date, for evals/panel_use.jsonl")
+    scored.add_argument("--reason", default="M6b: self-test on the planted changes")
+    given = parser.parse_args(argv)
+    settings = load_settings()
+    if given.command == "check":
+        return check(settings, given.path)
+    fast = os.environ.get("MR_FAST") == "1"
+    if given.command != "run":
+        if fast and given.out is None:
+            parser.error("MR_FAST=1 gives reduced counts, which are no report: give --out")
+        return _on_wide(settings, given, fast)
+    rehearsal = given.split != "evaluate"
+    if rehearsal and (given.out is None or given.date is not None):
+        parser.error("a rehearsal needs --out and takes no --date")
+    if rehearsal and given.out.resolve().is_relative_to(settings.reports.resolve()):
+        parser.error("a rehearsal is not a report: write it outside reports/")
+    if not rehearsal and (given.date is None or given.out is not None):
+        parser.error("the scored run needs --date and always writes the report")
+    return _run(settings, given)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
