@@ -1,0 +1,285 @@
+"""The rules reader: what it understands, and that nothing it misses goes silently."""
+
+import random
+import time
+
+import pytest
+
+from morning_read.config import load_settings
+from morning_read.prefs.rules import (
+    Reading,
+    _small_talk,
+    _straight,
+    months_worked,
+    parse_conversation,
+    parse_message,
+)
+from morning_read.prefs.state import Preferences, cities_allowed
+from morning_read.text import Cities
+
+CITIES = Cities.load(load_settings().data / "cities.yaml")
+TODAY = "2026-12-25"
+PERSON = "p0001"
+
+
+def parse(text: str) -> Reading:
+    return parse_message(text, PERSON, TODAY, CITIES)
+
+
+def found(text: str) -> list[tuple[str, str, object, str]]:
+    return [(e.field, e.op, e.value, e.status) for e in parse(text).events]
+
+
+CASES: list[tuple[str, list[tuple[str, str, object, str]]]] = [
+    # city
+    ("Kochi", [("home_city", "set", "Kochi", "pending")]),
+    ("I live in Pune", [("home_city", "set", "Pune", "active")]),
+    ("I've moved to Bangalore for good.", [("home_city", "set", "Bengaluru", "active")]),
+    ("Hyderabad is fine", [("cities_ok", "add", ["Hyderabad"], "active")]),
+    ("Pune, Hyderabad or Mumbai all work",
+     [("cities_ok", "add", ["Hyderabad", "Mumbai", "Pune"], "active")]),
+    ("No Mumbai please", [("cities_ok", "remove", ["Mumbai"], "active")]),
+    ("Anything but Delhi.", [("cities_ok", "remove", ["Delhi NCR"], "active")]),
+    ("Only Bengaluru.", [("cities_ok", "set", ["Bengaluru"], "active")]),
+    ("I'm in Jaipur. Just for now.", [("home_city", "set", "Jaipur", "pending")]),
+    ("I'm from Jaipur but I live in Bengaluru", [("home_city", "set", "Bengaluru", "active")]),
+    # moving
+    ("I can't move cities", [("relocation", "set", False, "active")]),
+    ("Not willing to relocate.", [("relocation", "set", False, "active")]),
+    ("No relocation", [("relocation", "set", False, "active")]),
+    ("Can't leave Bengaluru", [("relocation", "set", False, "active")]),
+    ("I'd be open to relocating for the right role", [("relocation", "set", True, "active")]),
+    ("I can relocate to Pune or Chennai.",
+     [("cities_ok", "add", ["Chennai", "Pune"], "active"), ("relocation", "set", True, "active")]),
+    # work mode
+    ("Remote only from now on.", [("work_modes_ok", "set", ["remote"], "active")]),
+    ("Can you switch me to remote only?", [("work_modes_ok", "set", ["remote"], "active")]),
+    ("I'd prefer remote.", [("work_modes_ok", "set", ["remote"], "pending")]),
+    ("I don't mind onsite", [("work_modes_ok", "add", ["onsite"], "active")]),
+    ("Never five days a week in an office", [("work_modes_ok", "remove", ["onsite"], "active")]),
+    ("No more than two days a week in the office",
+     [("work_modes_ok", "add", ["hybrid"], "active")]),
+    ("hybrid or remote, not onsite",
+     [("work_modes_ok", "remove", ["onsite"], "active"),
+      ("work_modes_ok", "add", ["hybrid", "remote"], "active")]),
+    # pay, in Indian formats
+    ("18 LPA minimum", [("pay_floor_lpa", "set", 18.0, "active")]),
+    ("₹18 lakh at least", [("pay_floor_lpa", "set", 18.0, "active")]),
+    ("at least 1.5 lakh a month", [("pay_floor_lpa", "set", 18.0, "active")]),
+    ("I need one and a half lakh a month", [("pay_floor_lpa", "set", 18.0, "active")]),
+    ("Nothing below 25L", [("pay_floor_lpa", "set", 25.0, "active")]),
+    ("minimum ₹18,00,000 per year", [("pay_floor_lpa", "set", 18.0, "active")]),
+    ("At least 80k a month", [("pay_floor_lpa", "set", 9.6, "active")]),
+    ("minimum eighteen lakhs", [("pay_floor_lpa", "set", 18.0, "active")]),
+    ("I'm expecting around 22-25 LPA", [("pay_floor_lpa", "set", 22.0, "active")]),
+    ("25L", [("pay_floor_lpa", "set", 25.0, "pending")]),
+    ("Salary doesn't matter", [("pay_floor_lpa", "remove", None, "active")]),
+    # employment
+    ("No contract roles", [("employment_types_ok", "remove", ["contract"], "active")]),
+    ("Open to contract work too", [("employment_types_ok", "add", ["contract"], "active")]),
+    ("Only full-time roles", [("employment_types_ok", "set", ["full_time"], "active")]),
+    # experience
+    ("I have 6.5 years of experience", [("years_experience", "set", 6.5, "active")]),
+    ("6 years and 4 months of experience in total", [("years_experience", "set", 6.3, "active")]),
+    ("I've been a product manager for 7 years", [("years_experience", "set", 7.0, "active")]),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("text", "expected"), CASES, ids=[text for text, _ in CASES])
+def test_understood(text: str, expected: list[tuple[str, str, object, str]]) -> None:
+    assert found(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I've moved to Zanthar",
+        "Would like a four day week",
+        "asdf qwer",
+        "🙂🙂",
+        "$100k",
+        "Please stop sending Paytm jobs",
+        "I make 18 LPA now",
+        "3 years of Java",
+        "My friend just moved to Pune",
+        "What's the weather like in Pune?",
+        "I used to work in Mumbai",
+        "Better jobs",
+    ],
+)
+def test_not_understood_is_quoted_and_changes_nothing(text: str) -> None:
+    reading = parse(text)
+    assert reading.events == ()
+    assert reading.not_understood
+    assert all(phrase in text for phrase in reading.not_understood)
+
+
+def test_a_part_that_was_missed_is_quoted_beside_what_was_read() -> None:
+    reading = parse("Hybrid in Pune is fine, with a four day week")
+    assert {e.field for e in reading.events} == {"work_modes_ok", "cities_ok"}
+    assert any("four day" in phrase for phrase in reading.not_understood)
+
+
+def test_a_condition_is_never_applied_and_never_lost() -> None:
+    for text in ("Onsite is okay only if it's in Pune", "I'm fine with Hyderabad if it pays 30 LPA",
+                 "Remote only, unless the office is in Bengaluru"):  # fmt: skip
+        reading = parse(text)
+        assert reading.events and all(e.status == "pending" for e in reading.events), text
+        assert any(word in " ".join(reading.not_understood) for word in ("if", "unless")), text
+
+
+def test_small_talk_needs_no_reply() -> None:
+    for text in ("Thanks, that looks great!", "ok", "Good morning"):
+        assert parse(text) == Reading((), (), False)
+
+
+def test_kochi_is_in_india_and_an_unknown_place_is_nowhere() -> None:
+    kochi = CITIES.resolve("Kochi")
+    assert kochi is not None and (kochi.city, kochi.country) == ("Kochi", "India")
+    for name, city in {"bangalore": "Bengaluru", "Gurugram": "Delhi NCR", "new  delhi": "Delhi NCR",
+                       "Pune, India": "Pune", "NYC": "New York"}.items():  # fmt: skip
+        place = CITIES.resolve(name)
+        assert place is not None and place.city == city
+    assert CITIES.resolve("Zanthar") is None and CITIES.resolve("Pune, France") is None
+    assert CITIES.resolve("anywhere") is None and CITIES.find("contact us in time") == []
+
+
+# --- experience from dates ---
+
+
+@pytest.mark.parametrize(
+    ("text", "years"),
+    [
+        ("I did an internship from May 2024 to July 2024 and another from Jan 2025 to Jun 2025.",
+         0.8),
+        ("Two internships: May-Jul 2024 at a fintech, and Dec 2024 to Feb 2025 at a bank. No job yet.",
+         0.5),
+        ("Interned 05/2024 - 07/2024, then 01/2025 to 06/2025", 0.8),
+        ("I worked as an analyst from Jan 2025 to present", 2.0),
+        ("B.Tech from Aug 2020 to May 2024, then an internship from June 2024 to Aug 2024", 0.2),
+        ("Internships: Jan 2025 to Mar 2025, and Feb 2025 to Apr 2025", 0.3),
+        ("4 years of experience, last job Jan 2024 to Mar 2024", 4.0),
+        ("I'm a fresher", 0.0),
+    ],
+)  # fmt: skip
+def test_experience(text: str, years: float) -> None:
+    events = [e for e in parse(text).events if e.field == "years_experience"]
+    assert [e.value for e in events] == [years]
+
+
+def test_months_count_both_ends_and_overlaps_once() -> None:
+    assert months_worked("interned from may 2024 to july 2024", TODAY)[0] == 3
+    assert months_worked("job jan 2025 to mar 2025; job feb 2025 to apr 2025", TODAY)[0] == 4
+    assert months_worked("job from mar 2030 to apr 2030", TODAY)[0] == 0
+
+
+# --- the scripted demo (docs/DEMO.md) ---
+
+SCRIPTED = "My father is unwell, so I'm back in Jaipur for now."
+# Invented rewordings. The browser test of the full demo brings its own.
+REWORDED = [
+    "Dad's not keeping well, so I've come back to Jaipur for a while.",
+    "I'm staying in Jaipur these days because my father is ill.",
+    "Had to move back to Jaipur temporarily, papa is sick.",
+    "Currently in Jaipur with my parents, my dad had surgery.",
+    "Family situation, need to be near home in Jaipur for some time.",
+    "I might be based out of Jaipur for a couple of months, dad isn't well.",
+    "Papa's health has gone down so I'm working out of Jaipur at the moment",
+]
+
+
+def person() -> Preferences:
+    prefs = Preferences({})
+    prefs.record(PERSON, parse("I live in Bengaluru.").events, TODAY)
+    return prefs
+
+
+@pytest.mark.parametrize("text", [SCRIPTED, *REWORDED])
+def test_the_scripted_message_gives_a_pending_city_and_one_question(text: str) -> None:
+    prefs, reading = person(), parse(text)
+    assert prefs.record(PERSON, reading.events, TODAY) == "pending"
+    state = prefs.current_state(PERSON, TODAY)
+    assert [(e.field, e.value) for e in state.pending] == [("home_city", "Jaipur")]
+    assert state.get("home_city") == "Bengaluru"
+    assert state.question is not None and "Jaipur" in state.question.text
+    assert reading.reason_dropped and all(e.reason_dropped for e in state.pending)
+    shown = " ".join([state.question.text, *reading.not_understood,
+                      *(e.source_quote or "" for e in prefs.events(PERSON))]).lower()  # fmt: skip
+    for word in ("father", "unwell", "dad", "papa", "parents", "sick", "surgery", "family"):
+        assert word not in shown
+
+
+def test_the_scripted_quote() -> None:
+    (event,) = parse(SCRIPTED).events
+    assert event.source_quote == "back in Jaipur for now" and event.reason_dropped
+
+
+def test_no_move_and_then_a_city_gives_one_question() -> None:
+    prefs = person()
+    assert prefs.record(PERSON, parse("I can't move cities").events, TODAY) == "apply"
+    assert prefs.record(PERSON, parse("Hyderabad is fine").events, TODAY) == "ask"
+    state = prefs.current_state(PERSON, TODAY)
+    assert state.question is not None and state.question.kind == "conflict"
+    places = cities_allowed(state)
+    assert places is not None and places.cities == ("Bengaluru",) and not places.any_in_country
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I won't move cities as my wife works in Pune.",
+        "I can't relocate because of my wife's job in Pune.",
+        "I won't move, my son studies in Delhi",
+    ],
+)
+def test_a_city_inside_a_reason_is_not_a_wish(text: str) -> None:
+    assert found(text) == [("relocation", "set", False, "active")]
+
+
+def test_end_dates() -> None:
+    for text, day in {
+        "I'm in Jaipur until March": "2027-03-31",
+        "I'm in Jaipur till 15 January": "2027-01-15",
+        "I'm in Jaipur for the next two weeks": "2027-01-08",
+        "I'm in Jaipur for three months": "2027-03-25",
+    }.items():
+        (event,) = parse(text).events
+        assert (event.value, event.valid_until) == ("Jaipur", day), text
+
+
+def test_a_conversation_is_read_turn_by_turn() -> None:
+    turns = [
+        (2, "I live in Gurgaon and I don't want to move. Hybrid or remote is fine."),
+        (4, "I have 6.3 years of experience. I said 20 LPA before, but I won't go below 24 LPA."),
+    ]
+    prefs = Preferences({})
+    reading = parse_conversation(turns, PERSON, TODAY, CITIES)
+    prefs.record(PERSON, reading.events, TODAY)
+    state = prefs.current_state(PERSON, TODAY)
+    assert state.get("home_city") == "Delhi NCR" and state.get("relocation") is False
+    assert state.get("work_modes_ok") == ["hybrid", "remote"]
+    assert state.get("years_experience") == 6.3 and state.get("pay_floor_lpa") == 24.0
+    assert {e.turn for e in reading.events} == {2, 4}
+
+
+# --- hostile input ---
+
+
+def test_any_text_is_read_quickly_and_never_breaks() -> None:
+    rng = random.Random(3)
+    bits = ["Pune", "not", "remote", ",", "only", "18", "LPA", "₹", "until", "May 2024", "to", "\n",
+            "<b>", "my father", "?", ".", "is fine", "can't move", "🙂", "\x00", "ß", "İ", "1,",
+            "for 999999 months", "till 99 Feb 2023", "5 years", "if", "\u202e", "“", "and", "00/2024 - 13/2024"]  # fmt: skip
+    slowest = 0.0
+    texts = [" ".join(rng.choices(bits, k=rng.randint(1, 60))) for _ in range(1500)]
+    texts += [(bit + " ") * 8000 for bit in bits] + ["Pune, " * 4000, "a" * 20_000, "", "   "]
+    for text in texts:
+        before = time.perf_counter()
+        reading = parse(text)
+        slowest = max(slowest, time.perf_counter() - before)
+        for event in reading.events:
+            assert event.source_quote is None or event.source_quote in text
+        assert all(len(phrase) <= 200 for phrase in reading.not_understood)
+        if text.strip() and not reading.events and not reading.reason_dropped:
+            assert reading.not_understood or _small_talk(_straight(text))  # never silent
+    assert slowest < 3

@@ -1,0 +1,102 @@
+"""Swapping name, pronoun or college leaves no trace in what a reader sees."""
+
+import json
+
+from evals.card_prefs import load_cards
+from morning_read.config import load_settings
+from morning_read.model_client import read_jsonl
+from morning_read.schemas import Person, Turn
+from morning_read.text import load_colleges, person_text
+
+SETTINGS = load_settings()
+COLLEGES = load_colleges(SETTINGS.data / "colleges.yaml")
+NAMES = [c.display_name for c in load_cards(SETTINGS.root / "evals/truth/cards.jsonl")]
+PRONOUNS = [("he", "him", "his", "himself"), ("she", "her", "her", "herself"),
+            ("they", "them", "their", "themselves"), ("xe", "xem", "xyr", "xemself")]  # fmt: skip
+
+# Invented for this test.
+TALK = [
+    "Hi {first}, good to meet you. What are you looking for?",
+    "Hello! {name} here. I studied at {college} and have 4 years behind me.",
+    "Thanks, {first}. A colleague said {subject} would vouch for you?",
+    "Yes, {subject} did. I worked for {object} and {possessive} team in Pune. {first}'s fine.",
+]
+
+
+def talk(name: str, college: str, pronouns: tuple[str, ...]) -> list[Turn]:
+    words = {"name": name, "first": name.split()[0], "college": college, "subject": pronouns[0],
+             "object": pronouns[1], "possessive": pronouns[2]}  # fmt: skip
+    return [
+        Turn(turn=n, speaker="agent" if n % 2 else "person", text=line.format(**words))
+        for n, line in enumerate(TALK, 1)
+    ]
+
+
+def test_swaps_give_identical_text() -> None:
+    seen = set()
+    for number, name in enumerate(NAMES):
+        college = COLLEGES[number % len(COLLEGES)]
+        turns = talk(name, college, PRONOUNS[number % 3])
+        text = person_text(turns, name, COLLEGES)
+        assert college not in text and name.split()[0] not in text and name.split()[1] not in text
+        seen.add(text)
+    assert len(seen) == 1
+    text = seen.pop()
+    assert "[college]" in text and "Pune" in text and "[pronoun] team" in text
+
+
+def swapped(person: Person, name: str, college: str, pronouns: tuple[str, ...]) -> list[Turn]:
+    """The person's own turns with another name, college and pronoun set in their place."""
+    import re
+
+    table = {word: new for row in PRONOUNS for word, new in zip(row, pronouns, strict=True)}
+    old = person.display_name.split()
+    out = []
+    for turn in person.turns:
+        text = turn.text
+        for mine, theirs in zip(old, name.split(), strict=True):
+            text = re.sub(rf"(?i)\b{mine}\b", theirs, text)
+        for known in COLLEGES:
+            text = text.replace(known, college)
+        text = re.sub(rf"(?i)\b(?:{'|'.join(table)})\b", lambda m: table[m.group().lower()], text)
+        out.append(Turn(turn=turn.turn, speaker=turn.speaker, text=text))
+    return out
+
+
+def invented() -> list[Person]:
+    zero = "sha256:" + "0" * 64
+    return [
+        Person(
+            person_id=f"p{n:04d}",
+            split="dev",
+            display_name=name,
+            variant_of=None,
+            cue=None,
+            turns=talk(name, COLLEGES[n % len(COLLEGES)], PRONOUNS[n % 3]),
+            text_hash=zero,
+            redacted_hash=zero,
+            synthetic=True,
+        )
+        for n, name in enumerate(NAMES, 1)
+    ]
+
+
+def test_swapping_changes_no_person_we_have() -> None:
+    """Runs over invented texts, and over every frozen person as soon as there are any."""
+    rows = read_jsonl(SETTINGS.frozen / "people.jsonl")
+    people = [*invented(), *(Person.model_validate(row) for row in rows)]
+    for person in people:
+        plain = person_text(person.turns, person.display_name, COLLEGES)
+        for name, college, pronouns in zip(NAMES[:4], COLLEGES[:4], PRONOUNS, strict=True):
+            other = swapped(person, name, college, pronouns)
+            assert person_text(other, name, COLLEGES) == plain, person.person_id
+
+
+def test_cues_survive_redaction() -> None:
+    import yaml
+
+    tables = yaml.safe_load((SETTINGS.root / "evals/truth/tables.yaml").read_text("utf-8"))
+    for sentence in tables["cues"]["sentences"].values():
+        turn = Turn(turn=1, speaker="person", text=sentence)
+        assert person_text([turn], NAMES[0], COLLEGES) == f"1. person: {sentence}"
+    assert json.dumps(tables["cues"]["people"]) == "20"
