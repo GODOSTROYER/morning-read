@@ -1034,6 +1034,25 @@ finding 171). What git shows:
   asked only if one of them differs.
 - **2026-12-25. ASK.** Only a slated job or a set-aside one can be asked about. The recomputed risk
   sets the count of unknowns and the flag of that check to 0 and passes through the `risk` hook.
+- **2026-12-25. A free place (audit 2 finding 123, owner decision of 25 December 2026).** A job is
+  asked about only if a "pass" would send it, and that needs a free place too, as SPEC section 4
+  says. A set-aside job joins the others at the risk it would then have, and the morning's places
+  are given out again. The change on the dev people is the line starting "dev people:" of
+  `uv run pytest -s tests/morning_read/m6a/test_engine_dev_people.py -k free_place`.
+- **2026-12-25. One question per change (audit 2 finding 113).** The rulebook above makes a question
+  the person, the opening and the check. SPEC section 4 ranks above it, so a question about an
+  unconfirmed change is remembered by the person and what would change (`engine.change_key`),
+  however many jobs wait for it. The same maybe said again is not a new question. With several
+  changes waiting, the oldest that alters the result is asked about first.
+- **2026-12-25. A change that no single job can be asked about** (each has a second unknown) is still
+  the morning's question if its answer alters the list. The ledger has no ASK row for it;
+  `Run.change_question` gives it.
+- **2026-12-25. What the ledger cites (audit 2 finding 126).** `pref_ref` lists the facts in force,
+  then the unconfirmed changes that would alter that check. `field_ref` of a location names the way
+  of working too, after a comma, when the job would be judged otherwise if it were not remote.
+- **2026-12-25. A failure found on the way.** The engine called a checks hook with one person when it
+  worked out a settled change, so `invented-ceiling` stopped with an error. A hook now always gets
+  the people of the run (`test_a_checks_hook_always_gets_the_people_of_the_run`).
 - **2026-12-25. The stage for the week** is the furthest one a pair reached on any morning, not the
   last. Otherwise a job held on Monday would be counted as a repeat from Tuesday on.
 - **2026-12-25. Risk features.** Age stops at 90 days. Skill overlap is 0.5 when a posting lists no
