@@ -505,6 +505,53 @@ where they differ, and both implementations follow them.
 
 ## M7
 
+### Planted pairs, judge prompt and judge quality
+
+- **2026-12-25. A planted answer follows from facts drawn by code, before any word is written.**
+  `evals/planted.py` draws 16 new people and ten postings for each. Clear bad pairs have one fault
+  and no other: location, work mode, pay and experience 9 each; employment type, role family and
+  excluded company 8 each. Close calls: good are 10 short by 0.2 to 0.9 years for people who want a
+  stretch, 4 against a mere preference, 3 where only the top of the pay range reaches the floor,
+  3 with no pay stated for people who said they want to see those. Bad are 10 short for people who
+  want a steady fit, 4 with the top of the pay range just under the floor, 3 junior roles, 3 with
+  more office days than the person accepts. A test runs `evals/score.py` over the facts and gets
+  the known answer on every clear pair.
+- **2026-12-25. The writer of a posting never sees the person.** A posting brief holds only the
+  facts of the job, so the text cannot hint at the answer. The person's words come from 16 more
+  items of the same task and role, one chat each, used for all ten pairs of that person. That makes
+  176 items in 9 packs (16 chats; 8 packs of 20 postings) where DATA section 7 counts 160 in 8.
+- **2026-12-25. `write_planted` answers have a new shape, schema version 2.** `person_text` or
+  `posting_text`, and null for the other. `why_known` is gone from the answer: code knows why, and
+  a writer who was asked for it would learn what is tested. Nothing had been recorded in the old
+  shape. `evals/planted.jsonl` keeps the shape of SCHEMAS section 3.
+- **2026-12-25. Limits in planted chats are said more firmly than in the 240 conversations**
+  ("only that kind of work", "not even slightly more"), so that the words settle every answer.
+  Planted pairs may therefore be easier than real ones, and the judge's measured error a little
+  low. `/limits` should say so.
+- **2026-12-25. Planted postings are 420 to 900 words.** The median of the corpus is 856. Longer
+  ones would make a pack of 20 very long to write.
+- **2026-12-25. A planted posting ends with the lines "Title:" and "Location:",** as the
+  `posting_text` of `read_posting` does. Judge items for real openings should use the same block
+  (`fields.read.Posting.block`), or planted ones would stand out.
+- **2026-12-25. The freeze check** (`evals/freeze_planted.py`) wants every fact in the exact words of
+  the brief, whatever the case and dashes. It refuses other cities, countries, years, pay, ways of
+  working and real companies, words that hint at an answer, and a length outside 0.6 to 1.7 times
+  what was asked. Run `check` before `mr packs import`, while a pack can still be answered again.
+- **2026-12-25. Repeats are drawn as 20 people with 5 pairs each,** not 100 single pairs, which
+  would need nearly 100 packs of one posting. They come from the pairs of groups 5 and 6 that are
+  within the cap. The kappa therefore rests on 20 people.
+- **2026-12-25. The cap.** Within a group, pairs are kept in a seeded order that depends on the pair
+  alone, so the cut falls at random and does not move when later groups are added. A pair is asked
+  once, in its lowest group. A pair whose text is no longer on the disk is counted and left out.
+- **2026-12-25. `cannot_tell` or no answer on a planted pair counts as wrong,** for good and bad pairs
+  alike. That is the cautious reading: it can only lower specificity and sensitivity. Pairs
+  without two grades are left out of the kappa and counted.
+- **2026-12-25. Wording.** EVAL_PLAN section 4 adds the suffix with a "+" to four of the six rows and
+  also says "always". For "Not a meaningful test" and "dominated by judge error" the words of the
+  table stay as they are and the suffix follows as its own sentence. If the judge fails the clear
+  set (section 2.3, last row), that comes before every row and no rate is shown. A gate that kept
+  as many good sends as the similarity cut-off is not "fewer". Intervals print as "[5.2% to 11.3%]".
+
 ## M8
 
 ## M9
