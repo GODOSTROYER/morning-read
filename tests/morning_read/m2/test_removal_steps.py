@@ -1,0 +1,203 @@
+"""The steps after `mr remove`, as printed and as documented, run on a throwaway copy.
+
+The copy is a repository of its own with the tracked files as they stand here. No step scores the
+evaluation people: after a scored run the test stops where the new scored run would begin.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from evals import after_removal, inputs
+from evals.panel_use import NO_POLICY
+from morning_read import cli, corpus
+from morning_read.config import Settings
+from tests.morning_read.m2.test_corpus import captured
+
+ROOT = Path(__file__).resolve().parents[3]
+FITTED = ("policies/risk@1.json", "evals/measured_variances.json")
+COUNTED = ("reports/fields.json", "reports/label_rates_dev.json")
+KEPT = (*FITTED, "reports/power.json", "reports/wide.json", "reports/selftest.json")
+FRESH = {
+    "reports/fields.json": "m4/test_corpus_fields.py::test_the_committed_report_is_what_the_files_give",
+    "reports/label_rates_dev.json": "m6a/test_pipeline_real.py::test_the_committed_label_rates_are_counted_again",
+    "policies/risk@1.json": "m6a/test_pipeline_real.py::test_the_committed_risk_model_is_a_fresh_fit",
+    "evals/measured_variances.json": "m6a/test_pipeline_real.py::test_the_committed_variances_are_measured_again",
+}
+"""The tests that compare a committed file with a fresh computation from the frozen files."""
+
+
+def use(policy: str, commit: str = "abc1234") -> str:
+    row = {"commit": commit, "date": "2026-12-26", "label_source": "code", "policy": policy}
+    return json.dumps({**row, "reason": "Invented for a test"}) + "\n"
+
+
+# --------------------------------------------------------------------------------------
+# What is printed
+# --------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("uses", "scored"),
+    [(None, False), ("", False), (use(NO_POLICY), False), (use("base"), True),
+     (use("base") + use(NO_POLICY), True)],
+)  # fmt: skip
+def test_a_scored_run_is_a_use_of_the_people_with_a_policy(
+    tmp_path: Path, uses: str | None, scored: bool
+) -> None:
+    (tmp_path / "evals").mkdir()
+    if uses is not None:
+        (tmp_path / "evals" / "panel_use.jsonl").write_text(uses)
+    assert corpus.scored(Settings(tmp_path)) is scored
+
+
+def printed(root: Path, monkeypatch: pytest.MonkeyPatch, uses: str) -> str:
+    captured(root)
+    (root / "evals").mkdir(exist_ok=True)
+    (root / "evals" / "panel_use.jsonl").write_text(uses)
+    monkeypatch.setenv("MR_ROOT", str(root))
+    result = CliRunner().invoke(cli.app, ["remove", "--opening", "lever:tools:job-1"])
+    assert result.exit_code == 0, result.output
+    return result.output
+
+
+def in_order(text: str, *pieces: str) -> bool:
+    places = [text.find(piece) for piece in pieces]
+    return -1 not in places and places == sorted(places)
+
+
+def test_before_a_scored_run_everything_is_fitted_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = printed(tmp_path, monkeypatch, use(NO_POLICY))
+    assert "No scored run exists" in text and "also after the freeze" in text
+    assert in_order(text, "commit", "make after-removal", "make sim", "make report", "make check")
+    assert all(name in text for name in (*FITTED, *COUNTED, "reports/power.json"))
+    assert "keep" not in text.lower()
+
+
+def test_after_a_scored_run_nothing_is_fitted_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = printed(tmp_path, monkeypatch, use("base"))
+    assert "A scored run exists" in text and "make sim" not in text
+    again, kept = text.split("Keep as scored")
+    assert all(name in again for name in COUNTED) and not any(name in again for name in KEPT)
+    assert all(name in kept for name in KEPT) and "threshold" in kept
+    assert in_order(text, "commit", "make after-removal", "new scored run", "make check")
+
+
+def test_the_steps_that_run_are_those_of_the_case() -> None:
+    names = [" ".join(step) for step in after_removal.steps(scored=False, wide=True)]
+    fit, measure = "evals.pipeline fit-risk", "evals.pipeline variances"
+    assert in_order("\n".join(names), "evals.build_labels", fit, measure, "evals.selftest wide")
+    after = [" ".join(step) for step in after_removal.steps(scored=True, wide=True)]
+    assert after == [name for name in names if "pipeline" not in name and "selftest" not in name]
+    assert not any("selftest" in " ".join(s) for s in after_removal.steps(scored=False, wide=False))
+
+
+def test_make_runs_them() -> None:
+    done = subprocess.run(
+        ["make", "-n", "after-removal"], cwd=ROOT, capture_output=True, text=True, check=True
+    )
+    assert "python -m evals.after_removal" in done.stdout
+
+
+# --------------------------------------------------------------------------------------
+# What happens, on a copy of the real files
+# --------------------------------------------------------------------------------------
+
+
+def git(root: Path, *args: str) -> str:
+    identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "gc.auto=0"]
+    command = ["git", *identity, "-c", "commit.gpgsign=false", *args]
+    return subprocess.run(command, cwd=root, check=True, capture_output=True, text=True).stdout
+
+
+def python(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("MR_", "GIT_"))}
+    env |= {"MR_ROOT": str(root), "PYTHONPATH": os.pathsep.join([str(root / "src"), str(root)])}
+    return subprocess.run(
+        [sys.executable, *args], cwd=root, env=env, capture_output=True, text=True
+    )
+
+
+SCORED = ("reports/report.json", "reports/selftest.json", "reports/wide.json")
+
+
+def copy(root: Path, scored: bool) -> Path:
+    """The tracked files as they stand, committed, as before any scored run or as after one.
+
+    The scored run is invented: a line in the record of use, and a report that holds only the
+    hashes of its inputs. That is what tells the two cases apart.
+    """
+    for name in git(ROOT, "ls-files", "-z").split("\0"):
+        if name and (ROOT / name).is_file():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ROOT / name, root / name)
+    for name in SCORED:
+        (root / name).unlink(missing_ok=True)
+    record = root / "evals" / "panel_use.jsonl"
+    earlier = [x for x in record.read_text().splitlines() if json.loads(x)["policy"] == NO_POLICY]
+    record.write_text("".join(f"{line}\n" for line in earlier))
+    git(root, "init", "-q")
+    git(root, "add", "-A")  # the copy holds nothing but tracked files
+    git(root, "commit", "-q", "-m", "before")
+    if scored:
+        commit = git(root, "rev-parse", "--short=7", "HEAD").strip()
+        record.write_text(record.read_text() + use("base", commit))
+        report = {"scored": {"input_hashes": inputs.hashes(root, inputs.SCORED)}, "metrics": []}
+        (root / "reports" / "report.json").write_text(json.dumps(report))
+        git(root, "add", "--", "reports/report.json")
+        git(root, "commit", "-q", "-am", "a scored run")
+    return root
+
+
+def fresh(root: Path) -> set[str]:
+    """The files that are as a fresh computation gives them, by the suite's own tests."""
+    tests = {name: f"tests/morning_read/{test}" for name, test in FRESH.items()}
+    done = python(root, "-m", "pytest", "-q", "-rA", "-p", "no:cacheprovider", *tests.values())
+    passed = {name for name, test in tests.items() if f"PASSED {test}" in done.stdout}
+    failed = {name for name, test in tests.items() if f"FAILED {test}" in done.stdout}
+    assert passed | failed == set(tests), done.stdout + done.stderr
+    return passed
+
+
+def commit_all(root: Path, message: str) -> None:
+    """Every changed file is one that git had before: a step leaves nothing new behind."""
+    status = git(root, "status", "--porcelain").splitlines()
+    assert not [line for line in status if line.startswith("??")], status
+    git(root, "commit", "-q", "-am", message)
+
+
+@pytest.mark.parametrize("scored", [False, True], ids=["before scoring", "after scoring"])
+def test_the_documented_steps_leave_no_stale_file(tmp_path: Path, scored: bool) -> None:
+    root = copy(tmp_path, scored)
+    before = {name: (root / name).read_bytes() for name in FITTED}
+    # A posting that people of the fit were offered, so that its removal moves the model.
+    ids = {row.opening_id for row in corpus.read_openings(Settings(root))}
+    choice = ("greenhouse:coupang:8490825", "greenhouse:okta:7831189")
+    opening = next(name for name in choice if name in ids)
+    done = python(root, "-m", "morning_read.cli", "remove", "--opening", opening)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert ("Keep as scored" in done.stdout) is scored
+    commit_all(root, "removal")
+    assert inputs.removed_after_scoring(root) == ((opening,) if scored else ())
+    stale = set(FRESH) - fresh(root)
+    assert stale == (set(COUNTED) if scored else set(FRESH))  # else this test shows nothing
+
+    done = python(root, "-m", "evals.after_removal")
+    assert done.returncode == 0, done.stdout + done.stderr
+    commit_all(root, "made again")
+    assert fresh(root) == set(FRESH)
+    assert {name: (root / name).read_bytes() for name in FITTED if scored} == (
+        before if scored else {}
+    )
+    done = python(root, "-m", "morning_read.cli", "corpus-verify")
+    assert done.returncode == 0, done.stdout
