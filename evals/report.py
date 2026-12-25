@@ -355,7 +355,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     settings = load_settings()
     try:
         made = rebuild(settings)
-    except (Changed, run.PlanProblem) as error:
+    except (Changed, run.NotReady) as error:
         print(f"not rebuilt: {error}")
         return 1
     write(settings, made, asked.out)

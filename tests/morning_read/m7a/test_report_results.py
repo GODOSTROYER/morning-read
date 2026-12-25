@@ -121,7 +121,7 @@ def test_the_sample_is_stored_once_and_not_after_a_packet_exists(
     assert real.sample is not None
     another = replace(real, sample=real.sample.model_copy(update={"seed": 1}))
     said = run.keep_sample(settings, another)
-    assert "another draw and was not replaced" in said and "delete the file" in said
+    assert "stays as it is" in said and "After a removal" in said
     assert path.read_bytes() == first
     packet.key_path(settings).parent.mkdir(parents=True)
     packet.key_path(settings).write_text("{}", "utf-8")

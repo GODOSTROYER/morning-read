@@ -14,13 +14,13 @@ import numpy as np
 
 from evals import judge_quality, labels_sample
 from evals import metrics as m
-from evals.judge_labels import Judge
+from evals.judge_labels import Judge, NotReady
 from evals.metrics import Rows, Sends
 from evals.pipeline import World
 from evals.scored import NEW, Draws, Scored, bad_table
 from morning_read import replay, stats
 from morning_read.config import SEED
-from morning_read.labels.packet import PLANNED, Slot
+from morning_read.labels.packet import PLANNED, Sample, Slot
 from morning_read.schemas import HumanGrade, LabelSource, MetricRow
 
 CALLS: Final = judge_quality.CALLS
@@ -198,26 +198,41 @@ def collected(grades: Sequence[HumanGrade]) -> int:
     return len({row.slot_id for row in grades if row.is_primary})
 
 
-def human_rows(world: World, scored: Scored, grades: Sequence[HumanGrade], draws: Draws) -> Rows:
+class DrawProblem(NotReady, ValueError):
+    """The grades of people do not belong to the draw at hand."""
+
+
+def human_rows(
+    world: World,
+    scored: Scored,
+    grades: Sequence[HumanGrade],
+    draws: Draws,
+    drawn: Sample | None = None,
+) -> Rows:
     """Numbers 3 and 4 from people's grades alone, and combined with the judge's. The judge alone
     is the `full` row of the same id.
 
-    The draw is repeated, so what was asked and never came back is known. The estimates use the
-    returned grades, weighted up to stand for all the drawn ones (EVAL_PLAN section 2.4, "Grades
-    that never come back"). Neither sample has strata, so there is one factor for each. The
-    counts drawn, returned and lost stand beside every result.
+    `drawn` is the stored draw. It stays as it was when an employer has a posting removed and the
+    jobs sent change: a slot that no longer fits these runs is lost, never good. The estimates use
+    the returned grades, weighted up to stand for all the drawn ones (EVAL_PLAN section 2.4,
+    "Grades that never come back"). Neither sample has strata, so there is one factor for each.
+    The counts drawn, returned and lost stand beside every result.
     """
     sources: tuple[LabelSource, ...] = ("human", "combined")
     told = f"model-judged; human labels {collected(grades)} of {PLANNED} planned"
     if not grades:
         return blanks(HUMAN_ROWS, sources, "not_run", told)
-    sample = labels_sample.from_runs(scored.old, scored.new, scored.found, synthetic=False)
+    sample = drawn or labels_sample.from_runs(scored.old, scored.new, scored.found, synthetic=False)
     slots = {slot.slot_id: slot for slot in sample.slots}
     primary = {row.slot_id: row for row in grades if row.is_primary}
     for slot_id, row in primary.items():
         slot = slots.get(slot_id)
         if slot is None or any(getattr(slot, name) != getattr(row, name) for name in _DRAWN):
-            raise ValueError(f"human label {slot_id} was drawn from other runs than these")
+            raise DrawProblem(
+                f"human label {slot_id} was drawn from other runs than these, or evals/human/ and "
+                "evals/label_sample.json do not belong together; restore both from git. "
+                "See 'After a removal' in docs/HANDOVER.md"
+            )
 
     found = _h1(world, scored, sample.slots, primary, draws)
     found |= _h2(scored, sample.slots, primary, draws)
@@ -264,6 +279,12 @@ class Counts:
     drawn: int = 0
     lost: int = 0
     """A morning is lost if any of its grades is, since then the whole morning is unknown."""
+    changed: int = 0
+    """Of the lost: the runs no longer send these jobs, or no longer change this pair."""
+    silent: int = 0
+    """Of the lost: nothing at all came back from the main rater, or it was withdrawn."""
+    raters: frozenset[str] = frozenset()
+    """The main raters with any grade."""
     unseen: int = 0
     """Graded without the whole posting text, so left out as well."""
 
@@ -274,20 +295,35 @@ class Counts:
     @property
     def text(self) -> str:
         said = f"human grades: {self.drawn} {self.unit} drawn, {self.drawn - self.lost} returned, {self.lost} lost"
+        other = self.lost - self.changed - self.silent
+        why = [
+            (self.changed, "because a posting was removed or the jobs sent changed"),
+            (self.silent, "because a rater withdrew or sent nothing"),
+            (other, "because one grade was not sent or its posting text was gone"),
+        ]
+        if self.lost:
+            said += f" ({', '.join(f'{n} {words}' for n, words in why if n)})"
         if self.unseen:
             said += f"; {self.unseen} returned without the full posting text and left out"
         if self.used < self.drawn:
             said += "; the others are weighted to stand for all that were drawn"
         return said
 
-    def read(self, rows: Iterable[HumanGrade | None]) -> bool | None:
+    def gone(self) -> None:
+        """A unit that these runs do not have any more."""
+        self.drawn += 1
+        self.lost += 1
+        self.changed += 1
+
+    def read(self, slots: Sequence[Slot], primary: Mapping[str, HumanGrade]) -> bool | None:
         """Whether any of a unit's grades is bad, or None if the unit cannot be used.
         `cannot_tell` counts as bad, as it does for the judge."""
         self.drawn += 1
-        given = list(rows)
+        given = [primary.get(slot.slot_id) for slot in slots]
         whole = [row for row in given if row is not None]
         if len(whole) < len(given):
             self.lost += 1
+            self.silent += any(slot.primary not in self.raters for slot in slots)
             return None
         if not all(row.saw_full_text for row in whole):
             self.unseen += 1
@@ -316,12 +352,21 @@ def _h1(
     judged = (sends.sent & bad).any(axis=2)[person, morning].astype(np.float64)
     human, chance = np.full(len(person), np.nan), np.ones(len(person))
     was_drawn = np.zeros(len(person), dtype=np.bool_)
-    counts = Counts("mornings")
+    counts = Counts("mornings", raters=frozenset(row.rater for row in primary.values()))
+    openings = world.scene.corpus.opening_ids
+    here = {(scored.ids[p], day) for p, day in zip(person.tolist(), morning.tolist(), strict=True)}
+    for at in sorted(drawn.keys() - here):  # nothing is sent then any more: a known empty morning
+        del drawn[at]
+        counts.gone()
     for n, (p, day) in enumerate(zip(person.tolist(), morning.tolist(), strict=True)):
         asked = drawn.get((scored.ids[p], day))
         if asked:
             was_drawn[n], chance[n] = True, asked[0].inclusion_prob
-            answer = counts.read(primary.get(slot.slot_id) for slot in asked)
+            now = {openings[o] for o in sends.openings[p, day][sends.sent[p, day]].tolist()}
+            if now != {slot.opening_id for slot in asked}:
+                counts.gone()
+                continue
+            answer = counts.read(asked, primary)
             human[n] = np.nan if answer is None else answer
     if not counts.used:
         return {"bad_morning_rate": (None, counts)}
@@ -340,12 +385,14 @@ def _h2(
     drawn = {(slot.person_id, slot.opening_id): slot for slot in slots if slot.sample == "H2"}
     human, chance = np.full(len(changes), np.nan), np.ones(len(changes))
     was_drawn = np.zeros(len(changes), dtype=np.bool_)
-    counts = Counts("changed jobs")
+    counts = Counts("changed jobs", raters=frozenset(row.rater for row in primary.values()))
+    for _ in drawn.keys() - {(change.person_id, change.opening_id) for change in changes}:
+        counts.gone()
     for n, change in enumerate(changes):
         slot = drawn.get((change.person_id, change.opening_id))
         if slot is not None:
             was_drawn[n], chance[n] = True, slot.inclusion_prob
-            answer = counts.read([primary.get(slot.slot_id)])
+            answer = counts.read([slot], primary)
             human[n] = np.nan if answer is None else answer
     if not counts.used:
         return dict.fromkeys((f"d_bad:{NEW}", f"d_good:{NEW}"), (None, counts))

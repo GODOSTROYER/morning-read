@@ -26,6 +26,10 @@ PLANTED_GROUP, REMOVED_GROUP, CUE_GROUP = 1, 3, 4
 Pair = tuple[str, str]
 
 
+class NotReady(RuntimeError):
+    """An input is missing or does not fit the others. Commands print the message and stop."""
+
+
 class SyntheticRefused(ValueError):
     """Made-up labels, or numbers made from them, were about to be kept as real ones."""
 
@@ -93,11 +97,14 @@ def from_answers(
 
 
 def full_table(world: World, judge: Judge) -> replay.Labels:
-    """`[people, openings]` of `full` labels. People who are not in this world are skipped."""
+    """`[people, openings]` of `full` labels. People and openings that are not in this world are
+    skipped: an employer may have had a posting removed after it was judged."""
     named = {
         pair: made
         for pair, answer in judge.grades.items()
-        if pair[0] in world.scene.panel.index_of and (made := call(answer)) != "missing"
+        if pair[0] in world.scene.panel.index_of
+        and pair[1] in world.scene.corpus.index_of
+        and (made := call(answer)) != "missing"
     }
     table = replay.label_table(world.scene, named)
     return np.where(world.plainly_bad, replay.BAD, table).astype(np.int8)

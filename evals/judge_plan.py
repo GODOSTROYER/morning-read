@@ -23,7 +23,7 @@ import numpy as np
 from evals import judge_items, pipeline, planted
 from evals.freeze_planted import PLANTED
 from evals.judge_items import CAP, GROUPS, Asked, JudgeWork, Pair, PostingText
-from evals.judge_labels import CUE_GROUP, REMOVED_GROUP, Judge, from_answers
+from evals.judge_labels import CUE_GROUP, REMOVED_GROUP, Judge, NotReady, from_answers
 from evals.panel_use import Uncommitted, scored_commit
 from evals.pipeline import World
 from morning_read import engine
@@ -55,7 +55,7 @@ SLATES: Final[Mapping[int, tuple[str, tuple[str, ...]]]] = {
 Row = tuple[int, str, str]
 
 
-class PlanProblem(RuntimeError):
+class PlanProblem(NotReady):
     """The plan is missing, or does not fit the files it was drawn from."""
 
 
@@ -444,7 +444,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(save(settings, plan))
         else:
             print(write_work(settings, first=asked.first))
-    except (PlanProblem, Uncommitted, pipeline.NotFrozen, FileNotFoundError) as error:
+    except (NotReady, Uncommitted, pipeline.NotFrozen, FileNotFoundError) as error:
         print(f"not ready: {error}")
         return 1
     return 0

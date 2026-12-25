@@ -29,7 +29,7 @@ from evals import metrics as m
 from evals.effects import DESCRIPTIVE, comparison_record, effect_rows, empty
 from evals.freeze import FROZEN
 from evals.judge_labels import Judge, SyntheticRefused, judged_world
-from evals.judge_plan import PlanProblem as PlanProblem
+from evals.judge_labels import NotReady as NotReady
 from evals.judge_plan import load_judge
 from evals.judged import (
     HUMAN_ROWS,
@@ -419,12 +419,16 @@ def build(
     corpus_kind: str,
     judge: Judge | None = None,
     human: Sequence[HumanGrade] = (),
+    drawn: Sample | None = None,
     variants: Variants | None = None,
     others: Iterable[MetricRow] = (),
     selftest: SelfTest | None = None,
     draws: Draws = PUBLISHED,
 ) -> Contents:
     """The report on `people`, a split or a list of ids. `others` are rows from elsewhere.
+
+    `drawn` is the stored draw that `human` grades belong to. Without it the draw is made again
+    from the runs, which is the same one as long as nothing decided differently.
 
     With invented postings, or no judge, numbers 3 and 4 are `not_run` and all results are
     scored by code.
@@ -457,7 +461,7 @@ def build(
         full_quality = quality_rows(judged, main, draws, judge.quality)
         full_effects = effect_rows(judged, main, draws)
         rows += [*full_quality, *judge_rows(judge), *judged_rows(judged, main, judge, draws)]
-        rows += human_rows(judged, main, human, draws)
+        rows += human_rows(judged, main, human, draws, drawn)
         sample = labels_sample.from_runs(
             main.old, main.new, main.found, synthetic=world.name == "invented" or judge.synthetic
         )
@@ -573,36 +577,48 @@ def evaluation(settings: Settings) -> Contents:
     new result owes a line in `evals/panel_use.jsonl`."""
     from evals import components
 
+    human = grades.load(settings)
+    drawn = load_draw(settings) if human else None
     world = pipeline.load_world(settings, ("dev", "calibrate", "evaluate"))
     return build(
         world,
         "evaluate",
         corpus_kind=read_lock(settings).corpus_kind,
         judge=load_judge(settings),
-        human=grades.load(settings),
+        human=human,
+        drawn=drawn,
         variants=load_variants(settings),
         others=components.rows(settings),
         selftest=components.selftest(settings),
     )
 
 
+def load_draw(settings: Settings) -> Sample:
+    """The draw that the stored grades belong to. It is never made again."""
+    if not sample_path(settings).is_file():
+        raise NotReady(
+            "there are grades from people but no evals/label_sample.json to say what was drawn; "
+            "restore that file from git"
+        )
+    return read_sample(settings)
+
+
 def keep_sample(settings: Settings, made: Contents) -> str:
-    """Store the draw for `mr labels export`, once, after a run that the judge has graded. The
-    draw is a function of the runs and the seed, so a later report finds the same slots."""
+    """Store the draw for `mr labels export`, once, after a run that the judge has graded. A
+    stored draw stays, whatever later runs would have drawn."""
     if made.sample is None:
         return "no sample for human grades: the judge has not graded, or may not be used"
     if made.sample.synthetic:
         raise SyntheticRefused("slots of made-up people are never given to a rater")
-    if key_path(settings).exists() or grades.load(settings):
-        return "the sample for human grades is already in use and stays as it is"
     path = sample_path(settings)
     if path.is_file() and read_sample(settings) != made.sample:
         return (
-            f"WARNING: {path} holds another draw and was not replaced. The jobs sent have changed "
-            "since it was drawn. If pages went to raters, keep it: their grades fit only the old "
-            "draw, and this report cannot use them. If no page was ever sent, delete the file, "
-            "commit that, and run this command again"
+            f"{path} was drawn from earlier runs and stays as it is, because it records what was "
+            "drawn. Slots that no longer fit the jobs sent now count as lost, never as good. "
+            "See 'After a removal' in docs/HANDOVER.md"
         )
+    if key_path(settings).exists() or grades.load(settings):
+        return "the sample for human grades is already in use and stays as it is"
     return f"sample for human grades: {write_sample(settings, made.sample)}"
 
 
@@ -619,7 +635,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise pipeline.NotFrozen(f"{FROZEN} does not exist yet")
         commit = scored_commit(settings.root, SCORED)
         made = evaluation(settings)
-    except (PlanProblem, Uncommitted, pipeline.NotFrozen) as error:
+    except (NotReady, Uncommitted, pipeline.NotFrozen) as error:
         print(f"not ready: {error}")
         return 1
     date = asked.date or dt.datetime.now(dt.UTC).date().isoformat()

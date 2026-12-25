@@ -21,6 +21,7 @@ from morning_read.config import load_settings
 from morning_read.hashing import number
 from morning_read.labels.packet import Sample
 from morning_read.schemas import HumanGrade, JudgeGradeStored, PlantedPair
+from morning_read.world import Scene
 
 SETTINGS = load_settings({})
 DRAWS = Draws(fixed=200, recalibrated=30)
@@ -171,6 +172,27 @@ def human(asked: Asked240, **changes: Any) -> list[HumanGrade]:
         )
         for s in asked.sample.slots
     ]  # fmt: skip
+
+
+def after_removal(gone: Iterable[str]) -> World:
+    """The world as it would be had these openings never been captured."""
+    w, removed = world(), set(gone)
+    corpus = w.scene.corpus
+    keep = [n for n, opening_id in enumerate(corpus.opening_ids) if opening_id not in removed]
+    left = replace(
+        corpus,
+        openings=tuple(corpus.openings[n] for n in keep),
+        fields=tuple(corpus.fields[n] for n in keep),
+        live=corpus.live[:, keep],
+        disagree=corpus.disagree[keep],
+    )
+    return replace(
+        w,
+        scene=Scene(left, w.scene.panel),
+        labels={source: table[:, keep] for source, table in w.labels.items()},
+        plainly_bad=w.plainly_bad[:, keep],
+        _slates={},
+    )
 
 
 def without(judged: Judge, pairs: Iterable[Pair]) -> Judge:
