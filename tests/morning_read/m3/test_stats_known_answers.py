@@ -386,7 +386,7 @@ def test_a_drawn_row_without_a_grade_raises(estimator: Any) -> None:
     """A lost grade must not pass for "not drawn", which would count it as good."""
     rows: tuple[Any, ...] = ([0, 1, 2], [1, 0, 1], [1, NAN, NAN], [0.5] * 3, 3, 100, 1)
     assert estimator(*rows, drawn=[True, False, False]).human_only.estimate > 0
-    with pytest.raises(ValueError, match="1 drawn rows have no grade"):
+    with pytest.raises(ValueError, match="1 of 2 drawn rows have no grade"):
         estimator(*rows, drawn=[True, True, False])
     with pytest.raises(ValueError, match="not drawn"):
         estimator(*rows, drawn=[False, False, False])
@@ -419,3 +419,88 @@ def test_employers_with_changes() -> None:
     good[2, 4] = -1
     assert stats.employers_with_changes(bad, good) == 2
     assert stats.employers_with_changes(bad) == 1
+
+
+@pytest.mark.parametrize("estimator", [stats.h1_estimates, stats.h2_estimates])
+def test_naming_the_rule_uses_the_returned_grades_with_rescaled_weights(estimator: Any) -> None:
+    """Four of six rows drawn, each with chance 2/3, and one grade lost.
+
+    The three returned grades must stand for all four, so each counts as if drawn with chance
+    2/3 * 3/4 = 1/2. The rule must be named, and by its right name.
+    """
+    rows = ([0, 1, 2, 3, 4, 5], [1, 0, 1, 0, 1, 0])
+    human = [1, 0, 1, NAN, NAN, NAN]
+    drawn = [True] * 4 + [False] * 2
+    found = estimator(
+        *rows, human, [2 / 3] * 6, 6, 300, 1, drawn=drawn, lost_grades=stats.USE_RETURNED
+    )
+    same = estimator(*rows, human, [1 / 2] * 6, 6, 300, 1, drawn=[True] * 3 + [False] * 3)
+    assert (found.drawn, found.returned, found.lost) == (4, 3, 1)
+    assert (same.drawn, same.returned, same.lost) == (3, 3, 0)
+    for name in ("judge_only", "human_only", "combined"):
+        assert getattr(found, name).estimate == pytest.approx(getattr(same, name).estimate)
+        assert getattr(found, name).draws == pytest.approx(getattr(same, name).draws)
+    with pytest.raises(ValueError, match="rule"):
+        estimator(*rows, human, [2 / 3] * 6, 6, 300, 1, drawn=drawn, lost_grades="as_good")
+
+
+def test_the_rule_changes_nothing_when_no_grade_is_lost() -> None:
+    rows = ([0, 1, 2, 3], [1, 0, 1, 1], [1, 0, NAN, NAN], [0.5] * 4, 4, 200, 1)
+    drawn = [True, True, False, False]
+    plain = stats.h2_estimates(*rows, drawn=drawn)
+    named = stats.h2_estimates(*rows, drawn=drawn, lost_grades=stats.USE_RETURNED)
+    assert np.array_equal(plain.combined.draws, named.combined.draws)
+
+
+def test_lost_grades_are_made_up_for_within_their_own_stratum() -> None:
+    """Two strata of three pairs, all drawn. The first is all bad and loses two of its grades.
+
+    Within strata: 3 bad of 6. With one factor for all rows, 1 bad grade of 4 returned would
+    stand for 6 * 1/4 = 1.5 bad pairs.
+    """
+    rows = (list(range(6)), [0] * 6, [1, NAN, NAN, 0, 0, 0], [1.0] * 6, 6, 200, 1)
+    rule = {"drawn": [True] * 6, "lost_grades": stats.USE_RETURNED}
+    by_stratum = stats.h2_estimates(*rows, **rule, strata=["a", "a", "a", "b", "b", "b"])
+    assert by_stratum.human_only.estimate == pytest.approx(3 / 6)
+    assert stats.h2_estimates(*rows, **rule).human_only.estimate == pytest.approx(1.5 / 6)
+    with pytest.raises(ValueError, match="no grade came back"):
+        stats.h2_estimates(*rows, **rule, strata=["a", "b", "b", "a", "a", "a"])
+
+
+LOST_TOLERANCE = 0.01
+"""Fixed before the test below was first run. The audit found 14.9% estimated as about 10% by
+humans alone and as 13.3% combined when lost grades counted as good; one point is well under
+both errors. The mean over 200 datasets has an error of about 0.3 points."""
+
+
+def test_a_rater_who_withdraws_does_not_make_the_result_look_better() -> None:
+    """The audit's case: a true bad-morning rate of 14.9%, and one of three raters withdraws."""
+    truth, filled, n = 0.149, 0.68, 120
+    humans, combined, as_good = [], [], []
+    for index in range(200):
+        rng = np.random.default_rng((41, index))
+        # A morning with jobs is bad with chance 0.149 / 0.68, more often for some people.
+        chance = rng.beta(4.0, 4.0 * (filled / truth - 1.0), size=(n, 1))
+        full = rng.random((n, 5)) < filled
+        bad = rng.random((n, 5)) < chance
+        person, morning = np.nonzero(full)
+        judged = np.where(bad, rng.random((n, 5)) < 0.85, rng.random((n, 5)) < 0.05)
+        people = np.unique(person)
+        asked = rng.choice(people, size=min(93, len(people)), replace=False)
+        drawn = np.zeros(len(person), dtype=bool)
+        for who in asked:
+            drawn[rng.choice(np.flatnonzero(person == who))] = True
+        inclusion = len(asked) / len(people) / np.bincount(person, minlength=n)[person]
+        human = np.where(drawn, bad[person, morning], NAN).astype(float)
+        human[drawn & (rng.integers(0, 3, len(person)) == 0)] = NAN  # the first rater's rows
+        found = stats.h1_estimates(
+            person, judged[person, morning], human, inclusion, n, 50, index,
+            drawn=drawn, lost_grades=stats.USE_RETURNED,
+        )  # fmt: skip
+        assert found.lost > 0 and found.drawn == found.returned + found.lost == len(asked)
+        humans.append(found.human_only.estimate)
+        combined.append(found.combined.estimate)
+        as_good.append(np.nansum(human / inclusion) / (5 * n))
+    assert abs(np.mean(humans) - truth) < LOST_TOLERANCE
+    assert abs(np.mean(combined) - truth) < LOST_TOLERANCE
+    assert np.mean(as_good) < truth - 3 * LOST_TOLERANCE  # what the old code reported

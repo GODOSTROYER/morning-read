@@ -380,6 +380,32 @@ def test_published_facts_beside_the_gates(report: dict[str, Any]) -> None:
         assert words in text
 
 
+def test_h2_coverage_when_employers_vary_is_published(
+    report: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A quality target: it prints PASS or MISSED and does not fail the build (EVAL_PLAN 2.4)."""
+    for name in ("h2_harmless", "h2_bad_at_margin"):
+        found = report["assumptions"]["human_label_coverage"][f"{name}_employers_vary"]
+        assert found["datasets"] >= 0.99 * S.label_sets
+        assert found["target"] == 0.95
+        for row in ("humans_alone", "combined"):
+            assert found["result"][row] == ("PASS" if found[row] >= 0.95 else "MISSED")
+            with capsys.disabled():
+                print(f"\n{name}, employers vary, {row}: {found[row]:.1%}, target 95%: "
+                      f"{found['result'][row]}")  # fmt: skip
+
+
+def test_h2_datasets_with_varying_employers_differ_in_their_employers() -> None:
+    check = sim.LabelCheck("x", 0.2, 120, Case("harmless", 2.0), 0.1, True)
+    shares = [
+        sim.draw_employers(S, np.random.default_rng((S.seed, 8, sim.label_world(check, index))))
+        for index in range(12)
+    ]
+    assert len({employers.visible.tobytes() for employers in shares}) == 12
+    fixed = replace(check, new_employers=False)
+    assert len({sim.label_world(fixed, index) for index in range(12)}) == sim.LABEL_WORLDS
+
+
 def test_power_report_was_made_from_the_measured_settings() -> None:
     """Once M6a has measured the variances and `make sim` has run on them."""
     power = ROOT / "reports" / "power.json"
