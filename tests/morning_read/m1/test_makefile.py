@@ -33,20 +33,20 @@ def _folders(variable: str) -> list[str]:
     return line[1].split()
 
 
-def test_every_test_folder_is_listed_as_finished_or_not_finished() -> None:
+def test_every_test_folder_is_in_check_or_named_as_being_built() -> None:
     """A new folder cannot fall outside `make check` without anyone saying so."""
-    finished, unfinished = _folders("FINISHED"), _folders("UNFINISHED")
+    in_check, being_built = _folders("IN_CHECK"), _folders("BEING_BUILT")
     here = {path.parent.name for path in MAKEFILE.parent.glob("tests/morning_read/*/test_*.py")}
-    assert sorted(finished + unfinished) == sorted(here)
-    assert "r1" in finished
+    assert sorted(in_check + being_built) == sorted(here)
+    assert "r1" in in_check
 
 
-def test_check_runs_the_finished_folders_in_fast_mode() -> None:
+def test_check_runs_its_list_of_folders_in_fast_mode() -> None:
     done = subprocess.run(
         ["make", "-n", "check"], cwd=MAKEFILE.parent, capture_output=True, text=True, check=True
     )
     [run] = [line for line in done.stdout.splitlines() if "pytest" in line]
     assert "MR_FAST=1" in run
     assert re.findall(r"tests/morning_read\S*", run) == [
-        f"tests/morning_read/{name}" for name in _folders("FINISHED")
+        f"tests/morning_read/{name}" for name in _folders("IN_CHECK")
     ]

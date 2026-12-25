@@ -4,9 +4,11 @@ RUN := $(UV) run
 PYTEST := $(RUN) pytest -q
 T := tests/morning_read
 
-# Every folder under $(T) stands in one of these two lists. `check` runs the finished ones.
-FINISHED := m1 m2 m3 m4 m5 m6a m6b r1 m7a m7b m9
-UNFINISHED := m8
+# Every folder under $(T) stands in one of these two lists. `make check` runs IN_CHECK, which does
+# not mean accepted: a milestone is accepted by its own command (`make m6b`, `make m7a`, ...).
+# BEING_BUILT holds milestones whose tests are written before their code.
+IN_CHECK := m1 m2 m3 m4 m5 m6a m6b r1 m7a m7b m9
+BEING_BUILT := m8
 
 .PHONY: setup lint types check-license check-claims check \
         m1 m2 m3 m4 m5 m6a m6b m6 r1 m7a m7b m7 m8 m9 \
@@ -30,9 +32,9 @@ check-license:
 check-claims:
 	$(RUN) python scripts/check_claims.py
 
-# Quick pass over every finished milestone: under 5 minutes, reduced simulation counts.
+# Quick pass over the folders in IN_CHECK: under 5 minutes, reduced simulation counts.
 check: lint types check-license check-claims
-	MR_FAST=1 $(PYTEST) $(addprefix $(T)/,$(FINISHED))
+	MR_FAST=1 $(PYTEST) $(addprefix $(T)/,$(IN_CHECK))
 
 m1:
 	$(PYTEST) $(T)/m1
