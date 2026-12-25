@@ -81,6 +81,8 @@ MIN_RUN = 6
 """Quoted runs shorter than this on a page are not looked up."""
 # A hash of one repeated digit is a placeholder in an example, never a real posting.
 PLACEHOLDER = re.compile(r"^sha256:([0-9a-f])\1{63}$")
+# A fixture names each block by its hash, under the block's own name. A hash quotes nothing.
+HASH_REF = re.compile(r"^sha256:[0-9a-f]{64}$")
 
 
 @dataclass(frozen=True)
@@ -232,7 +234,7 @@ def quoted(record: dict[str, Any], keys: Iterable[str]) -> Iterator[tuple[str, s
         if isinstance(value, dict) and value.keys() <= FIELD_NAMES:
             value = list(value.values())
         for text in value if isinstance(value, list) else [value]:
-            if isinstance(text, str) and text.strip():
+            if isinstance(text, str) and text.strip() and not HASH_REF.match(text):
                 yield key, text
 
 

@@ -299,6 +299,23 @@ def passes(root: Path, capsys: pytest.CaptureFixture[str], files: dict[str, str]
     assert code == 0, out
 
 
+def test_a_hash_that_stands_for_posting_text_is_not_posting_text(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A fixture names its blocks by hash, under the block's name. A hash quotes nothing."""
+    row = {**FIXTURE, "input_refs": {"posting": HASH, "posting_text": "sha256:" + "5e" * 32}}
+    passes(repo, capsys, {"fixtures/read_posting/0.jsonl": lines(row)})
+
+
+def test_posting_text_under_a_reference_key_is_still_found(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    row = {**FIXTURE, "input_refs": {"posting": HASH, "posting_text": "Senior engineer in Pune"}}
+    commit(repo, {"fixtures/read_posting/0.jsonl": lines(row)})
+    code, out = run(repo, capsys)
+    assert code == 1 and "may hold only offsets" in out
+
+
 def test_spans_repeated_in_a_report_without_offsets_count_once(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
