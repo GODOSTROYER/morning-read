@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Would you send this job? ({{RATER}})</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #1d2430; --quiet: #525c6b; --paper: #f6f7f9; --card: #ffffff; --line: #c9d0d9;
+  --accent: #1f4f99; --accent-ink: #ffffff; --chosen: #e3ecfa; --notice: #fff4d6; --notice-ink: #5a4000;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.55 system-ui, sans-serif; }
+main { max-width: 1200px; margin: 0 auto; padding: 16px; }
+.sheet { max-width: 720px; margin: 0 auto; }
+h1 { font-size: 1.5rem; line-height: 1.25; }
+h2 { font-size: 1.15rem; }
+h3, h4, h5, h6 { font-size: 1rem; margin-bottom: 0; }
+button, .file { font: inherit; max-width: 100%; min-height: 44px; padding: 8px 16px; border: 1px solid var(--accent); border-radius: 6px;
+  background: var(--card); color: var(--accent); cursor: pointer; }
+button.main { background: var(--accent); color: var(--accent-ink); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0; }
+.agree { display: flex; gap: 12px; align-items: flex-start; margin: 16px 0; }
+.agree input { width: 24px; height: 24px; flex: none; }
+.bar { position: sticky; top: 0; z-index: 1; background: var(--card); border-bottom: 1px solid var(--line); }
+.bar div { max-width: 1200px; margin: 0 auto; padding: 8px 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.bar p { margin: 0; flex: 1 1 160px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 0 0 16px; min-width: 0; }
+.card h2 { margin-top: 0; }
+.words { white-space: pre-wrap; overflow-wrap: anywhere; }
+.grades { display: grid; gap: 8px; }
+.grades button { text-align: left; color: var(--ink); border-color: var(--line); }
+.grades button[aria-pressed="true"] { background: var(--chosen); border: 2px solid var(--accent); font-weight: 600; }
+.quiet { color: var(--quiet); }
+.notice { background: var(--notice); color: var(--notice-ink); border-radius: 6px; padding: 8px 16px; }
+#message { position: sticky; bottom: 8px; border: 1px solid var(--notice-ink); }
+#message:empty { visibility: hidden; padding: 0; border: 0; margin: 0; }
+h1:focus { outline: none; }
+@media (min-width: 960px) {
+  .pair { display: grid; grid-template-columns: 2fr 3fr; gap: 16px; align-items: start; }
+  .person { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow: auto; }
+}
+</style>
+</head>
+<body>
+<header class="bar" id="bar" hidden><div>
+  <p id="progress"></p>
+  <button type="button" id="show-guide">How to grade</button>
+  <button type="button" id="save" class="main">Save my file</button>
+</div></header>
+<main>
+<p class="notice" id="rehearsal" hidden>Rehearsal with invented people and postings. The file saved here cannot be used.</p>
+<noscript><p class="notice">This page needs JavaScript. Please open it in an up-to-date browser with JavaScript turned on.</p></noscript>
+
+<section id="consent" class="sheet">
+  <h1 tabindex="-1">Before you start</h1>
+  <p>You will read what invented people said about the work they want, and public job postings. For each pair you say
+    whether a careful friend would send that job to that person.</p>
+  <h2>What it is for</h2>
+  <p>The person who sent you this page built a program that checks how jobs are picked for people. Your grades show how
+    often the program and its computer-made grades are wrong. The project is part of <strong>a job application</strong>
+    by the person who sent you this page.</p>
+  <h2>How long it takes</h2>
+  <p><strong>{{COUNT}} pairs, about {{HOURS}}</strong> in all. You can stop at any point and go on another day.</p>
+  <h2>Payment</h2>
+  <p>{{PAYMENT}}</p>
+  <h2>What is published</h2>
+  <p>Your grades, each with the pair it is about, whether you saw the full posting, and the date you agreed. They appear
+    under the code <strong>{{RATER}}</strong>, never under your name. This page does not ask who you are, works without
+    the internet and sends nothing. Your grades stay on this device until you save the file and send it back.</p>
+  <h2>If you change your mind</h2>
+  <p>You can stop at any time and need no reason. To withdraw, give your code to the person who sent you this page. Up
+    to publication, all your grades are then deleted. You will be told before they are published. After that, copies made
+    by others cannot be called back.</p>
+  <h2>Two requests</h2>
+  <p>Please grade alone, without help from other people or from an AI tool. Please do not pass this page on: the
+    postings belong to the employers.</p>
+  <label class="agree"><input type="checkbox" id="agree"><span>I have read this and I agree to take part.</span></label>
+  <p><button type="button" class="main" id="start">Continue</button></p>
+</section>
+
+<section id="guide" class="sheet" hidden>
+  <h1 tabindex="-1">How to grade</h1>
+  <p>You only choose a grade. There is nothing to write, so skip the part called “What to write”.</p>
+  <p>In the chats, “agent” is the assistant the person talked to. Names, pronouns and colleges were replaced by words in
+    square brackets.</p>
+  <div class="card">
+{{POLICY}}
+  </div>
+  <h2>Keys</h2>
+  <p><strong>0 to 3</strong> gives a grade, <strong>C</strong> means cannot tell, <strong>N</strong> goes to the next
+    pair and <strong>P</strong> to the previous one. You can grade once the end of the posting has been on your screen.</p>
+  <h2>Going on from a saved file</h2>
+  <p>This page remembers your grades in this browser. If you change browser or device, load the last file you saved.</p>
+  <p><label for="load">Load a saved file</label><br><input class="file" type="file" id="load" accept=".jsonl"></p>
+  <p><button type="button" class="main" id="to-pairs">Go to the pairs</button></p>
+</section>
+
+<section id="work" hidden>
+  <h1 tabindex="-1" id="pair-title"></h1>
+  <div class="pair">
+    <div class="card person" tabindex="0" role="region" aria-labelledby="person-title">
+      <h2 id="person-title">What the person said</h2>
+      <div class="words" id="person"></div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>The job posting</h2>
+        <div class="words" id="posting"></div>
+        <div id="end"></div>
+      </div>
+      <div class="card" role="group" aria-labelledby="ask">
+        <h2 id="ask">Would a careful friend send this job to this person?</h2>
+        <div class="grades" id="grades">
+          <button type="button" data-grade="0">0: it breaks something the person ruled out</button>
+          <button type="button" data-grade="1">1: nothing is ruled out, but a careful friend would not send it</button>
+          <button type="button" data-grade="2">2: worth a look</button>
+          <button type="button" data-grade="3">3: clearly worth sending</button>
+          <button type="button" data-grade="c">C: cannot tell from these two texts</button>
+        </div>
+        <div class="row">
+          <button type="button" class="main" id="next">Next pair</button>
+          <button type="button" id="back">Previous pair</button>
+          <button type="button" id="open-pair">Next pair without a grade</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<p class="notice" id="message" role="status"></p>
+</main>
+<script type="application/json" id="data">{{DATA}}</script>
+<script>
+"use strict";
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const data = JSON.parse($("data").textContent);
+  const items = data.groups.flatMap((g) => g.items.map((i) => ({ id: i.id, posting: i.posting, person: g.person })));
+  const known = new Set(items.map((i) => i.id));
+  const store = "labels " + data.rater + " " + items.map((i) => i.id).join("").slice(0, 60);
+  let state = { consent_date: null, at: 0, grades: {} };
+  let view = "consent", seen = false, remembered = true, unsaved = false;
+
+  const say = (text) => { $("message").textContent = text; };
+  const done = () => items.filter((i) => state.grades[i.id]).length;
+
+  function remember() {
+    try { localStorage.setItem(store, JSON.stringify(state)); remembered = true; }
+    catch { remembered = false; }
+  }
+  function recall() {
+    try {
+      const old = JSON.parse(localStorage.getItem(store));
+      if (old && old.consent_date && old.grades) state = old;
+    } catch { remembered = false; }
+    if (!(state.at >= 0 && state.at < items.length)) state.at = 0;
+  }
+  function today() {
+    const d = new Date(), two = (n) => String(n).padStart(2, "0");
+    return d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate());
+  }
+
+  function show(name) {
+    view = name;
+    for (const id of ["consent", "guide", "work"]) $(id).hidden = id !== name;
+    $("bar").hidden = !state.consent_date;
+    $("show-guide").hidden = name === "guide";
+    if (name === "work") draw();
+    progress();
+    window.scrollTo(0, 0);
+    $(name).querySelector("h1").focus({ preventScroll: true });
+    checkEnd();
+  }
+  function progress() {
+    $("progress").textContent = done() + " of " + items.length + " pairs graded";
+    $("save").hidden = done() === 0;
+  }
+  function draw() {
+    const item = items[state.at];
+    seen = false;
+    $("pair-title").textContent = "Pair " + (state.at + 1) + " of " + items.length;
+    $("person").textContent = item.person;
+    $("person").parentElement.scrollTop = 0;
+    $("posting").textContent = item.posting;
+    $("back").hidden = state.at === 0;
+    $("next").hidden = state.at === items.length - 1;
+    mark();
+  }
+  function mark() {
+    const given = state.grades[items[state.at].id];
+    const now = given ? (given.cannot_tell ? "c" : String(given.grade)) : null;
+    for (const b of $("grades").children) b.setAttribute("aria-pressed", String(b.dataset.grade === now));
+    $("open-pair").hidden = !items.some((i, n) => n !== state.at && !state.grades[i.id]);
+  }
+  function checkEnd() {
+    if (view === "work" && $("end").getBoundingClientRect().top <= window.innerHeight) seen = true;
+  }
+  function go(to) {
+    if (to < 0 || to >= items.length) return;
+    state.at = to;
+    remember();
+    say("");
+    show("work");
+  }
+  function grade(mark_) {
+    checkEnd();
+    const id = items[state.at].id, before = state.grades[id];
+    if (!seen && !(before && before.saw_full_text)) {
+      say("Please read to the end of the posting first. The End key takes you there.");
+      return;
+    }
+    state.grades[id] = { grade: mark_ === "c" ? null : Number(mark_), cannot_tell: mark_ === "c", saw_full_text: true };
+    unsaved = true;
+    remember();
+    mark();
+    progress();
+    if (done() === items.length) {
+      say("All " + items.length + " pairs are graded. Choose “Save my file” and send the file to the person who sent you this page.");
+    } else {
+      say(remembered ? "" : "This browser does not remember your grades. Save your file before you close the page.");
+    }
+  }
+  function save() {
+    const lines = Object.keys(state.grades).filter((id) => known.has(id)).sort().map((id) => {
+      const g = state.grades[id];
+      return JSON.stringify({
+        cannot_tell: g.cannot_tell, consent: true, consent_date: state.consent_date, grade: g.grade, item_id: id,
+        rater: data.rater, saw_full_text: g.saw_full_text, synthetic: data.synthetic,
+      }) + "\n";
+    });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob(lines, { type: "application/octet-stream" }));
+    link.download = "labels-" + data.rater + ".jsonl";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    unsaved = false;
+    say("Saved " + lines.length + " grades as " + link.download + ", usually in your downloads folder.");
+  }
+  function load(text) {
+    const found = {};
+    try {
+      for (const line of text.split("\n").filter((l) => l.trim())) {
+        const row = JSON.parse(line);
+        const good = row.cannot_tell === true ? row.grade === null : [0, 1, 2, 3].includes(row.grade);
+        if (row.rater !== data.rater || !known.has(row.item_id) || !good) throw new Error("other file");
+        found[row.item_id] = { grade: row.grade, cannot_tell: row.cannot_tell === true, saw_full_text: row.saw_full_text === true };
+      }
+    } catch {
+      say("This file does not belong to this page. Load the file you saved here, named labels-" + data.rater + ".jsonl.");
+      return;
+    }
+    // What was graded here since then wins over the file.
+    state.grades = Object.assign(found, state.grades);
+    remember();
+    progress();
+    say("Loaded. " + done() + " of " + items.length + " pairs are graded.");
+  }
+
+  $("start").addEventListener("click", () => {
+    if (!$("agree").checked) { say("Please tick the box first if you agree to take part."); return; }
+    state.consent_date = today();
+    remember();
+    say("");
+    show("guide");
+  });
+  $("to-pairs").addEventListener("click", () => {
+    const open = items.findIndex((i) => !state.grades[i.id]);
+    go(state.grades[items[state.at].id] && open >= 0 ? open : state.at);
+  });
+  $("show-guide").addEventListener("click", () => { say(""); show("guide"); });
+  $("save").addEventListener("click", save);
+  $("load").addEventListener("change", async (e) => { if (e.target.files[0]) load(await e.target.files[0].text()); });
+  $("next").addEventListener("click", () => go(state.at + 1));
+  $("back").addEventListener("click", () => go(state.at - 1));
+  $("open-pair").addEventListener("click", () => {
+    for (let n = 1; n < items.length; n++) {
+      const at = (state.at + n) % items.length;
+      if (!state.grades[items[at].id]) return go(at);
+    }
+  });
+  $("grades").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) grade(b.dataset.grade); });
+  document.addEventListener("keydown", (e) => {
+    if (view !== "work" || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    const key = e.key.toLowerCase();
+    if (["0", "1", "2", "3", "c"].includes(key)) grade(key);
+    else if (key === "n") go(state.at + 1);
+    else if (key === "p") go(state.at - 1);
+  });
+  window.addEventListener("scroll", checkEnd, { passive: true });
+  window.addEventListener("resize", checkEnd);
+  window.addEventListener("beforeunload", (e) => { if (unsaved && !remembered) e.preventDefault(); });
+
+  $("rehearsal").hidden = !data.synthetic;
+  recall();
+  show(!items.length || !state.consent_date ? "consent" : "work");
+  if (!items.length) { $("start").hidden = true; say("There are no pairs on this page."); }
+})();
+</script>
+</body>
+</html>

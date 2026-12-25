@@ -8,7 +8,7 @@ from typing import Annotated
 import httpx
 import typer
 
-from morning_read import cli_capture, cli_db, cli_fields, cli_jth, packs, preflight
+from morning_read import cli_capture, cli_db, cli_fields, cli_jth, cli_labels, packs, preflight
 from morning_read.cli_base import explained, today
 from morning_read.config import Settings, load_settings
 from morning_read.model_client import TASKS, lock_prompt, prompt_problems, write_file
@@ -22,6 +22,7 @@ app.add_typer(cli_capture.app)
 app.add_typer(cli_fields.app)
 app.add_typer(cli_jth.app)
 app.add_typer(cli_db.app)
+app.add_typer(cli_labels.app)
 
 
 @app.callback()

@@ -798,3 +798,36 @@ where they differ, and both implementations follow them.
   column, no cell dated after the sent date, and no change when later processes are removed and
   unsettled outcomes are reversed. Skills carry no date, so it cannot tell whether they were
   edited later; the report says so.
+
+### Labelling kit
+
+- **2026-12-25. What a rater's file holds.** SCHEMAS section 5 gives a grade its sample, morning and
+  chance of being drawn. On a rater's page they would say that a job was sent (H1) or changed (H2),
+  which EVAL_PLAN 2.4 forbids. So the page saves one line per pair with the fields the rater fills
+  (`rater`, `grade`, `cannot_tell`, `saw_full_text`, `consent`, `consent_date`, `synthetic`) and an
+  opaque `item_id`. `mr labels import` adds the rest from the owner's key and stores exactly the
+  SCHEMAS row. No field was added to it. A pair in both samples becomes two rows, one per slot.
+- **2026-12-25. Where the draw lives.** `evals/labels_sample.py` draws and writes
+  `work/labels/sample.json`; `mr labels export` reads it, since the package may not run `evals`.
+  The sample names both runs. The draw is a pure function of the runs and the seed, so the report
+  can repeat it to know which rows were drawn, also those never graded.
+- **2026-12-25. Raters.** Mornings and single pairs go in random order to the rater with the fewest
+  pairs. Each rater then shares 20 of their own, in whole mornings where they fit, with the other
+  two. That gives 60 pairs graded three times and about 120 each. Codes are `r1` to `r3`.
+- **2026-12-25. Reading to the end.** A pair can be graded only once the end of the posting was on
+  screen. Early grades would mostly be obvious bad ones, and leaving them out (`saw_full_text`
+  false) would tilt the comparison with the judge. So the page saves `true`; the import also takes `false`.
+- **2026-12-25. Missing text.** Export stops if the full text of a drawn posting is gone.
+  `--allow-missing` leaves those slots without a label. They still count among the 240.
+- **2026-12-25. The consent sheet makes one promise for the owner:** raters are told before their
+  grades are published. The sheet also says that the date of consent is published, as it is in the
+  row. The payment line is the owner's own (`--payment`). Hours are counted from the real texts, at
+  450 words a minute for skimming and 230 for careful reading.
+- **2026-12-25. Extra command `mr labels withdraw r2`** deletes one rater's rows. A second file from
+  the same rater replaces the first. After `mr remove`, a page that still holds the posting is
+  listed as left over, and the import skips its grades.
+- **2026-12-25. Invented packets mark themselves.** A sample drawn from an invented world gives pages
+  whose rows say `synthetic: true`, and a key that the import refuses. Reading stored grades stops
+  on any synthetic or agent row, so a report cannot count one.
+- **2026-12-25. No `/label` page in the web app.** The offline page does that work, and the web app
+  may not hold raw posting text.
