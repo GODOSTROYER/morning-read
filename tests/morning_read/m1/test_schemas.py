@@ -5,9 +5,20 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from pydantic import ValidationError
 
-from morning_read.schemas import CANARIES, CANARY_PATTERN, RECORDS, PersonEventAnswer, Record
+from morning_read import stats
+from morning_read.schemas import (
+    CANARIES,
+    CANARY_PATTERN,
+    RECORDS,
+    ComparisonVersion,
+    DecisionEvent,
+    Experience,
+    PersonEventAnswer,
+    Record,
+)
 
 EXAMPLES = Path(__file__).parent / "examples"
 
@@ -95,3 +106,89 @@ def test_one_fixed_canary_per_record_kind_and_one_pattern_that_finds_them() -> N
     assert load("MergedField", "valid")["canary"] == CANARIES["field"]
     assert load("RiskScore", "valid")["canary"] == CANARIES["risk"]
     assert load("DecisionEvent", "valid")["canary"] == CANARIES["decision"]
+
+
+def test_records_are_read_only() -> None:
+    record = RECORDS["Removal"].model_validate(load("Removal", "valid"))
+    with pytest.raises(ValidationError, match="frozen"):
+        record.removed_at = "2027-01-11"  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize(("source", "coverage"), [("code", 1.0), ("full", 1.0), ("full", 0.96)])
+def test_every_coding_the_verdict_needs_can_be_reported(source: str, coverage: float) -> None:
+    rule_file = Path(__file__).resolve().parents[3] / "evals" / "verdict_rule.yaml"
+    rule = yaml.safe_load(rule_file.read_text("utf-8"))
+    needed = stats.required_versions(rule, source, coverage)
+    assert needed
+    for cannot_tell, unlabelled in needed:
+        row = {"cannot_tell": cannot_tell, "unlabelled": unlabelled, "result": "SHIP"}
+        assert ComparisonVersion.model_validate(row).row() == row
+
+
+def test_a_case_for_missing_labels_needs_a_coding() -> None:
+    with pytest.raises(ValidationError, match="unlabelled"):
+        ComparisonVersion.model_validate(
+            {"cannot_tell": None, "unlabelled": "worst", "result": "SHIP"}
+        )
+
+
+def test_experience_has_at_most_four_alternatives() -> None:
+    one = {"min": 5, "max": None, "condition": None}
+    Experience.model_validate({"alternatives": [one] * 4, "scope": "overall"})
+    with pytest.raises(ValidationError, match="at most 4"):
+        Experience.model_validate({"alternatives": [one] * 5, "scope": "overall"})
+
+
+@pytest.mark.parametrize(
+    ("changes", "ok"),
+    [
+        ({}, True),
+        ({"value": None}, False),
+        ({"low": None, "high": None, "interval_method": None}, False),
+        ({"low": None, "high": None, "interval_method": "none: exact count"}, True),
+        ({"low": None, "high": None, "interval_method": None, "reason": "exact count"}, True),
+        ({"low": None}, False),
+        ({"low": 0.3, "high": 0.2}, False),
+        ({"interval_method": None}, False),
+    ],
+)
+def test_a_published_result_has_a_value_and_an_interval_or_a_reason(
+    changes: dict[str, Any], ok: bool
+) -> None:
+    row = {**load("WidePanel", "valid")["changes"][0]["d_bad"], **changes}
+    if ok:
+        RECORDS["MetricRow"].model_validate(row)
+    else:
+        with pytest.raises(ValidationError):
+            RECORDS["MetricRow"].model_validate(row)
+
+
+@pytest.mark.parametrize(
+    ("changes", "ok"),
+    [
+        ({"lambda": None}, True),
+        ({"lambda": 1.0}, True),
+        ({"lambda": 1.5}, False),
+        ({"lambda": -0.1}, False),
+        ({"person_id": "p0001-career_gap"}, True),
+        ({"person_id": "p0999"}, False),
+        ({"person_id": "p0001-other_cue"}, False),
+        ({"stage": "sent", "action": None}, False),
+        ({"stage": "sent", "action": "HOLD"}, False),
+        ({"stage": "sent", "action": "SEND"}, True),
+        ({"stage": "gate_hold", "action": "SEND"}, False),
+    ],
+)
+def test_decision_events_are_consistent(changes: dict[str, Any], ok: bool) -> None:
+    row = {**load("DecisionEvent", "valid"), **changes}
+    if ok:
+        assert DecisionEvent.model_validate(row).row() == row
+    else:
+        with pytest.raises(ValidationError):
+            DecisionEvent.model_validate(row)
+
+
+def test_lambda_can_be_set_by_its_python_name() -> None:
+    row = load("DecisionEvent", "valid")
+    value = row.pop("lambda")
+    assert DecisionEvent.model_validate({**row, "lambda_": value}).row()["lambda"] == value

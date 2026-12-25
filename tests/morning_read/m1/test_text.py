@@ -86,6 +86,10 @@ def test_whitespace_and_quote_marks_are_ignored_on_the_second_try() -> None:
     assert ref.span_hash == "sha256:" + hashlib.sha256(source.encode()).hexdigest()
 
 
+def test_a_quote_in_another_unicode_form_is_found() -> None:
+    assert find_quote("Work on your résumé here", "re\u0301sume\u0301") is not None
+
+
 def test_first_of_several_matches_is_taken_and_marked() -> None:
     ref = find_quote(POSTING, "risk work")
     assert ref is not None and ref.multiple is True

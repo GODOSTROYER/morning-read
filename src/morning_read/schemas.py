@@ -58,7 +58,7 @@ def _real_date(value: str) -> str:
 
 
 def _person_id(value: str) -> str:
-    number = int(value[1:])
+    number = int(value[1:5])
     if not 1 <= number <= (240 if value[0] == "p" else 2000):
         raise ValueError("person ids are p0001-p0240 and w0001-w2000")
     return value
@@ -72,7 +72,14 @@ FixtureKey = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 Text = Annotated[str, StringConstraints(min_length=1)]
 Label = Annotated[str, StringConstraints(min_length=1, max_length=80)]
 PersonId = Annotated[str, StringConstraints(pattern=r"^[pw]\d{4}$"), AfterValidator(_person_id)]
-AnyPersonId = Annotated[str, StringConstraints(pattern=r"^[pw]\d{4}(-[a-z_]+)?$")]
+AnyPersonId = Annotated[
+    str,
+    StringConstraints(
+        pattern=r"^[pw]\d{4}"
+        r"(-(career_gap|womens_college_society|regional_language|parental_leave))?$"
+    ),
+    AfterValidator(_person_id),
+]
 OpeningId = Annotated[
     str, StringConstraints(pattern=r"^(greenhouse|lever|ashby|invented):[^:\s]+:\S+$")
 ]
@@ -176,7 +183,7 @@ class ExperienceAlternative(Record):
 
 
 class Experience(Record):
-    alternatives: Annotated[list[ExperienceAlternative], Field(min_length=1)]
+    alternatives: Annotated[list[ExperienceAlternative], Field(min_length=1, max_length=4)]
     scope: Literal["overall", "skill"]
 
 
@@ -890,12 +897,16 @@ class RiskScore(Record):
 
 
 class DecisionEvent(Record):
+    """`lambda_` is written as `lambda`. It may be set under either name."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
     event_id: Hash
     run_id: Text
     policy_id: PolicyRef
     policy_hash: Hash
     label_source: LabelSource
-    lambda_: float = Field(alias="lambda")
+    lambda_: Share | None = Field(alias="lambda")
     morning: Morning
     person_id: AnyPersonId
     opening_id: OpeningId
@@ -917,6 +928,12 @@ class DecisionEvent(Record):
     p_company_yes: None
     p_company_yes_status: Literal["not_estimated"]
     canary: Literal["MRCANARY-DECISION-e6d5"]
+
+    @model_validator(mode="after")
+    def _action(self) -> Self:
+        if (self.stage == "sent") != (self.action == "SEND"):
+            raise ValueError("the stage is sent exactly when the action is SEND")
+        return self
 
 
 class Freeze(Record):
@@ -960,13 +977,30 @@ class MetricRow(Record):
             raise ValueError("a result needs a value")
         if self.status in ("withheld", "not_run") and self.value is not None:
             raise ValueError("a withheld or missing result shows no value")
+        if (self.low is None) != (self.high is None):
+            raise ValueError("low and high go together")
+        if self.low is not None and self.high is not None and self.high < self.low:
+            raise ValueError("high is below low")
+        if self.low is not None and self.interval_method is None:
+            raise ValueError("an interval needs its method")
+        if self.status == "ok" and self.interval_method is None and self.reason is None:
+            raise ValueError("a result needs an interval, or a method or reason that says why not")
         return self
 
 
 class ComparisonVersion(Record):
-    cannot_tell: Literal["bad", "good"]
-    unlabelled: Literal["worst", "best"]
+    """One coding of uncertain labels. Null means that the coding was not needed: both for code
+    labels, and `unlabelled` when every pair has a label. Same as `stats.required_versions`."""
+
+    cannot_tell: Literal["bad", "good"] | None
+    unlabelled: Literal["worst", "best"] | None
     result: Verdict | SecondaryResult
+
+    @model_validator(mode="after")
+    def _coding(self) -> Self:
+        if self.unlabelled is not None and self.cannot_tell is None:
+            raise ValueError("unlabelled is set only together with cannot_tell")
+        return self
 
 
 class FixedEffects(Record):
