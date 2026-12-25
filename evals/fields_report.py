@@ -208,6 +208,9 @@ def compare(reads: Reads, truth: Reads) -> dict[str, Any]:
                 if key in reads
             ]
             row["identical"] = sum(overlap == 1 for overlap in overlaps)
+            row["identical_in_order"] = sum(
+                key in reads and reads[key].value == truth[key].value for key in stated
+            )
             row["mean_overlap"] = sum(overlaps) / len(overlaps) if overlaps else None
         result[name] = row
     return result
@@ -390,7 +393,9 @@ def build_report(settings: Settings) -> dict[str, Any]:
             "with it, not proof of being right: the system's read agrees with a reference read "
             "about as often as two reference reads agree with each other, and they can share a "
             "mistake. Two lists of skills agree if they share at least half of all names in them; "
-            "`identical` counts the lists that hold the same names."
+            "`identical` counts the lists that hold the same names. The rules were corrected once after "
+            "a review that had compared them with the reference, so the scores of the rules and of "
+            "the merged fields are not held out."
         ),
         "merged_states": states,
         "merge_found_a_conflict": {
