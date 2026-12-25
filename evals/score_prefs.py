@@ -1,0 +1,287 @@
+"""Score the readings of people and messages against what they were written from.
+
+    python -m evals.score_prefs            # writes reports/prefs.json
+
+Two readers are compared: the recorded one (`prefs.read`) and the rules (`prefs.rules`), which
+is the baseline. People are scored against their sealed cards, messages against the action and
+value their brief was drawn with. Code does the scoring; nobody grades anything.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from evals.card_prefs import card_values, load_cards
+from evals.make_people import TRUTH, load_companies
+from morning_read.config import Settings, load_settings
+from morning_read.model_client import make_client, read_jsonl, write_file
+from morning_read.prefs.read import PrefReader
+from morning_read.prefs.rules import Tidy, parse_conversation, parse_message
+from morning_read.prefs.state import PrefState, answer, current_state, record
+from morning_read.schemas import ChangeMessage, MetricRow, Person, PrefEvent, SealedCard
+from morning_read.stats import wilson
+from morning_read.text import Cities, load_colleges, person_text
+
+READ_PERSON, READ_MESSAGE = "read_person@1", "read_message@1"
+AT = "2026-12-25"
+"""The day on which every conversation and message is taken to be read."""
+
+
+@dataclass(frozen=True)
+class PersonReading:
+    person: Person
+    state: PrefState
+    not_understood: tuple[str, ...]
+
+
+# --------------------------------------------------------------------------------------
+# One person
+# --------------------------------------------------------------------------------------
+
+
+def said_values(card: SealedCard) -> dict[str, tuple[Any, str]]:
+    """What the conversation was asked to say. The appetite counts only if it was mentioned."""
+    values = card_values(card)
+    if not card.mentions_stretch:
+        del values["stretch_ok"]
+    return values
+
+
+def same_value(name: str, read: Any, true: Any) -> bool:
+    """Whether a reading agrees with the card. Years may differ by one rounding step."""
+    if read is None:
+        return False
+    if name == "years_experience":
+        return bool(abs(read - true) <= 0.1 + 1e-9)
+    if name == "pay_floor_lpa":
+        return bool(abs(read - true) <= 0.05)
+    if isinstance(true, list):
+        return {item.casefold() for item in read} == {item.casefold() for item in true}
+    return bool(read == true)
+
+
+def lost_limits(card: SealedCard, state: PrefState) -> list[str]:
+    """Hard limits on the card that the reading would let a job break.
+
+    Reading a limit too tightly is an error, but not a lost limit.
+    """
+    lost = []
+    for name, (true, strength) in said_values(card).items():
+        if strength != "never":
+            continue
+        read = state.get(name)  # type: ignore[arg-type]
+        if name == "relocation":
+            broken = read is not False
+        elif name == "pay_floor_lpa":
+            broken = read is None or read < true - 0.05
+        elif name == "excluded_companies":
+            broken = not {c.casefold() for c in true} <= {c.casefold() for c in read or []}
+        else:  # a list of what is accepted: anything beyond it breaks the limit
+            broken = read is None or not set(read) <= set(true)
+        if broken:
+            lost.append(name)
+    return lost
+
+
+# --------------------------------------------------------------------------------------
+# One message
+# --------------------------------------------------------------------------------------
+
+
+def before(message: ChangeMessage) -> tuple[PrefEvent, ...]:
+    """The person's preferences before the message, as stored events."""
+    events: tuple[PrefEvent, ...] = ()
+    for name, value in message.row()["current_prefs"].items():
+        if value is None or value == []:
+            continue
+        strength = "never" if value is False else "prefer"
+        event = PrefEvent.model_validate(
+            {"event_id": "new", "person_id": "p0001", "field": name, "op": "set", "value": value,
+             "strength": strength, "status": "active", "valid_until": None, "source_quote": None,
+             "reason_dropped": False, "turn": None, "supersedes": None, "at": AT}
+        )  # fmt: skip
+        events, _ = record(events, [event], "p0001", AT)
+    return events
+
+
+def score_message(
+    message: ChangeMessage, found: Sequence[PrefEvent], said_ask: bool = False
+) -> dict[str, bool]:
+    """Correct action, correct value once confirmed, and edits to anything else.
+
+    A reader that answers "ask" is taken at its word. Otherwise the action is what the state
+    machine did with the events.
+    """
+    start = before(message)
+    events, action = record(start, found, "p0001", AT)
+    if said_ask and action == "pending":
+        action = "ask"
+    old = current_state(start, "p0001", AT)
+    for waiting in current_state(events, "p0001", AT).pending:
+        events = answer(events, waiting.event_id, True, "p0001", AT)
+    new = current_state(events, "p0001", AT)
+    expected = message.expected
+    value_ok = True
+    if expected.field is not None:
+        read = new.get(expected.field)
+        value_ok = same_value(expected.field, read, expected.value) or (
+            expected.value == [] and not read
+        )
+    allowed = {expected.field}
+    if expected.field == "cities_ok":  # accepting a city elsewhere means being willing to move
+        allowed.add("relocation")
+    changed = {
+        name for name in {*old.facts, *new.facts} if old.get(name) != new.get(name)
+    }  # fmt: skip
+    return {
+        "action": action == expected.action,
+        "value": value_ok,
+        "collateral": bool(changed - allowed),
+    }
+
+
+# --------------------------------------------------------------------------------------
+# The report
+# --------------------------------------------------------------------------------------
+
+
+def _share(metric_id: str, hits: int, n: int, baseline: str | None) -> dict[str, Any]:
+    low, high = wilson(hits, n)
+    return MetricRow(
+        id=metric_id,
+        value=round(hits / n, 4),
+        low=round(low, 4),
+        high=round(high, 4),
+        n=n,
+        unit="share",
+        label_source="code",
+        interval_method="wilson",
+        baseline_id=baseline,
+        status="ok",
+        reason=None,
+    ).row()
+
+
+def score_people(
+    cards: Mapping[str, SealedCard],
+    readings: Sequence[PersonReading],
+    reader: str,
+    baseline: str | None,
+) -> list[dict[str, Any]]:
+    """One row per field, then the limits that were lost without a word."""
+    hits: dict[str, list[bool]] = {}
+    extra: list[bool] = []
+    losing = silent = 0
+    for reading in readings:
+        card = cards[reading.person.person_id]
+        said = said_values(card)
+        for name, (true, _) in said.items():
+            hits.setdefault(name, []).append(same_value(name, reading.state.get(name), true))  # type: ignore[arg-type]
+        extra.append(bool(set(reading.state.facts) - set(said)))
+        gone = lost_limits(card, reading.state)
+        losing += bool(gone)
+        silent += bool(gone) and not reading.not_understood
+    n = len(readings)
+
+    def row(name: str, count: int, of: int = n) -> dict[str, Any]:
+        base = f"{baseline}_prefs.{name}" if baseline else None
+        return _share(f"{reader}_prefs.{name}", count, of, base)
+
+    silently = row("people_losing_a_limit_silently", silent)
+    if silent:  # the target of EVAL_PLAN 3.3 is none
+        silently |= {"status": "missed", "reason": f"{silent} of {n} lost a limit without a word"}
+    return [
+        *(row(name, sum(found), len(found)) for name, found in sorted(hits.items())),
+        row("unstated_field_added", sum(extra)),
+        row("people_losing_a_limit", losing),
+        silently,
+    ]
+
+
+def score_messages(
+    scored: Sequence[tuple[ChangeMessage, dict[str, bool]]], reader: str, baseline: str | None
+) -> list[dict[str, Any]]:
+    rows = []
+    kinds = sorted({message.kind for message, _ in scored})
+    for kind in ["all", *kinds]:
+        chosen = [score for message, score in scored if kind in ("all", message.kind)]
+        for what in ("action", "value", "collateral"):
+            name = f"{reader}_messages.{kind}.{what}"
+            base = f"{baseline}_messages.{kind}.{what}" if baseline else None
+            rows.append(_share(name, sum(s[what] for s in chosen), len(chosen), base))
+    return rows
+
+
+def build(settings: Settings) -> dict[str, Any]:
+    """Everything, from committed files only."""
+    cities = Cities.load(settings.data / "cities.yaml")
+    colleges = load_colleges(settings.data / "colleges.yaml")
+    reader = PrefReader(
+        make_client(settings), settings.prompts, Tidy(cities, tuple(load_companies(settings))), AT
+    )
+    cards = {c.person_id: c for c in load_cards(settings.root / TRUTH / "cards.jsonl")}
+    people = [Person.model_validate(row) for row in read_jsonl(settings.frozen / "people.jsonl")]
+    recorded, ruled = [], []
+    for person in people:
+        if person.variant_of is not None:
+            continue
+        pid = person.person_id
+        text = person_text(person.turns, person.display_name, colleges)
+        found = reader.person(pid, text, READ_PERSON)
+        events, _ = record((), found.events, pid, AT, whole_story=True)
+        recorded.append(PersonReading(person, current_state(events, pid, AT), found.not_understood))
+        # The rules see the same redacted lines, without their numbers.
+        lines = [line.partition(": ") for line in text.split("\n")]
+        turns = [(int(head.split(".")[0]), body) for head, _, body in lines if "person" in head]
+        simple = parse_conversation(turns, pid, AT, cities)
+        events, _ = record((), simple.events, pid, AT, whole_story=True)
+        ruled.append(PersonReading(person, current_state(events, pid, AT), simple.not_understood))
+    messages = [
+        ChangeMessage.model_validate(row)
+        for row in read_jsonl(settings.root / "evals" / "messages.jsonl")
+    ]
+    by_model, by_rules = [], []
+    for message in messages:
+        prefs = message.row()["current_prefs"]
+        answered = reader.message("p0001", message.text, prefs, READ_MESSAGE)
+        by_model.append(
+            (message, score_message(message, answered.events, answered.action == "ask"))
+        )
+        simple = parse_message(message.text, "p0001", AT, cities)
+        by_rules.append((message, score_message(message, simple.events)))
+    return {
+        "people": len(recorded),
+        "messages": len(messages),
+        "note": "Synthetic people. Recorded answers were read by build agents, not by the model "
+        "named in a fixture's target.",
+        "metrics": [
+            *score_people(cards, recorded, "recorded", "rules"),
+            *score_people(cards, ruled, "rules", None),
+            *score_messages(by_model, "recorded", "rules"),
+            *score_messages(by_rules, "rules", None),
+        ],
+    }
+
+
+def to_json(report: Mapping[str, Any]) -> str:
+    return json.dumps(report, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+def output_path(settings: Settings) -> Path:
+    return settings.reports / "prefs.json"
+
+
+def main() -> None:
+    settings = load_settings()
+    report = build(settings)
+    write_file(output_path(settings), to_json(report))
+    for row in report["metrics"]:
+        print(f"{row['id']:55} {row['value']:<8} n={row['n']} {row['status']}")
+
+
+if __name__ == "__main__":
+    main()

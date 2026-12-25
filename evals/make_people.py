@@ -118,7 +118,7 @@ def draw_card(
         ),
         skills=sorted([*own, *core]),
         mentions_stretch=rng.random() < tables["mentions_stretch"],
-        canary=CANARY_CARD,  # type: ignore[arg-type]
+        canary=CANARY_CARD,
         synthetic=True,
     )
 
