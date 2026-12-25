@@ -98,6 +98,11 @@ def judged_rows(world: World, scored: Scored, judge: Judge, draws: Draws) -> Row
                 unit="share of slate jobs", reason=note)
         for name in ("cannot_tell", "missing")
     ]  # fmt: skip
+    unknown, places = _calibration_gaps(world, scored)
+    rows.append(m.share("labels.calibration_jobs.missing", unknown, places, source="full",
+                        unit="share of slate jobs",
+                        reason="counts as bad when the threshold is chosen; "
+                        "jobs that are plainly bad by code need no judge"))  # fmt: skip
     rows += [
         m.count(f"judge.confusion.code_{label}.judge_{name}", number, n=len(made), source="full",
                 unit="slate jobs", why="a count of the slates under base")
@@ -124,6 +129,17 @@ def judged_rows(world: World, scored: Scored, judge: Judge, draws: Draws) -> Row
         for name in split
     ]  # fmt: skip
     return [*rows, _corrected(world, scored, judge, slates, who, draws)]
+
+
+def _calibration_gaps(world: World, scored: Scored) -> tuple[int, int]:
+    """Slate jobs under `base` of the calibration people: without any label, and all of them."""
+    who = world.scene.panel.indices(world.ids("calibrate"))
+    openings = scored.old.slates.openings[who]
+    row, _, _ = np.nonzero(openings >= 0)
+    places = openings[openings >= 0].tolist()
+    pairs = {(int(who[r]), o) for r, o in zip(row.tolist(), places, strict=True)}
+    pairs = {pair for pair in pairs if not world.plainly_bad[pair]}
+    return sum(int(world.labels["full"][p]) == replay.UNLABELLED for p in pairs), len(pairs)
 
 
 def _corrected(
@@ -157,6 +173,7 @@ JUDGE_BLANKS: Final[Mapping[str, str]] = {
 }  # fmt: skip
 JUDGED_BLANKS: Final[Mapping[str, str]] = {
     **{f"labels.slate_jobs.{name}": "share of slate jobs" for name in ("cannot_tell", "missing")},
+    "labels.calibration_jobs.missing": "share of slate jobs",
     **{f"judge.confusion.code_{label}.judge_{name}": "slate jobs"
        for label in ("good", "bad") for name in CALLS},
     **{f"judge.cannot_tell.{name}": "share of jobs judged"

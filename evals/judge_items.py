@@ -111,7 +111,7 @@ class JudgeWork:
         return "\n".join([head, *rows, f"judged pairs: {len(self.asked)} of at most {CAP}"])
 
 
-def _rank(seed: int, *parts: str) -> str:
+def rank(seed: int, *parts: str) -> str:
     """A place in a random order that does not depend on what else is in the list."""
     return hashlib.sha256("\x1f".join([str(seed), *parts]).encode("utf-8")).hexdigest()
 
@@ -159,7 +159,7 @@ def build(
         again = (given[group] - bad) & seen
         rest = given[group] - bad - again
         silent = {p for p in rest if p.person_id not in people or p.opening_id not in postings}
-        wanted[group] = sorted(rest - silent, key=lambda pair: _rank(seed, "judge", *pair))
+        wanted[group] = sorted(rest - silent, key=lambda pair: rank(seed, "judge", *pair))
         seen |= rest
         counts[group] = {
             "given": len(given[group]),
@@ -185,10 +185,10 @@ def build(
         for pair in kept[group]
     ]
     # One random order over all groups, so that a pack's order shows nothing.
-    asked.sort(key=lambda one: _rank(seed, "order", *one[1:3], str(one.replicate)))
+    asked.sort(key=lambda one: rank(seed, "order", *one[1:3], str(one.replicate)))
     return JudgeWork(
         asked=asked,
-        items=[_item(one, people, postings, fit_policy) for one in asked],
+        items=[item_of(one, people, postings, fit_policy) for one in asked],
         counts=[
             GroupCount(
                 group,
@@ -223,9 +223,9 @@ def _repeats(kept: Mapping[int, list[Pair]], seed: int) -> list[Pair]:
     for group in REPEATED_FROM:
         for pair in kept.get(group, []):
             of_person.setdefault(pair.person_id, []).append(pair)
-    order = sorted(of_person, key=lambda person_id: _rank(seed, "repeat", person_id))
+    order = sorted(of_person, key=lambda person_id: rank(seed, "repeat", person_id))
     ranked = [
-        sorted(of_person[person_id], key=lambda pair: _rank(seed, "repeat", *pair))
+        sorted(of_person[person_id], key=lambda pair: rank(seed, "repeat", *pair))
         for person_id in order
     ]
     first = [pair for pairs in ranked for pair in pairs[:REPEATS_PER_PERSON]]
@@ -233,7 +233,7 @@ def _repeats(kept: Mapping[int, list[Pair]], seed: int) -> list[Pair]:
     return [*first, *rest][:REPEAT_COUNT]
 
 
-def _item(
+def item_of(
     one: Asked, people: Mapping[str, str], postings: Mapping[str, PostingText], policy: str
 ) -> WorkItem:
     person, posting = people[one.person_id], postings[one.opening_id]

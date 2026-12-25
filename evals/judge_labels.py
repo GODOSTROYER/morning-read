@@ -11,7 +11,7 @@ Grades made up for a rehearsal carry `synthetic`. `store_judge` refuses them, an
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import sqlalchemy as sa
@@ -45,6 +45,8 @@ class Judge:
     cues: Sequence[tuple[str, Graded | None, Graded | None]] = ()
     """Person, grade without the cue, grade with it."""
     synthetic: bool = False
+    calibration: tuple[str, ...] | None = None
+    """The calibration people whose slates were judged, if that is not everyone."""
 
     @property
     def quality(self) -> tuple[int, int]:
@@ -99,6 +101,15 @@ def full_table(world: World, judge: Judge) -> replay.Labels:
     }
     table = replay.label_table(world.scene, named)
     return np.where(world.plainly_bad, replay.BAD, table).astype(np.int8)
+
+
+def judged_world(world: World, judge: Judge) -> World:
+    """The world with `full` labels. Its calibration people are those the judge was asked about,
+    because the others have no grades and would all count as bad."""
+    made = world.with_labels("full", full_table(world, judge))
+    if judge.calibration is None:
+        return made
+    return replace(made, splits={**world.splits, "calibrate": judge.calibration})
 
 
 def store_judge(database: sa.Engine, judge: Judge) -> int:

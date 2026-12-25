@@ -27,7 +27,9 @@ import numpy as np
 
 from evals import judge_quality, labels_sample, pipeline
 from evals import metrics as m
-from evals.judge_labels import Judge, SyntheticRefused, full_table
+from evals.judge_labels import Judge, SyntheticRefused, judged_world
+from evals.judge_plan import PlanProblem as PlanProblem
+from evals.judge_plan import load_judge
 from evals.judged import (
     HUMAN_ROWS,
     JUDGE_BLANKS,
@@ -601,7 +603,7 @@ def build(
         rows += blanks(JUDGED_BLANKS, ("full",), "withheld", why)
         rows += blanks(HUMAN_ROWS, ("human", "combined"), "withheld", why)
     else:
-        judged = world.with_labels("full", full_table(world, judge))
+        judged = judged_world(world, judge)
         main = compared(judged, ids, "full", draws)
         full_quality = quality_rows(judged, main, draws, judge.quality)
         full_effects = effect_rows(judged, main, draws)
@@ -655,6 +657,8 @@ SCORED: Final = (
     "evals/judge_quality.py",
     "evals/judged.py",
     "evals/judge_labels.py",
+    "evals/judge_plan.json",
+    "evals/judge_plan.py",
     "evals/labels_sample.py",
     "evals/metrics.py",
     "evals/pipeline.py",
@@ -681,19 +685,6 @@ SCORED: Final = (
     "src/morning_read/web/example.py",
 )  # fmt: skip
 """What decides the numbers. A change to any of them makes the next report a new scored run."""
-
-
-class NotReady(RuntimeError):
-    """An input exists that this path cannot use yet."""
-
-
-def load_judge(settings: Settings) -> Judge | None:
-    """The recorded judge, or None before any judging."""
-    if not any((settings.fixtures / "judge_fit").glob("*.jsonl")):
-        return None
-    raise NotReady(
-        "the judge has answered, but nothing rebuilds its question lists for groups 2 to 10 yet"
-    )
 
 
 def load_variants(settings: Settings) -> Variants:
@@ -759,7 +750,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             raise pipeline.NotFrozen(f"{pipeline.FROZEN} does not exist yet")
         commit = scored_commit(settings.root, SCORED)
         made = evaluation(settings)
-    except (NotReady, Uncommitted, pipeline.NotFrozen) as error:
+    except (PlanProblem, Uncommitted, pipeline.NotFrozen) as error:
         print(f"not ready: {error}")
         return 1
     date = asked.date or dt.datetime.now(dt.UTC).date().isoformat()

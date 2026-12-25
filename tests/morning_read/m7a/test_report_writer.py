@@ -188,7 +188,9 @@ def test_the_last_scored_commit_is_read_from_the_record_of_use(tmp_path: Path) -
 
 
 def test_every_input_of_a_scored_run_exists_or_is_still_to_come() -> None:
-    to_come = {"evals/GATE_FROZEN.json", "evals/human", "fixtures/judge_fit"}
+    to_come = {
+        "evals/GATE_FROZEN.json", "evals/human", "evals/judge_plan.json", "fixtures/judge_fit",
+    }  # fmt: skip
     gone = {name for name in run.SCORED if not (ROOT / name).exists()}
     assert gone <= to_come
 
