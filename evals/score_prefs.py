@@ -427,7 +427,10 @@ def score_cues(
         share("people_differing_between_cues", apart, len(texts)),
     ]
     rows += [row(f"changed.{cue}", [r for r in changes if r["cue"] == cue]) for cue in cues]
-    rows += [row(f"changed.field.{field}", changes, field) for field in fields]
+    # A field has a row only if this reader changed it, so the other reader may have none to name.
+    rows += [
+        row(f"changed.field.{field}", changes, field) | {"baseline_id": None} for field in fields
+    ]
     return rows, [r for r in changes if r["with_strength"]]
 
 
