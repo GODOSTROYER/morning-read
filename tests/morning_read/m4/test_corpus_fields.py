@@ -28,6 +28,7 @@ from morning_read.fields.read import load_guide, posting_refs
 from morning_read.fields.rules import FIELDS, RulesReader, merge, span_problems, to_rows
 from morning_read.model_client import FixtureStore, hash_text, read_jsonl
 from morning_read.schemas import MergedField, ReaderField
+from morning_read.text import find_quote
 
 SETTINGS = load_settings()
 FIELDS_PATH = SETTINGS.frozen / "fields.jsonl"
@@ -72,6 +73,22 @@ def test_spans_hold_against_raw_text() -> None:
     if None in texts.values():
         pytest.skip("raw posting text is not on this disk; `mr refetch` gets it")
     assert span_problems([*merged, *readers], texts.get) == []
+
+
+def test_every_stored_quote_is_still_one_that_would_be_accepted() -> None:
+    """Whole words and numbers, at a place whose words have the stored hash."""
+    _, readers = rows()
+    checked = 0
+    for row in readers:
+        text = raw_text(row.content_hash, SETTINGS)
+        if text is None:
+            pytest.skip("raw posting text is not on this disk; `mr refetch` gets it")
+        if row.quote_ref:
+            found = find_quote(text, text[row.quote_ref.start : row.quote_ref.end])
+            assert found is not None and found.start <= row.quote_ref.start
+            assert found.span_hash == row.quote_ref.span_hash
+            checked += 1
+    assert checked
 
 
 def test_merged_values_follow_from_the_committed_readings() -> None:
