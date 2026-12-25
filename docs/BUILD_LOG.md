@@ -1148,6 +1148,15 @@ where they differ, and both implementations follow them.
   (`labels.slate_jobs.missing`, `labels.calibration_jobs.missing`). The test that the plan covers
   everything `stretch-1y` may send is skipped once a posting has been removed.
 
+### How often the evaluation people were scored
+
+- **2026-12-25. The row `evaluation_runs` is the number of lines in `evals/panel_use.jsonl`,** counted when
+  a report is written. A scored run writes its lines first, so it counts its own. One run adds a line
+  for each policy and label source, so the number is larger than the number of commands run. The
+  reason of the row says so and counts the lines by policy. Scores of the readers on the same people
+  (M5) count too. If a later self-test or reader score adds lines, `make report` brings the row up to
+  date without a new scored run.
+
 ### The report path
 
 - **2026-12-25. Where things are.** `evals/run.py` builds the contents of the report from a world and
