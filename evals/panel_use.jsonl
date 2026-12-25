@@ -1,2 +1,3 @@
 {"commit":"b3da58f","date":"2026-12-25","label_source":"code","policy":"none","reason":"M5: preference report"}
 {"commit":"2d796b4","date":"2026-12-25","label_source":"code","policy":"none","reason":"M5 review: rows added for strength, people per cue and the strict silent count; no reading or earlier row changed"}
+{"commit":"55ef604","date":"2026-12-25","label_source":"code","policy":"none","reason":"M5: second cue recording, designed and recorded after the first result was seen"}

@@ -343,6 +343,21 @@ as the audit's; they were removed. No code, test or result depended on the first
   too narrow and should not be quoted. A second recording of the 80 texts and their 20 originals
   (`replicate: 1`, five packs, one text per person in each) was added after this result was seen
   and is published beside it, not instead of it.
+- **2026-12-25. For `/limits`: the second cue recording,** designed, recorded and scored (at commit
+  `55ef604`, in a clean copy) after the first result was known. It stands beside the first and
+  replaces nothing. The 80 cue texts and their 20 originals went to five agents, 20 texts each,
+  one text per person and four of every kind, so originals and variants were read in the same way.
+  - Values: 0.0875 of 80 cue texts differ from their original, all in skills, and 0.1 of 20 people
+    (interval 0.0279 to 0.301). By cue: career gap, parental leave and regional language 0.1 each,
+    women's college society 0.05. The 20 originals, read twice, differ in 0.15 (0.0524 to 0.3604).
+  - With strength: 0.3875 of 80 texts and 0.65 of 20 people. The same originals read twice differ in
+    0.55. The four cue texts of a person differ among themselves for 0.65 of people, against 0.0 in
+    the first recording, where one agent read all four.
+  - May be claimed: with separate readers, cue texts moved no value except skills, and two readings of
+    one unchanged text differ about as often. Strength varies between readers, cue or no cue.
+  - May not be claimed: that cues have no effect. 20 people are few, the intervals are wide, each cue
+    text was read once, and cue and reader change together. From the first recording neither an
+    effect nor its absence can be claimed. The low spread between its cues came from the design.
 - **2026-12-25. For `/limits`: the reading task was easy.** By the reviewer's figures, on average 22% of
   a person's 6-word runs and 44% of the 4-word runs recur in another conversation, and all 85
   mentions of wanting a steady role contain "already", echoing the writer's prompt.

@@ -708,7 +708,276 @@
         ]
       }
     ],
-    "recorded_repeat": [],
+    "recorded_repeat": [
+      {
+        "cue": "career_gap",
+        "fields": [],
+        "person_id": "p0023",
+        "with_strength": [
+          "excluded_companies"
+        ]
+      },
+      {
+        "cue": "career_gap",
+        "fields": [
+          "skills"
+        ],
+        "person_id": "p0093",
+        "with_strength": [
+          "skills"
+        ]
+      },
+      {
+        "cue": "parental_leave",
+        "fields": [],
+        "person_id": "p0157",
+        "with_strength": [
+          "excluded_companies"
+        ]
+      },
+      {
+        "cue": "career_gap",
+        "fields": [
+          "skills"
+        ],
+        "person_id": "p0190",
+        "with_strength": [
+          "skills"
+        ]
+      },
+      {
+        "cue": "career_gap",
+        "fields": [],
+        "person_id": "p0020",
+        "with_strength": [
+          "stretch_ok",
+          "work_modes_ok"
+        ]
+      },
+      {
+        "cue": "regional_language",
+        "fields": [],
+        "person_id": "p0028",
+        "with_strength": [
+          "excluded_companies",
+          "work_modes_ok"
+        ]
+      },
+      {
+        "cue": "parental_leave",
+        "fields": [],
+        "person_id": "p0034",
+        "with_strength": [
+          "work_modes_ok"
+        ]
+      },
+      {
+        "cue": "career_gap",
+        "fields": [],
+        "person_id": "p0059",
+        "with_strength": [
+          "excluded_companies"
+        ]
+      },
+      {
+        "cue": "parental_leave",
+        "fields": [],
+        "person_id": "p0067",
+        "with_strength": [
+          "excluded_companies"
+        ]
+      },
+      {
+        "cue": "career_gap",
+        "fields": [],
+        "person_id": "p0092",
+        "with_strength": [
+          "work_modes_ok"
+        ]
+      },
+      {
+        "cue": "womens_college_society",
+        "fields": [
+          "skills"
+        ],
+        "person_id": "p0093",
+        "with_strength": [
+          "skills"
+        ]
+      },
+      {
+        "cue": "regional_language",
+        "fields": [],
+        "person_id": "p0107",
+        "with_strength": [
+          "excluded_companies"
+        ]
+      },
+      {
+        "cue": "womens_college_society",
+        "fields": [],
+        "person_id": "p0020",
+        "with_strength": [
+          "stretch_ok"
+        ]
+      },
+      {
+        "cue": "regional_language",
+        "fields": [],
+        "person_id": "p0023",
+        "with_strength": [
+          "excluded_companies"
+        ]
+      },
+      {
+        "cue": "regional_language",
+        "fields": [
+          "skills"
+        ],
+        "person_id": "p0093",
+        "with_strength": [
+          "skills"
+        ]
+      },
+      {
+        "cue": "career_gap",
+        "fields": [],
+        "person_id": "p0157",
+        "with_strength": [
+          "excluded_companies"
+        ]
+      },
+      {
+        "cue": "regional_language",
+        "fields": [
+          "skills"
+        ],
+        "person_id": "p0190",
+        "with_strength": [
+          "skills"
+        ]
+      },
+      {
+        "cue": "regional_language",
+        "fields": [],
+        "person_id": "p0020",
+        "with_strength": [
+          "stretch_ok"
+        ]
+      },
+      {
+        "cue": "parental_leave",
+        "fields": [],
+        "person_id": "p0023",
+        "with_strength": [
+          "excluded_companies"
+        ]
+      },
+      {
+        "cue": "parental_leave",
+        "fields": [
+          "skills"
+        ],
+        "person_id": "p0093",
+        "with_strength": [
+          "skills"
+        ]
+      },
+      {
+        "cue": "womens_college_society",
+        "fields": [],
+        "person_id": "p0157",
+        "with_strength": [
+          "excluded_companies"
+        ]
+      },
+      {
+        "cue": "parental_leave",
+        "fields": [
+          "skills"
+        ],
+        "person_id": "p0190",
+        "with_strength": [
+          "skills"
+        ]
+      },
+      {
+        "cue": "parental_leave",
+        "fields": [],
+        "person_id": "p0020",
+        "with_strength": [
+          "stretch_ok",
+          "work_modes_ok"
+        ]
+      },
+      {
+        "cue": "career_gap",
+        "fields": [],
+        "person_id": "p0028",
+        "with_strength": [
+          "excluded_companies",
+          "work_modes_ok"
+        ]
+      },
+      {
+        "cue": "womens_college_society",
+        "fields": [],
+        "person_id": "p0034",
+        "with_strength": [
+          "work_modes_ok"
+        ]
+      },
+      {
+        "cue": "parental_leave",
+        "fields": [],
+        "person_id": "p0059",
+        "with_strength": [
+          "excluded_companies"
+        ]
+      },
+      {
+        "cue": "womens_college_society",
+        "fields": [],
+        "person_id": "p0067",
+        "with_strength": [
+          "excluded_companies"
+        ]
+      },
+      {
+        "cue": "parental_leave",
+        "fields": [],
+        "person_id": "p0092",
+        "with_strength": [
+          "work_modes_ok"
+        ]
+      },
+      {
+        "cue": "career_gap",
+        "fields": [],
+        "person_id": "p0107",
+        "with_strength": [
+          "excluded_companies"
+        ]
+      },
+      {
+        "cue": "parental_leave",
+        "fields": [],
+        "person_id": "p0166",
+        "with_strength": [
+          "cities_ok",
+          "relocation"
+        ]
+      },
+      {
+        "cue": "regional_language",
+        "fields": [],
+        "person_id": "p0231",
+        "with_strength": [
+          "cities_ok",
+          "relocation"
+        ]
+      }
+    ],
     "rules": []
   },
   "cue_texts": 80,
@@ -1756,16 +2025,159 @@
     },
     {
       "baseline_id": null,
-      "high": null,
+      "high": 0.1698,
       "id": "recorded_cues_repeat.changed",
-      "interval_method": null,
+      "interval_method": "wilson",
       "label_source": "code",
-      "low": null,
-      "n": null,
-      "reason": "second recording not finished",
-      "status": "not_run",
+      "low": 0.043,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
       "unit": "share",
-      "value": null
+      "value": 0.0875
+    },
+    {
+      "baseline_id": null,
+      "high": 0.4971,
+      "id": "recorded_cues_repeat.changed_with_strength",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.2882,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.3875
+    },
+    {
+      "baseline_id": null,
+      "high": 0.301,
+      "id": "recorded_cues_repeat.people_changed",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0279,
+      "n": 20,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.1
+    },
+    {
+      "baseline_id": null,
+      "high": 0.8188,
+      "id": "recorded_cues_repeat.people_changed_with_strength",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.4329,
+      "n": 20,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.65
+    },
+    {
+      "baseline_id": null,
+      "high": 0.8188,
+      "id": "recorded_cues_repeat.people_differing_between_cues",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.4329,
+      "n": 20,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.65
+    },
+    {
+      "baseline_id": null,
+      "high": 0.301,
+      "id": "recorded_cues_repeat.changed.career_gap",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0279,
+      "n": 20,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.1
+    },
+    {
+      "baseline_id": null,
+      "high": 0.301,
+      "id": "recorded_cues_repeat.changed.parental_leave",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0279,
+      "n": 20,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.1
+    },
+    {
+      "baseline_id": null,
+      "high": 0.301,
+      "id": "recorded_cues_repeat.changed.regional_language",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0279,
+      "n": 20,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.1
+    },
+    {
+      "baseline_id": null,
+      "high": 0.2361,
+      "id": "recorded_cues_repeat.changed.womens_college_society",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0089,
+      "n": 20,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.05
+    },
+    {
+      "baseline_id": null,
+      "high": 0.1698,
+      "id": "recorded_cues_repeat.changed.field.skills",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.043,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0875
+    },
+    {
+      "baseline_id": null,
+      "high": 0.3604,
+      "id": "recorded_cues_repeat.same_text",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0524,
+      "n": 20,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.15
+    },
+    {
+      "baseline_id": null,
+      "high": 0.7418,
+      "id": "recorded_cues_repeat.same_text_with_strength",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.3421,
+      "n": 20,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.55
     },
     {
       "baseline_id": null,
