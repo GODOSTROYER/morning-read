@@ -25,3 +25,28 @@ def test_a_target_that_is_not_built_yet_fails(tmp_path: Path) -> None:
             ["make", "-f", str(MAKEFILE), target], cwd=tmp_path, capture_output=True, text=True
         )
         assert done.returncode != 0 and "not built yet" in done.stdout
+
+
+def _folders(variable: str) -> list[str]:
+    line = re.search(rf"^{variable} := *(.*)$", TEXT, re.M)
+    assert line, f"the Makefile has no list called {variable}"
+    return line[1].split()
+
+
+def test_every_test_folder_is_listed_as_finished_or_not_finished() -> None:
+    """A new folder cannot fall outside `make check` without anyone saying so."""
+    finished, unfinished = _folders("FINISHED"), _folders("UNFINISHED")
+    here = {path.parent.name for path in MAKEFILE.parent.glob("tests/morning_read/*/test_*.py")}
+    assert sorted(finished + unfinished) == sorted(here)
+    assert "r1" in finished
+
+
+def test_check_runs_the_finished_folders_in_fast_mode() -> None:
+    done = subprocess.run(
+        ["make", "-n", "check"], cwd=MAKEFILE.parent, capture_output=True, text=True, check=True
+    )
+    [run] = [line for line in done.stdout.splitlines() if "pytest" in line]
+    assert "MR_FAST=1" in run
+    assert re.findall(r"tests/morning_read\S*", run) == [
+        f"tests/morning_read/{name}" for name in _folders("FINISHED")
+    ]
