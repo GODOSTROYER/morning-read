@@ -218,10 +218,9 @@ def check_location(
 
 
 def _judge_place(area: Area, place: Place, remote: bool, cities: Cities) -> Result:
-    if place.country is None and place.city:
-        known = cities.resolve(place.city)
-        if known and known.city is None:  # a country's name in the city slot (amendment 14)
-            place = known
+    named = cities.resolve(place.city) if place.city else None
+    if place.country is None and named and named.city is None:
+        place = named  # a country's name in the city slot (amendment 14)
     country = _country(place, cities)
     at_home = None if country is None or area.home_country is None else country == area.home_country
     if remote and at_home:
@@ -233,7 +232,7 @@ def _judge_place(area: Area, place: Place, remote: bool, cities: Cities) -> Resu
         return "pass"
     if city in area.ruled_out or not (area.cities or area.anywhere_at_home):
         return "fail"
-    if place.city and cities.resolve(place.city) and not area.anywhere_at_home:
+    if named and named.city and not area.anywhere_at_home:  # a country's name is no listed city
         return "fail"
     if at_home is False:
         return "fail"
