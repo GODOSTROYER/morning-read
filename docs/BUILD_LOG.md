@@ -215,6 +215,18 @@ order they happened. Each milestone writes under its own heading. Entries are da
   `data/demo_messages.jsonl`.
 - **2026-12-25. Limits lost.** EVAL_PLAN 3.3 counts a hard limit as lost when the reading would let
   a job break it. Reading a limit too tightly is an error in the field, not a lost limit.
+- **2026-12-25. No revision of `write_person@1` or `read_person@1` after the dev pilot.** On the 40
+  dev people the recorded readings matched every field of the card except the exact list of
+  skills (31 of 40), where names differ slightly ("product specs" for "writing product specs") or
+  "machine learning" was noted only as the kind of work. No hard limit was lost.
+  `python -m evals.score_prefs dev` prints the table.
+- **2026-12-25. The rules reader was improved on the 40 dev conversations** (total years, corrected
+  figures, refusals after the noun, offers to move), before any message score had been computed.
+  Its dev numbers are therefore optimistic; only the other people and the messages test it. It
+  still does not read skills, kind of work, appetite or excluded companies. Refused companies are
+  quoted as not understood.
+- **2026-12-25. Cities are scored as the state allows them**, home included, for both readers:
+  "I live in Pune and won't move" fixes the cities without a list.
 
 ## M2
 
