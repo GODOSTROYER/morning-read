@@ -1,0 +1,41 @@
+candidate_id,job_id,resume_sent_date,interview_date,candidate_skills,job_skills,last_stage_reached,end_of_process_date
+invented-c01,invented-j1,2020-01-01,2020-01-11,python;sql,python;sql,interview,2020-02-01
+invented-c02,invented-j2,2020-01-06,,java;sql,java;spring;sql;docker,resume_sent,2020-01-27
+invented-c03,invented-j3,2020-01-12,2020-03-12,sales,sales;crm,interview,2020-04-02
+invented-c04,invented-j4,2020-01-19,2020-02-08,react;css;html,react;css,interview,2020-02-29
+invented-c05,invented-j1,2020-01-25,2020-03-26,python,python;sql,interview,2020-04-16
+invented-c06,invented-j3,2020-02-01,2020-02-13,crm;sales;excel,sales;crm,interview,2020-03-05
+invented-c07,invented-j2,2020-02-08,2020-03-09,java;spring;docker;sql,java;spring;sql;docker,interview,2020-03-30
+invented-c08,invented-j4,2020-02-15,,css,react;css,resume_sent,2020-03-07
+invented-c09,invented-j1,2020-02-22,,excel,python;sql,resume_sent,2020-03-14
+invented-c10,invented-j1,2020-03-01,2020-03-08,Python; SQL,python;sql,interview,2020-03-29
+invented-c02,invented-j1,2020-03-11,,java;sql,python;sql,resume_sent,2020-04-01
+invented-c01,invented-j2,2020-03-21,,python;sql,java;spring;sql;docker,resume_sent,2020-04-11
+invented-c09,invented-j3,2020-03-28,,excel,sales;crm,resume_sent,2020-04-18
+invented-c03,invented-j4,2020-03-29,,sales,react;css,resume_sent,2020-04-19
+invented-c08,invented-j2,2020-04-05,,css,java;spring;sql;docker,resume_sent,2020-04-26
+invented-c05,invented-j2,2020-04-12,,python,java;spring;sql;docker,resume_sent,2020-05-03
+invented-c04,invented-j1,2020-04-20,,react;css;html,python;sql,resume_sent,2020-05-11
+invented-c06,invented-j4,2020-04-28,,crm;sales;excel,react;css,resume_sent,2020-05-19
+invented-c07,invented-j1,2020-05-06,2020-05-21,java;spring;docker;sql,python;sql,interview,2020-06-11
+invented-c10,invented-j2,2020-05-13,,Python; SQL,java;spring;sql;docker,resume_sent,2020-06-03
+invented-c09,invented-j4,2020-05-20,,excel,react;css,resume_sent,2020-06-10
+invented-c07,invented-j3,2020-05-27,,java;spring;docker;sql,sales;crm,resume_sent,2020-06-17
+invented-c01,invented-j1,2020-06-17,2020-07-12,python;sql,python;sql,interview,2020-08-02
+invented-c05,invented-j3,2020-07-08,,python,sales;crm,resume_sent,2020-07-29
+invented-c08,invented-j1,2020-07-29,,css,python;sql,resume_sent,2020-08-19
+invented-c04,invented-j2,2020-08-22,2020-09-05,react;css;html,java;spring;sql;docker,interview,2020-09-26
+invented-c02,invented-j3,2020-08-23,,java;sql,sales;crm,resume_sent,2020-09-13
+invented-c09,invented-j2,2020-09-30,,excel,java;spring;sql;docker,resume_sent,2020-10-21
+invented-c10,invented-j4,2020-10-21,,Python; SQL,react;css,resume_sent,2020-11-11
+invented-c08,invented-j1,2020-10-28,,css,python;sql,resume_sent,2020-11-18
+invented-c01,invented-j4,2020-11-04,2020-11-13,python;sql,react;css,interview,2020-12-04
+invented-c03,invented-j3,2020-11-11,,sales,sales;crm,resume_sent,2020-12-02
+invented-c03,invented-j2,2020-11-18,,sales,java;spring;sql;docker,resume_sent,2020-12-09
+invented-c07,invented-j4,2020-11-25,,java;spring;docker;sql,react;css,resume_sent,2020-12-16
+invented-c03,invented-j1,2020-12-06,2021-02-04,sales,python;sql,interview,
+invented-c02,invented-j4,,,java;sql,react;css,contacted,
+invented-c05,invented-j4,2020-12-07,,python,react;css,resume_sent,2020-12-28
+invented-c06,invented-j2,2020-12-26,,crm;sales;excel,java;spring;sql;docker,resume_sent,2021-01-16
+invented-c10,invented-j3,2021-01-25,2021-02-04,Python; SQL,sales;crm,interview,
+invented-c10,invented-j3,2020-04-10,2020-04-07,Python; SQL,sales;crm,interview,2020-04-28
