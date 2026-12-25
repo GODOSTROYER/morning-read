@@ -122,18 +122,7 @@ def markdown(data: Mapping[str, Any]) -> str:
         if stated is not None and stated["reason"]:
             lines += [f"**Mornings with a bad job, {_labelled(source)}:** {stated['reason']}", ""]
     lines += [f"**What the stated risk promises:** {judge_quality.PROMISE}", ""]
-    chance = _find(rows, "threshold_above_limit", "simulation")
-    if chance is not None:
-        shown = f"That {chance['unit']} is"
-        lines += [
-            f"{judge_quality.ONE_DRAW} "
-            + (
-                f"{shown} {_value(chance)}."
-                if chance["value"] is not None
-                else f"{shown} not yet run."
-            ),
-            "",
-        ]
+    lines += [judge_quality.ONE_DRAW, "", *_above_the_promise(rows), ""]
     for comparison in data["comparisons"]:
         lines += _comparison(comparison, rows)
     if not data["comparisons"]:
@@ -153,6 +142,16 @@ def markdown(data: Mapping[str, Any]) -> str:
         left = [row for row in left if row not in chosen]
         lines += ["", f"## {title}", "", *_table(chosen)]
     return "\n".join(lines) + "\n"
+
+
+def _above_the_promise(rows: Sequence[Row]) -> list[str]:
+    """The share of drawn thresholds above the stated risk, for each kind of variances."""
+    made = []
+    for words, name in results.ABOVE:
+        row = _find(rows, name, "simulation")
+        shown = NOT_YET if row is None else _value(row) if row["low"] is not None else row["reason"]
+        made.append(f"- Share of simulated thresholds whose true rate is above it, {words}: {shown}.")
+    return made
 
 
 def _labelled(source: str) -> str:

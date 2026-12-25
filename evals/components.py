@@ -139,9 +139,12 @@ H2_COVERAGE: Final = {
     for estimator in ("humans_alone", "combined")
 }
 H2_TARGET: Final = 0.95
+ABOVE, ABOVE_MEASURED = "threshold_above_limit", "threshold_above_limit.measured_variances"
+"""Both stand beside the promise wherever it is printed, each with the variances it rests on."""
+THRESHOLDS: Final = "share of simulated thresholds"
 BESIDE: Final = {
     "false_ship_empty": "share of simulated panels",
-    "threshold_above_limit": "share of simulated thresholds",
+    ABOVE: THRESHOLDS,
     **dict.fromkeys(H2_COVERAGE, "share of simulated datasets"),
 }
 
@@ -255,10 +258,24 @@ def _gate_rows(report: Simulation, prefix: str, unit: str, variances: str, file:
     return made
 
 
+def _promise_row(name: str, report: Simulation, variances: str, file: str) -> MetricRow:
+    """How often one drawn threshold does not keep the promise, which holds on average only."""
+    promise = report.assumptions.get("threshold_promise", {})
+    above, drawn = promise.get("above_alpha"), promise.get("thresholds")
+    if above is None or not drawn:
+        return row(name, None, unit=THRESHOLDS, source="simulation", status="not_run",
+                   reason=f"reports/{file} does not hold it")  # fmt: skip
+    return share(
+        name, above, drawn, unit=THRESHOLDS, source="simulation",
+        reason=f"with {variances}; the published threshold comes from one draw of the calibration "
+        "people; this share of such thresholds has a true rate of bad mornings above the stated "
+        "risk",
+    )  # fmt: skip
+
+
 def _beside_the_gates(sim: Simulation) -> Rows:
     """Simulated rates that decide nothing, printed so that nobody assumes a better one."""
     held = sim.assumptions
-    promise = held.get("threshold_promise", {})
     empty: Mapping[str, Any] = held.get("empty_mornings_false_ship", {})
     found: Rows = []
 
@@ -279,9 +296,7 @@ def _beside_the_gates(sim: Simulation) -> Rows:
     add(names[0], None if ship is None else ship * panels, panels, BESIDE[names[0]],
         "the third condition for SHIP, mornings with nothing, has no limit on this rate",
         gone=_unbuilt(sim, "empty_at_margin"))  # fmt: skip
-    add(names[1], promise.get("above_alpha"), promise.get("thresholds"), BESIDE[names[1]],
-        "the published threshold comes from one draw of the calibration people; this share of "
-        "such thresholds has a true rate of bad mornings above the stated risk")  # fmt: skip
+    found.append(_promise_row(ABOVE, sim, ASSUMED, "sim.json"))
     for name, (check, estimator) in H2_COVERAGE.items():
         one = held.get("human_label_coverage", {}).get(check)
         gone = one if isinstance(one, str) else ""
@@ -302,7 +317,8 @@ def power_rows(report: Mapping[str, Any] | None) -> Rows:
     unit = "share of panels"
     if report is None:
         gates = (f"power.gates.{name}" for name in GATES)
-        return _absent(dict.fromkeys(("power", *gates), unit), "simulation")
+        names = {**dict.fromkeys(("power", *gates), unit), ABOVE_MEASURED: THRESHOLDS}
+        return _absent(names, "simulation")
     power = Simulation.model_validate(report)
     built = [
         share(f"power.{case.id}.{case.changed_per_week:.1f}.{word}", round(value * power.panels),
@@ -316,6 +332,7 @@ def power_rows(report: Mapping[str, Any] | None) -> Rows:
         *built,
         *_unbuilt_rows(power, "power", unit, MEASURED, {}),
         *_gate_rows(power, "power", unit, MEASURED, "power.json"),
+        _promise_row(ABOVE_MEASURED, power, MEASURED, "power.json"),
     ]
 
 

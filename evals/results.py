@@ -11,6 +11,8 @@ from collections.abc import Mapping, Sequence
 from typing import Any, Final
 
 from evals import judge_quality
+from evals.components import ABOVE as ABOVE_ASSUMED
+from evals.components import ABOVE_MEASURED
 from evals.effects import EMPLOYERS
 from evals.scored import NEW
 
@@ -44,6 +46,11 @@ EFFECTS: Final = (
     ("Bad jobs sent, per person and week", f"d_bad:{NEW}"),
     ("Good jobs sent, per person and week", f"d_good:{NEW}"),
 )
+ABOVE: Final = (
+    ("with assumed variances", ABOVE_ASSUMED),
+    ("with measured variances", ABOVE_MEASURED),
+)
+"""The two shares that stand beside the promise wherever it is printed (owner decision 4)."""
 CAPS: Final = {"none": "no limit", "12": "limit 12", "6": "limit 6", "3": "limit 3"}
 BY: Final = {
     "full": "judged by a model",
@@ -86,8 +93,8 @@ def render(report: Row, simulation: Row | None) -> str | None:
         "Stated beforehand: no more than 1 morning in 10 should contain a bad job. "
         f"{judge_quality.PROMISE} {judge_quality.ONE_DRAW}",
         "",
-        *_lines(rows, [("Drawn thresholds whose true rate is above the stated one",
-                        "threshold_above_limit", "simulation")]),
+        *_lines(rows, [(f"Drawn thresholds whose true rate is above the stated one, {words}",
+                        name, "simulation") for words, name in ABOVE]),
         "",
     ]  # fmt: skip
     for source in ("full", "code"):
@@ -246,7 +253,7 @@ def _assumed(simulation: Row | None) -> list[str]:
     said = [] if simulation is None else simulation["assumptions"].get("stated_limits", [])
     if not said:
         return []
-    return ["What the simulation says about its own limits:", "", *(f"- {s}" for s in said), ""]
+    return ["What the simulation with assumed variances says about its own limits:", "", *(f"- {s}" for s in said), ""]
 
 
 def _absent(rows: Sequence[Row]) -> list[str]:
