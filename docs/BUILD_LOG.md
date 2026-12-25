@@ -1059,6 +1059,27 @@ where they differ, and both implementations follow them.
 - **2026-12-25. A changed draw of the sample for people's grades** never replaces
   `evals/label_sample.json`. The scored run says so in one message and what to do.
 
+### After a posting is removed
+
+- **2026-12-25. The stored draw of slots for people is history.** A scored run reads
+  `evals/label_sample.json` and never draws again for stored grades. A slot that no longer fits the
+  runs is lost, never good: a morning whose sent list differs from the drawn one, wholly; a pair
+  that is no longer changed. The other slots keep their grades and chances, scaled up as for any
+  lost grade. This replaces the entry above that told the owner to delete a changed draw.
+- **2026-12-25. What the scaling covers.** A drawn morning that is now empty is a known zero, and a drawn
+  pair that no longer changes has no effect to estimate, so neither adds weight. Both are counted
+  as lost. Mornings and pairs that are new since the draw had no chance of being drawn, so people's
+  grades say nothing about them.
+- **2026-12-25. Reasons for a loss are counted in three groups,** from committed files alone: the posting was
+  removed or the jobs sent changed; the main rater has no grade at all, so withdrew or sent
+  nothing; one grade is missing, not sent or its posting text gone. Whether a rater withdrew, and
+  which texts were gone, is known only in the owner's `work/` folder, and the report must come out the
+  same on every disk.
+- **2026-12-25. The judge.** `mr remove` deletes the answers on the posting. A job that moves up into a slate
+  and was never judged is unlabelled: bad in calibration and in number 3, with its share printed
+  (`labels.slate_jobs.missing`, `labels.calibration_jobs.missing`). The test that the plan covers
+  everything `stretch-1y` may send is skipped once a posting has been removed.
+
 ### The report path
 
 - **2026-12-25. Where things are.** `evals/run.py` builds the contents of the report from a world and
