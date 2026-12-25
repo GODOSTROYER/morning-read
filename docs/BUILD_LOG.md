@@ -143,6 +143,28 @@ threshold, target or person.
   fix had added the same day) all failed, and both CI jobs were red. This breaks the rule that
   `make check` passes before each push; it is recorded here and in the pull request. The repairs
   are the commits that follow it: cabd1e2 for the first-release pages, lint and types.
+- **2026-12-25. A second push with `make check` failing, on the owner's word.** After the build
+  was resumed the owner was asked whether to push while the licence step was red, and answered
+  "Push with licence red". Commit 3dee485 was pushed, 91 commits after 9884c85. In a fresh clone
+  of it the format check, lint, types and the claims scan pass. The licence scan reports three
+  findings. Each text was read and none is posting text: the note of 431 characters in
+  `reports/power.json` (the code that writes it is fixed; the file is made again in the one
+  simulation run before the freeze); a helper script of 501 characters inside
+  `tests/morning_read/m6a/test_inputs.py` at 66f7500, split in 76fb045; and lines of row names
+  of up to 3640 characters in `reports/report.md` at 056edd2 and 2395693, wrapped in 1042874.
+  The scan reads history, so the last two stay findings although the files are fixed. They got
+  into history because two builders ran the scan in the same command as the commit and did not
+  stop on its result; since then every builder runs the scan on its own and reads it before
+  committing. The build did not change the scan's lists of what is allowed or cleared: that is
+  the owner's to do. Because `make check` stops at the licence step, CI does not reach the
+  tests. Red on purpose at that commit: 21 tests of `tests/morning_read/m3/test_simulation.py`
+  that wait for the regenerated simulation reports (tests 4c30caf, code cc07fe1).
+- **2026-12-25. The container ran in CI for the first time** at 3dee485: it was built, started
+  with no network, and the first-release tests ran against it: 99 passed, 4 skipped, 1 failed.
+  The failure, `test_make_demo_works_from_a_fresh_clone`, was the job's own environment: an
+  inner `sudo` dropped the location of uv's cache, so the fresh clone could not build its
+  environment offline. fb9222f passes the cache and Python folders in. No Docker daemon exists
+  in the build session, so this is only shown by the next CI run.
 - **2026-12-25. `make check` runs the test folders named in `IN_CHECK`** (`Makefile`). Before, it
   ran all of `tests/morning_read`, so M8's tests, written before their code, turned it red. M8
   stands in `BEING_BUILT` and has its own command, `make m8`. Being in `IN_CHECK` does not mean
