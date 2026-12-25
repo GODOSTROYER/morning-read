@@ -716,6 +716,11 @@ where they differ, and both implementations follow them.
    the independent review of the engine, which ran both implementations on 600,000 random
    pairs: the two disagreed here and nowhere else. Example: home "Whitefield", willing to
    relocate, no other accepted city, posting in Pune: `unknown`.)
+14. *A country name in a posting's city slot.* A posting location whose city is the name of a
+   country in `data/cities.yaml` (or one of its other spellings) and whose country is empty
+   is that country alone, exactly as if the country had been given without a city. No frozen
+   field has this shape (0 of 3,927 location items in both frozen files, counted by code on
+   25 December 2026); it can arise from a pasted posting on `/try`.
 
 ### Reference checker and code labels
 
@@ -887,6 +892,37 @@ where they differ, and both implementations follow them.
   table stay as they are and the suffix follows as its own sentence. If the judge fails the clear
   set (section 2.3, last row), that comes before every row and no rate is shown. A gate that kept
   as many good sends as the similarity cut-off is not "fewer". Intervals print as "[5.2% to 11.3%]".
+
+### The report path
+
+- **2026-12-25. Where things are.** `evals/run.py` builds the contents of the report from a world and
+  its labels; `scored.py` holds the one primary comparison, `metrics.py` the rows about mornings,
+  `judged.py` the rows that rest on the judge or on people, `components.py` the rows of the other
+  files in `reports/`, `report.py` the two files. `python -m evals.run --reason ...` is a scored run:
+  it needs the freeze and committed inputs, and adds a line to `evals/panel_use.jsonl` for each label
+  source. `make report` rebuilds the same numbers, adds no line, and stops if any scored input
+  changed since that run. Before the first scored run it writes every row as "not yet run" and loads
+  no evaluation person.
+- **2026-12-25. A row is known by its id and its label source,** and `baseline_id` is the id of a row.
+  A row about today's rule has the plain name, one about another policy ends in `:stretch-1y`, and a
+  baseline goes in front (`send_all.coverage`). `ok` means measured; a target that was not reached
+  is `missed`. The sentence of EVAL_PLAN section 4 stands in the `reason` of `bad_morning_rate`.
+  Numbers are rounded to 6 decimals in the file.
+- **2026-12-25. Uncertain labels in number 4:** the row shows the cautious coding, and its reason the
+  range over all codings that the rule asks for.
+- **2026-12-25. A quantity that cannot be worked out** is `not_run` with a reason. If a verdict would
+  rest on it, no verdict is asked for and the report has no such comparison.
+- **2026-12-25. Human grades.** The report repeats the draw, so it knows each slot that never came
+  back. A morning with one lost grade is lost as a whole. A grade given without the full posting
+  text is left out in the same way and counted apart. Drawn, returned and lost stand in the reason
+  of each row that uses human grades.
+- **2026-12-25. Baselines and checks of EVAL_PLAN section 3.** The similarity cut-off is the loosest one
+  whose bad-morning rate on calibration people is at most that of the gate. The search-only
+  baseline sends the three best matches of each morning, none twice. The stress test takes the
+  threshold from three mornings and a seeded half of the employers, and tries it on the rest.
+- **2026-12-25. Not in the report yet,** each with a `not_run` row and its reason: the exposure caps
+  (M7b), jobs closed when sent (one capture), and the averages-only baseline of number 1, because
+  `reports/selftest.json` holds no averages.
 
 ## M8
 
