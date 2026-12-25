@@ -605,3 +605,19 @@ def test_field_reads_keep_offsets_and_drop_every_quote(config: Settings) -> None
     ref = stored["experience_years"]["quote_ref"]
     assert text[ref["start"] : ref["end"]] == "5+ years"
     assert stored["pay"]["quote_ref"] is None
+
+
+@pytest.mark.parametrize(
+    ("condition", "ok"), [("with an MBA", True), ("office you have 5+ years of", False)]
+)
+def test_a_condition_may_not_copy_the_posting(config: Settings, condition: str, ok: bool) -> None:
+    text = "Pune office.\nYou have 5+ years of experience."
+    item = changed(generic("read_posting"), posting_text=text)
+    [pack_id] = packs.export(config, "read_posting", [item], "read_posting@1")
+    years = {"alternatives": [{"min": 5, "max": None, "condition": condition}], "scope": "overall"}
+    field = {"name": "experience_years", "value": years, "state": "stated", "quote": "5+ years"}
+    answers = {"i01": {"task": "read_posting", "fields": [field]}}
+    write_answers(config, pack_id, "system-reader-run-0001", answers)
+    report = packs.import_answers(config, "read_posting", "2026-12-26")
+    assert report.accepted == int(ok)
+    assert ok or "condition repeats the posting" in report.rejected[0].reason

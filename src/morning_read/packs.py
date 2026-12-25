@@ -531,19 +531,23 @@ def _checked(task: str, spec: TaskSpec, raw: Any, pack: Pack, item: PackItem) ->
 def to_stored(task: str, answer: Record, quote_text: str | None) -> Record:
     """The form of an answer that may be committed: each quote becomes offsets and a hash."""
 
+    def own_words(value: Mapping[str, Any], name: str) -> None:
+        if quote_text is not None and repeats_words(str(value.get(name) or ""), quote_text):
+            raise AnswerRejected(f"{name} repeats the posting: six or more words in a row")
+
     def convert(value: Any) -> Any:
         if isinstance(value, list):
             return [convert(entry) for entry in value]
         if not isinstance(value, dict):
             return value
+        own_words(value, "condition")
         row = {name: convert(entry) for name, entry in value.items() if name != "quote"}
         if "quote" in value:
             row["quote_ref"] = _locate(value["quote"], quote_text)
         return row
 
     row = answer.row()
-    if quote_text is not None and repeats_words(str(row.get("why", "")), quote_text):
-        raise AnswerRejected("why repeats the posting: six or more words in a row")
+    own_words(row, "why")
     return TASKS[task].stored_model.model_validate(convert(row))
 
 
