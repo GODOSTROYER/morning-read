@@ -208,6 +208,40 @@ def test_amendment_8_names_are_compared_after_resolving_both_sides() -> None:
     assert checked(town, location=[place("India", "SMALLVILLE")])["location"] == "fail"
 
 
+def test_amendment_12_a_ruled_out_city_outside_the_table_is_compared_as_written() -> None:
+    same = [place(None, "small  VILLE")]
+    moves = without("cities_ok", ["Small Ville"], home_city="Pune", relocation=True)
+    assert checked(moves, location=same)["location"] == "fail"
+    assert checked(moves, location=[place("India", "Small Ville")])["location"] == "fail"
+    assert checked(moves, location=[*same, place("India", "Pune")])["location"] == "pass"
+    only = without("cities_ok", ["Small Ville"])  # nothing else on record, as in amendment 9
+    assert checked(only, location=same)["location"] == "fail"
+    assert checked(only, location=[*same, place(None, "Other Ville")])["location"] == "pass"
+
+
+@pytest.mark.parametrize("strength", ["never", "prefer"])
+def test_a_limit_is_a_limit_whatever_its_strength(strength: str) -> None:
+    prefs = {
+        "home_city": "Pune", "relocation": False, "work_modes_ok": ["remote"],
+        "years_experience": 2.0, "pay_floor_lpa": 28.0, "employment_types_ok": ["full_time"],
+        "role_families": ["software"], "excluded_companies": ["Acme"],
+    }  # fmt: skip
+    events = [event(n, v, i, strength=strength) for i, (n, v) in enumerate(prefs.items(), 1)]
+    results = checked(
+        current_state(events, "p0001", AT),
+        location=[place("India", "Chennai")],
+        work_mode="onsite",
+        experience_years=years((8, None)),
+        pay=rupees(None, 10 * LAKH),
+        employment_type="contract",
+        role_family="gtm",
+    )
+    assert set(results.values()) == {"fail"}
+    ruled_out = event("role_families", ["gtm"], op="remove", strength=strength)
+    state = current_state([ruled_out], "p0001", AT)
+    assert checked(state, role_family="gtm")["role_family"] == "fail"
+
+
 def test_amendment_9_only_ruled_out_cities_on_record() -> None:
     someone = without("cities_ok", ["Bangalore"])
     bengaluru, chennai = place("India", "Bengaluru"), place("India", "Chennai")
