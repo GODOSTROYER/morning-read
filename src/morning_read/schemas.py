@@ -256,6 +256,39 @@ class Opening(Record):
         return self
 
 
+class RawPosting(Record):
+    """One posting as a board lists it. Holds raw text, so it is stored only under `data/raw/`."""
+
+    opening_id: OpeningId
+    ats: Ats
+    board: Label
+    title: Annotated[str, StringConstraints(min_length=1)]
+    location_text: str
+    url: Text
+    published_at: IsoDate | None
+    published_is_last: bool
+    raw_text: str
+    structured: dict[str, Any]
+
+
+class BoardPoll(Record):
+    """One board on one day. Only a `complete` poll can show that an opening is gone."""
+
+    ats: Ats
+    board: Label
+    status: Literal["complete", "short", "error"]
+    detail: Text | None
+    openings: dict[OpeningId, Hash]
+
+
+class Snapshot(Record):
+    """`data/raw/{date}/manifest.json`: what each board listed that day. Holds no posting text."""
+
+    version: Annotated[int, Field(ge=1)]
+    capture_date: IsoDate
+    polls: list[BoardPoll]
+
+
 class QuoteRef(Record):
     start: Count
     end: Count
@@ -1107,6 +1140,9 @@ RECORDS: Final[Mapping[str, type[Record]]] = {
         Experience,
         Pay,
         # corpus
+        RawPosting,
+        BoardPoll,
+        Snapshot,
         Opening,
         MergedField,
         ReaderField,

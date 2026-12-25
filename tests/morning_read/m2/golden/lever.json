@@ -1,0 +1,56 @@
+[
+ {
+  "additional": "<div>Pay is &#8377;18&ndash;24 LPA.</div>",
+  "additionalPlain": "Pay is ₹18–24 LPA.",
+  "applyUrl": "https://jobs.example.invalid/tools/ab12/apply",
+  "categories": {
+   "allLocations": [
+    "Pune",
+    "Mumbai"
+   ],
+   "commitment": "Full Time",
+   "department": "Data",
+   "location": "Pune",
+   "team": "Insights"
+  },
+  "country": "IN",
+  "createdAt": 1797638400000,
+  "description": "<div>Invented Tools counts things.</div><div><br></div><div>You will count them too.</div>",
+  "descriptionPlain": "Invented Tools counts things.\n\nYou will count them too.",
+  "hostedUrl": "https://jobs.example.invalid/tools/ab12",
+  "id": "ab12",
+  "lists": [
+   {
+    "content": "<li>3-5 years of SQL</li><li>Python</li>",
+    "text": "Must have & nice to have"
+   },
+   {
+    "content": "<div>\n<ul><li>Lunch</li></ul></div>",
+    "text": "Perks:"
+   }
+  ],
+  "salaryDescription": "<p>Plus bonus.</p>",
+  "salaryRange": {
+   "currency": "INR",
+   "interval": "per-year-salary",
+   "max": 2400000,
+   "min": 1800000
+  },
+  "text": "Data Analyst",
+  "workplaceType": "hybrid"
+ },
+ {
+  "additionalPlain": "",
+  "categories": {
+   "location": "Remote"
+  },
+  "country": null,
+  "createdAt": 1797552000000,
+  "descriptionPlain": "Fewer than <10 people.\nKeep the lights on.",
+  "hostedUrl": "https://jobs.example.invalid/tools/cd34",
+  "id": "cd34",
+  "lists": [],
+  "text": "Office Manager",
+  "workplaceType": "unspecified"
+ }
+]

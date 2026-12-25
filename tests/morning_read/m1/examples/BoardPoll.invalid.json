@@ -1,0 +1,12 @@
+{
+  "expect": "status",
+  "record": {
+    "ats": "lever",
+    "board": "meesho",
+    "detail": null,
+    "openings": {
+      "lever:meesho:ab12": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "status": "partial"
+  }
+}

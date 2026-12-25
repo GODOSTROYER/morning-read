@@ -1,0 +1,18 @@
+{
+  "expect": "openings",
+  "record": {
+    "capture_date": "2026-12-26",
+    "polls": [
+      {
+        "ats": "lever",
+        "board": "meesho",
+        "detail": null,
+        "openings": {
+          "ab12": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "status": "complete"
+      }
+    ],
+    "version": 1
+  }
+}
