@@ -13,7 +13,7 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from statistics import NormalDist
-from typing import Any
+from typing import Any, Final
 
 import numpy as np
 import numpy.typing as npt
@@ -310,28 +310,69 @@ def holm(p_values: Sequence[float]) -> list[float]:
 
 @dataclass(frozen=True, eq=False)
 class LabelEstimates:
-    """The three published rows, and the tuning weight given to the judge in ``combined``."""
+    """The three published rows, and the tuning weight given to the judge in ``combined``.
+
+    ``drawn``, ``returned`` and ``lost`` count rows (mornings for H1, pairs for H2). Print them
+    beside every result: ``lost`` rows were drawn for grading and never came back.
+    """
 
     judge_only: Effect
     human_only: Effect
     combined: Effect
     judge_weight: float
+    drawn: int
+    returned: int
+    lost: int
 
 
-def _check_grades(human: Floats, drawn: npt.ArrayLike) -> None:
-    """A row that was drawn needs a grade, and only such a row may have one.
+USE_RETURNED: Final = "use_returned"
+"""The one rule for lost grades (EVAL_PLAN 2.4): use the returned grades only, with their weights
+rescaled so that they stand for all the drawn ones, within each sampling stratum. It treats a
+lost grade as missing at random within its stratum."""
+
+
+def _returned_grades(
+    human: Floats,
+    inclusion: npt.ArrayLike,
+    drawn: npt.ArrayLike,
+    lost_grades: str | None,
+    strata: npt.ArrayLike | None,
+) -> tuple[Floats, tuple[int, int, int]]:
+    """Inclusion probabilities after any loss, and the numbers drawn, returned and lost.
 
     A grade that was asked for and never came back is not the same as a row nobody was asked
-    about. Counted as the second it would add nothing to the total, as if it were good.
+    about. Counted as the second it would add nothing to the total, as if it were good. So it
+    raises, unless the caller names ``USE_RETURNED``.
     """
     asked = np.asarray(drawn, dtype=np.bool_)
+    chance = np.array(inclusion, dtype=np.float64)
     if asked.shape != human.shape:
         raise ValueError("drawn needs one entry per row")
-    missing = int((asked & np.isnan(human)).sum())
-    if missing:
-        raise ValueError(f"{missing} drawn rows have no grade: apply the rule for them first")
-    if (~asked & ~np.isnan(human)).any():
+    if lost_grades not in (None, USE_RETURNED):
+        raise ValueError(f"unknown rule for lost grades: {lost_grades!r}")
+    back = ~np.isnan(human)
+    if (~asked & back).any():
         raise ValueError("a row has a grade but was not drawn")
+    if np.any(~(chance[asked] > 0)) or np.any(chance[asked] > 1):
+        raise ValueError("inclusion probabilities must be in (0, 1]")
+    counts = int(asked.sum()), int(back.sum()), int((asked & ~back).sum())
+    if not counts[2]:
+        return chance, counts
+    if lost_grades is None:
+        raise ValueError(
+            f"{counts[2]} of {counts[0]} drawn rows have no grade: a lost grade is never good, "
+            "so name the rule for them"
+        )
+    groups = np.zeros(len(human), dtype=np.int64) if strata is None else np.asarray(strata)
+    if groups.shape != human.shape:
+        raise ValueError("strata needs one entry per row")
+    for group in np.unique(groups[asked]):
+        ours = asked & (groups == group)
+        if not (ours & back).any():
+            raise ValueError(f"no grade came back for stratum {group}")
+        # The returned weights must add up to what all the drawn ones added up to.
+        chance[ours] *= (1.0 / chance[ours & back]).sum() / (1.0 / chance[ours]).sum()
+    return chance, counts
 
 
 def _label_estimates(
@@ -346,6 +387,7 @@ def _label_estimates(
     draws: int,
     seed: Seed,
     is_rate: bool,
+    counts: tuple[int, int, int],
 ) -> LabelEstimates:
     """Weighted, power-tuned prediction-powered inference with a person-clustered bootstrap.
 
@@ -364,8 +406,6 @@ def _label_estimates(
     labelled = ~np.isnan(human)
     if not labelled.any():
         raise ValueError("no human labels")
-    if np.any(inclusion[labelled] <= 0) or np.any(inclusion[labelled] > 1):
-        raise ValueError("inclusion probabilities must be in (0, 1]")
 
     def total(values: Floats, mask: npt.NDArray[np.bool_]) -> Floats:
         return np.bincount(person[mask], weights=values[mask], minlength=n_people)
@@ -417,6 +457,9 @@ def _label_estimates(
         human_only=effect(1, "weighted_bootstrap_person"),
         combined=effect(2, "ppi_plus_plus"),
         judge_weight=float(points[3][0]),
+        drawn=counts[0],
+        returned=counts[1],
+        lost=counts[2],
     )
 
 
@@ -453,6 +496,8 @@ def h1_estimates(
     mornings: int = 5,
     *,
     drawn: npt.ArrayLike,
+    lost_grades: str | None = None,
+    strata: npt.ArrayLike | None = None,
 ) -> LabelEstimates:
     """H1: the bad-morning rate from whole labelled mornings.
 
@@ -460,16 +505,18 @@ def h1_estimates(
     ``human`` the same for people, NaN if the morning was not drawn, and ``inclusion`` its
     chance of being drawn. Empty mornings are known zeros: they are in the denominator,
     ``n_people * mornings``, and need no row. ``drawn`` marks the mornings that were drawn; a
-    drawn morning without a grade raises ValueError.
+    drawn morning without a grade raises ValueError unless ``lost_grades`` is ``USE_RETURNED``.
+    Pass ``inclusion`` as drawn, not corrected for the loss. ``strata`` names each row's sampling
+    stratum; the plan's own design has none.
     """
     who = np.asarray(person, dtype=np.int64)
     y = np.asarray(human, dtype=np.float64)
-    _check_grades(y, drawn)
+    chance, counts = _returned_grades(y, inclusion, drawn, lost_grades, strata)
     frame = (np.bincount(who, minlength=n_people) > 0).astype(np.float64)
     in_sample = np.bincount(who[~np.isnan(y)], minlength=n_people).astype(np.float64)
     return _label_estimates(
-        who, np.asarray(judge, dtype=np.float64), y, np.asarray(inclusion, dtype=np.float64),
-        n_people, mornings, frame, in_sample, draws, seed, True,
+        who, np.asarray(judge, dtype=np.float64), y, chance,
+        n_people, mornings, frame, in_sample, draws, seed, True, counts,
     )  # fmt: skip
 
 
@@ -483,24 +530,26 @@ def h2_estimates(
     seed: Seed,
     *,
     drawn: npt.ArrayLike,
+    lost_grades: str | None = None,
+    strata: npt.ArrayLike | None = None,
 ) -> LabelEstimates:
     """H2: an effect per person-week from labelled changed pairs.
 
     One row per changed pair. ``judge`` and ``human`` are signed: for ``d_bad``, +1 for a bad
     job added, -1 for a bad job removed, 0 for a good one. ``human`` is NaN if not drawn.
-    ``drawn`` marks the rows that were drawn; a drawn row without a grade raises ValueError.
+    ``drawn`` marks the rows that were drawn; ``lost_grades`` and
+    ``strata`` work as in :func:`h1_estimates`.
     """
     who = np.asarray(person, dtype=np.int64)
     y = np.asarray(human, dtype=np.float64)
-    _check_grades(y, drawn)
+    chance, counts = _returned_grades(y, inclusion, drawn, lost_grades, strata)
     frame = np.bincount(who, minlength=n_people).astype(np.float64)
-    chance = np.asarray(inclusion, dtype=np.float64)
     labelled = ~np.isnan(y)
     # Weighted, so that pairs drawn with different chances still add up to the frame.
     in_sample = np.bincount(who[labelled], weights=1.0 / chance[labelled], minlength=n_people)
     return _label_estimates(
         who, np.asarray(judge, dtype=np.float64), y, chance,
-        n_people, 1.0, frame, in_sample, draws, seed, False,
+        n_people, 1.0, frame, in_sample, draws, seed, False, counts,
     )  # fmt: skip
 
 

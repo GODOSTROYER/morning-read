@@ -803,6 +803,11 @@ LABEL_WORLDS = 5
 """Each check spreads its datasets over this many sets of employers, each with its own truth."""
 
 
+def label_world(check: LabelCheck, index: int) -> int:
+    """Which set of employers a dataset uses: one of a few, or one of its own."""
+    return LABEL_WORLDS + index if check.new_employers else index % LABEL_WORLDS
+
+
 def _label_world(
     s: Settings, check: LabelCheck, world: int, n: int, seed: stats.Seed
 ) -> tuple[Slates, Slates, np.random.Generator]:
@@ -832,7 +837,7 @@ def run_label_check(
     s: Settings, check: LabelCheck, truths: tuple[float, ...], index: int
 ) -> tuple[bool, bool] | None:
     """Do the human-only and the combined interval cover the truth on one dataset?"""
-    world = LABEL_WORLDS + index if check.new_employers else index % LABEL_WORLDS
+    world = label_world(check, index)
     n = s.evaluation_people
     try:
         old, new, rng = _label_world(s, check, world, n, (s.seed, 10, world, index))
@@ -1232,6 +1237,13 @@ def simulate(s: Settings, workers: int) -> dict[str, Any]:
                 "humans_alone": round(sum(row[0] for row in hits) / max(1, len(hits)), 4),
                 "combined": round(sum(row[1] for row in hits) / max(1, len(hits)), 4),
             }
+            if check.new_employers:  # a quality target, printed and never a gate
+                found_here = coverage[check.id]
+                found_here["target"] = 0.95
+                found_here["result"] = {
+                    row: "PASS" if found_here[row] >= 0.95 else "MISSED"
+                    for row in ("humans_alone", "combined")
+                }
     report = {
         "input_hash": input_hash(s),
         "assumptions": {

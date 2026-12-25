@@ -396,7 +396,7 @@ def test_h2_coverage_when_employers_vary_is_published(
 
 
 def test_h2_datasets_with_varying_employers_differ_in_their_employers() -> None:
-    check = sim.LabelCheck("x", 0.2, 120, Case("harmless", 2.0), 0.1, True)
+    check = sim.LabelCheck("x", 0.2, 120, sim.Case("harmless", 2.0), 0.1, True)
     shares = [
         sim.draw_employers(S, np.random.default_rng((S.seed, 8, sim.label_world(check, index))))
         for index in range(12)
