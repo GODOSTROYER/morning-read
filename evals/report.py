@@ -19,7 +19,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Final
 
-from evals import components, inputs, judge_quality, pipeline, results, run
+from evals import components, judge_quality, pipeline, results, run
 from evals.judge_labels import SyntheticRefused
 from evals.panel_use import PANEL_USE
 from evals.run import NOT_YET, Contents
@@ -72,13 +72,7 @@ def as_data(made: Contents) -> dict[str, Any]:
         data["opening_example"] = made.opening_example.model_dump(mode="json")
     if made.synthetic:
         data["synthetic"] = True
-    data = dict(_rounded(data))
-    if made.input_hashes is not None:  # exact, because a later report may have to use them again
-        data["scored"] = {
-            "input_hashes": dict(made.input_hashes),
-            "thresholds": {source: dict(one) for source, one in made.thresholds.items()},
-        }
-    return data
+    return dict(_rounded(data))
 
 
 def _rounded(value: Any) -> Any:
@@ -127,12 +121,6 @@ def markdown(data: Mapping[str, Any]) -> str:
         stated = _find(rows, "bad_morning_rate", source)
         if stated is not None and stated["reason"]:
             lines += [f"**Mornings with a bad job, {_labelled(source)}:** {stated['reason']}", ""]
-    removed = _find(rows, run.REMOVED, "none")
-    if removed is not None:
-        lines += [
-            f"**Postings removed after scoring:** {_value(removed)}, {removed['reason']}.",
-            "",
-        ]
     lines += [f"**What the stated risk promises:** {judge_quality.PROMISE}", ""]
     lines += [judge_quality.ONE_DRAW, "", *_above_the_promise(rows), ""]
     for comparison in data["comparisons"]:
@@ -357,22 +345,14 @@ def check_unchanged(root: Path, commit: str) -> None:
             f"changed since the scored run at {commit}:\n{changed}\n{new}\n"
             "A new result about the evaluation people needs python -m evals.run"
         )
-    try:
-        inputs.check_sample(root)
-    except inputs.Refused as error:
-        raise Changed(str(error)) from error
 
 
 def rebuild(settings: Settings) -> Contents:
-    try:
-        inputs.check(settings.root)
-        commit = last_scored(settings)
-        if commit is None:
-            return run.with_uses(settings, pending(settings))
-        check_unchanged(settings.root, commit)
-        return run.with_uses(settings, run.evaluation(settings))
-    except inputs.Refused as error:
-        raise Changed(str(error)) from error
+    commit = last_scored(settings)
+    if commit is None:
+        return run.with_uses(settings, pending(settings))
+    check_unchanged(settings.root, commit)
+    return run.with_uses(settings, run.evaluation(settings))
 
 
 def main(argv: Sequence[str] | None = None) -> int:

@@ -17,6 +17,7 @@ from evals.metrics import Sends
 from evals.scored import NEW, Scored, bad_table, compared
 from morning_read import replay, stats
 from morning_read.schemas import JudgeGradeStored, MetricRow
+from scripts.check_license import MAX_STRING
 from tests.morning_read.m7a import _rehearsal as made
 from tests.morning_read.m7a._rehearsal import DRAWS, SETTINGS, world
 
@@ -317,6 +318,23 @@ def with_people() -> tuple[Any, str]:
     )  # fmt: skip
 
 
+def test_no_line_is_longer_than_the_licence_scan_allows() -> None:
+    """A long line of a page could be posting text, so the scan refuses it. Nothing is cut."""
+    data, page = with_people()
+    waiting = report.as_data(report.pending(SETTINGS))
+    for document in (data, waiting):
+        text = report.markdown(document)
+        assert max(map(len, text.splitlines())) <= MAX_STRING
+        for row in document["metrics"]:
+            assert f"`{row['id']}`" in text
+            assert (row["reason"] or "").replace("|", "/") in one_line(text)
+    assert max(map(len, page.splitlines())) <= MAX_STRING == results.LONGEST_LINE
+
+
+def one_line(text: str) -> str:
+    return " ".join(text.split())
+
+
 def test_every_result_with_grades_from_people_carries_the_three_counts() -> None:
     data, text = with_people()
     used = [r for r in data["metrics"]
@@ -324,7 +342,7 @@ def test_every_result_with_grades_from_people_carries_the_three_counts() -> None
     assert len(used) == 6
     for row in used:
         assert " drawn, " in row["reason"] and " returned, " in row["reason"]
-        [line] = [part for part in text.split("## Missed")[0].splitlines()
+        [line] = [part for part in text.split("## Missed")[0].replace("\n  ", " ").splitlines()
                   if results.shown(row) in part and row["reason"] in part
                   and results.BY[row["label_source"]] in part]  # fmt: skip
         assert " lost" in line

@@ -7,6 +7,7 @@ is no such page, because it would look like results.
 
 from __future__ import annotations
 
+import textwrap
 from collections.abc import Mapping, Sequence
 from typing import Any, Final
 
@@ -17,6 +18,8 @@ from evals.effects import EMPLOYERS
 from evals.scored import NEW
 
 RESULTS: Final = "RESULTS.md"
+LONGEST_LINE: Final = 400
+"""As `MAX_STRING` in scripts/check_license.py; a test compares them."""
 Row = Mapping[str, Any]
 Line = tuple[str, str, str]
 """What it is in plain words, the id of its row, and the label source."""
@@ -119,7 +122,22 @@ def render(report: Row, simulation: Row | None) -> str | None:
     missed = [row for row in rows if row["status"] == "missed"]
     lines += [f"- `{r['id']}` ({r['label_source']}): {shown(r)}. {r['reason']}" for r in missed]
     lines += [] if missed else ["None among the rows that were run."]
-    return "\n".join([*lines, "", "## Not run or withheld", "", *_absent(rows)]) + "\n"
+    return document([*lines, "", "## Not run or withheld", "", *_absent(rows)])
+
+
+def document(lines: Sequence[str]) -> str:
+    """The text of a page. A long paragraph or list item goes on in the next line, which reads the
+    same: the licence scan takes a longer line for the text of a posting."""
+    made: list[str] = []
+    for line in lines:
+        if len(line) <= LONGEST_LINE or line.startswith("|"):
+            made.append(line)
+            continue
+        lead = len(line) - len(line.lstrip())
+        inside = " " * (lead + 2 if line.lstrip().startswith("- ") else lead)
+        made += textwrap.wrap(line, LONGEST_LINE, subsequent_indent=inside,
+                              break_long_words=False, break_on_hyphens=False)  # fmt: skip
+    return "\n".join(made) + "\n"
 
 
 def _capital(text: str) -> str:
