@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from evals import build_labels, pipeline
+from evals import build_labels, pipeline, variances
 from evals.pipeline import World
 from morning_read import build_db, db, engine, replay, stats
 from morning_read.config import load_settings
@@ -128,6 +128,14 @@ def test_the_risk_model_needs_dev_people_only(world: World) -> None:
 def test_the_committed_risk_model_is_a_fresh_fit() -> None:
     stored = (SETTINGS.root / pipeline.RISK_MODEL).read_text("utf-8")
     assert stored == pipeline.fresh_risk_model(SETTINGS).to_json()
+
+
+@pytest.mark.skipif(
+    not (SETTINGS.root / pipeline.VARIANCES).is_file(), reason="variances not committed yet"
+)
+def test_the_committed_variances_are_measured_again(world: World) -> None:
+    stored = (SETTINGS.root / pipeline.VARIANCES).read_text("utf-8")
+    assert stored == variances.to_json(variances.measure(world))
 
 
 def test_labels_reach_the_database(world: World, tmp_path: Path) -> None:
