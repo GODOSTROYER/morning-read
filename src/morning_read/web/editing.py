@@ -126,9 +126,7 @@ def undo(demo: Demo, session: Session, rule: str, number: int) -> Reply:
     return _told(demo, session, seen, rule, number, note="Taken back.")
 
 
-def _told(
-    demo: Demo, session: Session, seen: Week, rule: str, number: int, **said: Any
-) -> Reply:
+def _told(demo: Demo, session: Session, seen: Week, rule: str, number: int, **said: Any) -> Reply:
     session.week = None
     now = current(demo, session)
     gone, new = moved(seen, now, rule, number)
@@ -256,9 +254,7 @@ def answers(now: PrefState) -> Answers:
     )  # fmt: skip
 
 
-def read_form(
-    demo: Demo, session: Session, body: Body, rule: str = OLD, number: int = 1
-) -> Reply:
+def read_form(demo: Demo, session: Session, body: Body, rule: str = OLD, number: int = 1) -> Reply:
     """Only the answers that differ from those in force become events."""
     shown, events, problems = answers(current(demo, session).state), [], []
     for name in ("relocation", "home_city", "cities_ok", "excluded_companies", "stretch_ok",

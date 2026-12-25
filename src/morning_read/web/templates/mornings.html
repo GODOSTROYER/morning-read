@@ -2,10 +2,10 @@
 {% block title %}Every morning{% endblock %}
 {% block main %}
 <div class="facts">
-<p class="kicker"><a href="/changes">Rule change</a></p>
-<h1>What each tested person was sent, {{ words.RULES[rule] | lower }}</h1>
-<nav class="tabs" aria-label="Rules">
-{% for one in (old, new) %}<a href="/changes/mornings?rule={{ one }}"{% if one == rule %} aria-current="true"{% endif %}>{{ words.RULES[one] }}</a>
+<p class="kicker"><a href="{{ "/changes" if rule in ("base", "stretch-1y") else "/changes/" ~ rule }}">Rule change</a></p>
+<h1 data-fact>What each tested person was sent, {{ words.RULES[rule][:1] | lower }}{{ words.RULES[rule][1:] }}</h1>
+<nav class="tabs" aria-label="Rules" data-fact>
+{% for one in rules %}<a href="/changes/mornings?rule={{ one }}"{% if one == rule %} aria-current="true"{% endif %}>{{ words.RULES[one] }}</a>
 {% endfor %}
 </nav>
 {% if people is none %}

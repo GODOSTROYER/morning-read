@@ -36,7 +36,7 @@ from morning_read.web import (
 )
 from morning_read.web.answers import morning_json
 from morning_read.web.demo import NEW, NO_MODEL, OLD, SECONDARY, SHIPPED, Demo, Week
-from morning_read.web.names import metric_title
+from morning_read.web.names import metric_title, unit_words
 from morning_read.web.report import BY_CODE, NOT_YET, SOURCES, Figure
 from morning_read.web.visitors import (
     POSTS_A_MINUTE,
@@ -81,7 +81,9 @@ def environment() -> Environment:
         controls=explore.CONTROLS,
         sources=SOURCES,
     )
-    env.filters.update(day=words.day, full_day=words.full_day, metric_title=metric_title)
+    env.filters.update(
+        day=words.day, full_day=words.full_day, metric_title=metric_title, unit=unit_words
+    )
     return env
 
 
@@ -279,12 +281,15 @@ def create_app(
     def try_page(person: str = "") -> HTMLResponse:
         return _try_page(person if person in demo.people else first_person)
 
-    def _try_page(person_id: str, text: str = "", **given: Any) -> HTMLResponse:
+    def _try_page(
+        person_id: str, text: str = "", found: paste.Pasted | None = None,
+        problem: str | None = None,
+    ) -> HTMLResponse:  # fmt: skip
         return page(
             "try.html", nav="try", text=text, person_id=person_id, old=OLD, new=NEW,
             people=sorted(demo.people.values(), key=lambda p: (p.name, p.person_id)),
             ranked=demo.ruled[OLD].run is not None, limit=paste.LIMIT,
-            **{"found": None, "problem": None, **given},
+            found=found, problem=problem,
         )  # fmt: skip
 
     @app.get("/limits", response_class=HTMLResponse)

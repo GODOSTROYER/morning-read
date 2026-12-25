@@ -26,6 +26,8 @@ from morning_read.web.report import (
 )
 
 TO_COME: Final = "To be judged by a model, until people grade"
+P_HARM: Final = "P-value for harm"
+P_WITHIN: Final = "P-value for harm within the margins"
 ROWS: Final = "#gains-and-losses"
 FIRST_SHOWN: Final = 8
 SORTS: Final = {
@@ -141,6 +143,9 @@ def result(
         line = line_of(found[0].rpartition("/")[2])
         return figure(*found, table(rule) if source == "code" else line)
 
+    def by_id(metric: str) -> Figure | None:
+        return own_line(demo.report, metric, source)
+
     this = words.RULES[policy][:1].lower() + words.RULES[policy][1:]
     reason = words.FIRED.get(row.rule_fired or "") or row.result_reason
     bad, good = row.margin_share_of_base.bad, row.margin_share_of_base.good
@@ -154,6 +159,8 @@ def result(
             for rule, title in ((OLD, "today's rule"), (policy, this))
         ),
         ("Change in people with three empty mornings in a row", fig("d_empty3", href=table(policy))),
+        (P_HARM, by_id(f"harm_p:{policy}")),
+        (P_WITHIN, by_id(f"within_p:{policy}")),
     ]  # fmt: skip
     risk = [
         ("Mornings with a bad job", named("bad_morning_rate", OLD)),
@@ -247,9 +254,7 @@ def _interval(
     return Interval(found, title, good_side, x(0), x(margin), x(row.low), x(row.high), x(row.value))
 
 
-def _groups(
-    demo: Demo, at: str, row: Comparison, sort: str, policy: str
-) -> tuple[Group, ...]:
+def _groups(demo: Demo, at: str, row: Comparison, sort: str, policy: str) -> tuple[Group, ...]:
     kinds: dict[str, list[PersonRow]] = {"worse": [], "better": [], "both": []}
     for place, person in enumerate(row.people):
         info = demo.people.get(person.person_id)

@@ -12,7 +12,6 @@ from morning_read.web.changes import own_line
 from morning_read.web.demo import Demo
 from morning_read.web.report import Figure, Number, Report, find_metric
 
-
 NOT_COUNTED: Final = "Not in the report yet"
 
 
@@ -193,8 +192,7 @@ SECTIONS: Final[tuple[tuple[str, tuple[str, ...]], ...]] = (
     (
         "Data on real matches",
         (
-            "An adapter for a public set of matches between jobs and people was built and tested "
-            "on invented rows. No result on real data is reported here.",
+            "Adapter built and tested on invented rows. No result on real data is reported here.",
         ),
     ),
 )  # fmt: skip

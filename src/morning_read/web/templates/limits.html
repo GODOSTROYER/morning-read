@@ -17,7 +17,7 @@
   <h2 id="status">Still to come</h2>
   <dl class="cards" data-fact>
   {% for card in cards %}
-    <div><dt>{{ card.title }}</dt><dd><strong>{% if card.done %}{{ m.number(card.done, card.href) }} of {{ m.number(card.planned, card.href) }} planned{% else %}{{ card.state }}{% endif %}</strong> {{ card.detail }}</dd></div>
+    <div><dt>{{ card.title }}</dt><dd><strong>{% if card.done %}{{ m.number(card.done, card.href) }}{% if card.planned %} of {{ m.number(card.planned, card.href) }} planned{% endif %}{% else %}{{ card.state }}{% endif %}</strong> {{ card.detail }}</dd></div>
   {% endfor %}
   </dl>
 </section>
@@ -25,6 +25,11 @@
 <section aria-labelledby="promise-title">
   <h2 id="promise-title">What the stated risk promises</h2>
   {{ m.promise() }}
+  <h3>Tried on days and employers it had not seen</h3>
+  {% if stress %}
+  <dl class="figures">{% for title, figure in stress %}<div><dt>{{ title }}</dt><dd>{{ m.value(figure) }}</dd></div>{% endfor %}</dl>
+  <p class="source">{{ stress[0][1].source }}</p>
+  {% else %}<p class="none">{{ not_yet }}</p>{% endif %}
 </section>
 
 <section id="measured" aria-labelledby="measured-title">

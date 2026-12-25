@@ -40,7 +40,9 @@ def problem(raw: str) -> str | None:
     if not raw.strip():
         return "Paste some text first."
     if len(raw) > LIMIT:
-        return f"That is {len(raw):,} characters. Paste at most {LIMIT:,} characters of the posting."
+        return (
+            f"That is {len(raw):,} characters. Paste at most {LIMIT:,} characters of the posting."
+        )
     if not re.search(r"\w", canonical_text(raw)):
         return "There are no words in that text. Paste the text of a posting."
     return None

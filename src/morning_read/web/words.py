@@ -91,9 +91,7 @@ MARGIN_BAD: Final = 0.25
 MARGIN_GOOD: Final = -0.50
 """The allowed margins of `evals/verdict_rule.yaml`, which this package may not read."""
 
-SCOPE: Final = (
-    "Same postings and same five mornings; new postings or new days are not covered."
-)
+SCOPE: Final = "Same postings and same five mornings; new postings or new days are not covered."
 STATED_RISK: Final = "No more than 1 morning in 10 should contain a bad job."
 PROMISE: Final = (
     "On average over repeated draws of the 80 calibration people and over new people drawn from "

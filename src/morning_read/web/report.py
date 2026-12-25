@@ -30,6 +30,8 @@ _METHODS: Final[Mapping[str, str]] = {
     "bootstrap_person": "redrawing the people many times",
     "bootstrap_person_company": "redrawing the people and the companies many times",
     "nested_bootstrap": "redrawing the people who set the risk limit, then the people tested",
+    "leave_one_company_out": "leaving out one company at a time",
+    "leave_one_morning_out": "leaving out one morning at a time",
     "wilson": "the Wilson formula for a share",
 }
 
@@ -106,8 +108,17 @@ def is_share(unit: str) -> bool:
     return unit.startswith("share")
 
 
+def is_p_value(unit: str) -> bool:
+    return unit.endswith("p-value")
+
+
 def show(value: float, unit: str, *, signed: bool = False) -> str:
-    """A share as a percentage, a count as a whole number, anything else to two decimals."""
+    """A share as a percentage, a count as a whole number, anything else to two decimals.
+
+    A p-value has three, also when they are zeros.
+    """
+    if is_p_value(unit):
+        return f"{value:.3f}"
     scale, digits, end = (100.0, 1, "%") if is_share(unit) else (1.0, 2, "")
     number = round(value * scale, digits) + 0.0  # never "-0"
     text = f"{abs(number):,.{digits}f}"

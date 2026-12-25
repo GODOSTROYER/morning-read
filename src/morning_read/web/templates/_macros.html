@@ -10,7 +10,7 @@
 {% macro computed(figure) %}
 <details class="how">
   <summary>How this is computed</summary>
-  <p>Unit: {{ figure.row.unit }}.
+  <p>Unit: {{ figure.row.unit | unit }}.
   {% if figure.n %}Counted over {{ number(figure.n, figure.href) }}.{% endif %}
   {% if figure.method and figure.low %}The interval comes from {{ figure.method }}.{% elif figure.row.reason %}{{ figure.row.reason }}{% endif %}</p>
 </details>
@@ -74,7 +74,7 @@
 {% endfor %}
 {% endmacro %}
 
-{% macro controls(chosen) %}
+{% macro control_form(chosen) %}
 <form class="controls" id="controls" action="/changes/explore" method="get">
   {% for name, control in controls.items() %}
   <p><label for="{{ name }}">{{ control.title }}</label>

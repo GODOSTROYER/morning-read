@@ -29,7 +29,7 @@ def copy(tmp_path_factory: pytest.TempPathFactory) -> Settings:
     shutil.copytree(ROOT / "policies", root / "policies")
     shutil.copytree(ROOT / "reports", root / "reports", ignore=shutil.ignore_patterns("private"))
     (root / "data").mkdir()
-    for name in ("cities.yaml", "skills.yaml"):
+    for name in ("cities.yaml", "skills.yaml", "title_families.yaml"):
         shutil.copy(ROOT / "data" / name, root / "data" / name)
     settings = Settings(root)
     settings.database.parent.mkdir(parents=True)

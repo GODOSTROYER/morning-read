@@ -90,7 +90,7 @@ def test_every_page_can_be_read(browser: Any, site: Site, name: str, size: str) 
             }).map(e => e.tagName + '.' + e.className)"""
         )
         assert not wide, wide
-        assert page.locator("nav[aria-label='Pages'] a").count() == 3
+        assert page.locator("nav[aria-label='Pages'] a").count() == 4
         assert page.locator("a[aria-current='page']").count() == 1
         for link in page.locator("nav[aria-label='Pages'] a, main .button, main button").all():
             assert link.bounding_box()["height"] >= 32
@@ -105,7 +105,7 @@ def test_a_phone_visitor_can_use_every_page(browser: Any, site: Site) -> None:
         page.get_by_role("navigation", name="Mornings").get_by_role("link").nth(2).click()
         assert "day=3" in page.url
         page.locator("#person").select_option("p0004")
-        page.get_by_role("button", name="Show").click()
+        page.get_by_role("button", name="Show", exact=True).click()
         assert urlsplit(page.url).path == "/morning/p0004"
         page.locator("#aside ~ details summary").first.click()
         page.locator("#aside ~ details[open] a").first.click()

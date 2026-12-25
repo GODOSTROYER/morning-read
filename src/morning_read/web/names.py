@@ -39,6 +39,10 @@ PARTS: Final[Mapping[str, str]] = {
     "trace_completeness": "jobs sent with every step on record",
     "wrongly_removed": "removed jobs that were good",
     "threshold": "highest risk that may be sent",
+    "harm_p": "p-value for harm, corrected for testing three rules",
+    "within_p": "p-value for harm within the margins, corrected for testing three rules",
+    "without_one_company": "with any one company left out",
+    "without_one_morning": "with any one morning left out",
     # The check itself
     "false_block": "harmless change blocked by chance",
     "false_ship_bad": "shipped with bad jobs exactly at the margin",
@@ -127,6 +131,12 @@ PARTS: Final[Mapping[str, str]] = {
     "repeat": "already sent",
 }  # fmt: skip
 _PART: Final = re.compile(r"\d+\.\d+(?=\.|$)|[^.]+")
+
+UNITS: Final[Mapping[str, str]] = {"Holm-adjusted p-value": "corrected p-value"}
+
+
+def unit_words(unit: str) -> str:
+    return UNITS.get(unit, unit)
 
 
 def metric_title(metric: str) -> str:

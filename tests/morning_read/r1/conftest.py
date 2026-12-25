@@ -51,11 +51,12 @@ class Site:
 
 
 @contextmanager
-def serve(demo: Demo) -> Iterator[str]:
+def serve(demo: Demo, **given: Any) -> Iterator[str]:
     """The app in a thread, on a free port of this machine."""
     held = socket.socket()
     held.bind(("127.0.0.1", 0))
-    server = uvicorn.Server(uvicorn.Config(create_app(demo), log_level="warning", access_log=False))
+    app = create_app(demo, **given)
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", access_log=False))
     thread = threading.Thread(target=server.run, kwargs={"sockets": [held]}, daemon=True)
     thread.start()
     while not server.started:

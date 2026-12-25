@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Paste a posting{% endblock %}
+{% block main %}
+<div class="facts">
+<h1>{% if found %}{{ found.trace.headline }}{% else %}Paste a job posting and see what each rule makes of it{% endif %}</h1>
+{% if problem %}<p id="told" class="note" role="status">{{ problem }}</p>{% endif %}
+{% if found %}
+<div id="told">
+<p role="status">{{ words.RULES_ONLY }}{% if found.had_markup %} Its markup was taken out before reading.{% endif %}</p>
+<ol class="steps">
+  <li>
+    <h2>What the posting says</h2>
+    {% if found.trace.quote %}
+    <blockquote>{{ found.trace.quote[0] }}<mark>{{ found.trace.quote[1] }}</mark>{{ found.trace.quote[2] }}</blockquote>
+    {% else %}
+    <p>The rules found no words about this in the text.</p>
+    {% endif %}
+  </li>
+  <li>
+    <h2>What was read from it</h2>
+    <p class="field"><span>{{ words.CHECK[found.trace.focus] }}</span> {{ found.trace.field_words }}</p>
+  </li>
+  <li>
+    <h2>What each rule makes of it</h2>
+    <p>{{ found.week.person.name }} is an invented person.
+      <a href="/morning/{{ found.week.person.person_id }}?day={{ found.morning }}">See their morning</a></p>
+    {{ m.checks(found.trace, old, new) }}
+  </li>
+  <li>
+    <h2>What {{ found.week.person.name }} would read</h2>
+    <p class="quiet">As if it had been open on {{ dates[found.morning - 1] | day }}, beside that morning's other jobs.</p>
+    {{ m.sides(found.trace) }}
+    {% if not ranked %}<p class="note">{{ no_model }}</p>{% endif %}
+  </li>
+</ol>
+</div>
+<h2>Paste another</h2>
+{% endif %}
+<form class="write" action="/api/try" method="post">
+  <p><label for="sample">For which invented person</label>
+  <select id="sample" name="person">
+  {{ m.sample(people, person_id) }}</select></p>
+  <p><label for="posting">Text of the posting</label>
+  <textarea id="posting" name="text" rows="10" autocomplete="off" spellcheck="false" aria-describedby="posting-note">
+{{ text }}</textarea></p>
+  <p id="posting-note" class="quiet">At most {{ "{:,}".format(limit) }} characters. {{ words.NOT_YOURS }}</p>
+  <button type="submit">Read this posting</button>
+</form>
+</div>
+{% endblock %}

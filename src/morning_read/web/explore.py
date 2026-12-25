@@ -185,5 +185,3 @@ def as_json(found: Explored) -> dict[str, Any]:
             for m in found.moved
         ],
     }  # fmt: skip
-
-

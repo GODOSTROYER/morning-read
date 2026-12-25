@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "_macros.html" as m with context %}
 {% block title %}Rule change{% endblock %}
+{% macro named(rule) %}{{ words.RULES[rule][:1] | lower }}{{ words.RULES[rule][1:] }}{% endmacro %}
 {% macro person(row, view) %}
 <li class="person">
   <h4><a href="/morning/{{ row.person_id }}">{{ row.name }}</a></h4>
@@ -8,7 +9,7 @@
   <ul class="changed">
   {% for job in row.jobs %}
     <li>{% if job.added is not none %}<span class="move">{{ "Now sent" if job.added else "No longer sent" }}</span>{% endif %}
-      <a href="/?person={{ row.person_id }}&amp;opening={{ job.opening_id | urlencode }}{% if job.morning %}&amp;day={{ job.morning }}{% endif %}">{{ job.title }}{% if job.company %}, {{ job.company }}{% endif %}</a>
+      <a href="/?person={{ row.person_id }}&amp;opening={{ job.opening_id | urlencode }}{% if job.morning %}&amp;day={{ job.morning }}{% endif %}{% if not primary %}&amp;rule={{ new }}{% endif %}">{{ job.title }}{% if job.company %}, {{ job.company }}{% endif %}</a>
       {% if job.label in ("good", "bad") %}<span class="label {{ job.label }}">{{ job.label }} job</span>{% endif %}</li>
   {% endfor %}
   </ul>
@@ -16,17 +17,23 @@
 </li>
 {% endmacro %}
 {% block main %}
-<p class="kicker">{{ words.RULES[new] }} against {{ words.RULES[old] | lower }}</p>
+<p class="kicker" data-fact>{% if not primary %}<a href="/changes">Rule change</a>: {% endif %}{{ words.RULES[new] }}, against {{ named(old) }}</p>
 {% if not view %}
-<h1>No result yet for the looser rule</h1>
+<h1>No result yet for {{ "the looser rule" if primary else "this change" }}</h1>
 <p class="note">This copy holds no scored comparison, so there is nothing to show. Results come only from the report file and are never filled in by hand.</p>
 <p data-fact>The change: {{ words.RULE_MEANS[new][0] | lower }}{{ words.RULE_MEANS[new][1:] }}</p>
-<p><a class="button" href="/">See the rule at work on one job</a></p>
+{% if primary %}<p><a class="button" href="/">See the rule at work on one job</a></p>{% endif %}
 {% else %}
 <section class="outcome" aria-labelledby="result">
   <h1 id="result"><span class="verdict">{{ view.result }}</span> {{ view.meaning }}</h1>
   {% if view.reason %}<p>{{ view.reason }}</p>{% endif %}
   <p class="source">{{ view.source }}</p>
+  {% if view.other_source %}
+  <nav class="tabs" aria-label="How the jobs were scored">
+    <a href="{{ here }}?source={{ view.label_source }}" aria-current="true">{{ sources[view.label_source] }}</a>
+    <a href="{{ here }}?source={{ view.other_source }}">{{ sources[view.other_source] }}</a>
+  </nav>
+  {% endif %}
   <p data-fact>The change: {{ words.RULE_MEANS[new][0] | lower }}{{ words.RULE_MEANS[new][1:] }}</p>
 </section>
 
@@ -56,10 +63,24 @@
   {% if view.margin_bad and view.margin_good %}That is {{ m.number(view.margin_bad, "/changes/mornings?rule=" ~ old) }} of the bad jobs and {{ m.number(view.margin_good, "/changes/mornings?rule=" ~ old) }} of the good jobs that today's rule sends.{% endif %}</p>
 </section>
 
+{% if view.risk %}
+<section id="risk" aria-labelledby="risk-title">
+  <h2 id="risk-title">What is said about the risk of today's rule</h2>
+  <p data-fact>{{ words.STATED_RISK }} {{ words.SCOPE }}</p>
+  <dl class="figures">
+  {% for title, figure in view.risk %}
+    <div><dt>{{ title }}</dt><dd>{{ m.value(figure) }}</dd></div>
+  {% endfor %}
+  </dl>
+  <p class="source">{{ view.source }}</p>
+  <p class="quiet"><a href="/limits">What this does not cover</a></p>
+</section>
+{% endif %}
+
 <section id="gains-and-losses" aria-labelledby="gains">
   <h2 id="gains">Estimated gains and losses</h2>
   <nav class="tabs" aria-label="Sort by">
-  {% for key, title in sorts.items() %}<a href="/changes?sort={{ key }}#gains-and-losses"{% if key == view.sort %} aria-current="true"{% endif %}>{{ title }}</a>
+  {% for key, title in sorts.items() %}<a href="{{ here }}?sort={{ key }}{% if view.other_source %}&amp;source={{ view.label_source }}{% endif %}#gains-and-losses"{% if key == view.sort %} aria-current="true"{% endif %}>{{ title }}</a>
   {% endfor %}
   </nav>
   <div class="groups">
@@ -82,12 +103,13 @@
     <thead><tr><th scope="col">Measure</th><th scope="col">Result</th><th scope="col">How it was scored</th></tr></thead>
     <tbody>
     {% for title, figure in view.others %}
-    <tr><th scope="row">{{ title }}</th><td data-label="Result">{{ m.value(figure) }}</td><td data-label="How it was scored">{{ figure.source }}</td></tr>
+    <tr><th scope="row" data-fact>{{ title }}</th><td data-label="Result">{{ m.value(figure) }}</td><td data-label="How it was scored">{{ figure.source }}</td></tr>
     {% endfor %}
     <tr><th scope="row">Changed jobs that carry a score</th><td data-label="Result">{{ m.number(view.coverage, "#gains-and-losses") }}</td><td data-label="How it was scored">{{ view.source }}</td></tr>
     </tbody>
   </table>
-  <h3>If the looser rule gets a risk limit of its own</h3>
+  {% if not primary %}<p class="quiet">Three rules were tested side by side, and each p-value is corrected for that. A low one means that chance alone would rarely give such a result.</p>{% endif %}
+  <h3>If {{ "the looser rule" if primary else "this rule" }} gets a risk limit of its own</h3>
   <dl class="figures">
   {% for title, figure in view.recalibrated %}
     <div><dt>{{ title }}</dt><dd>{{ m.value(figure) }}</dd></div>
@@ -96,6 +118,31 @@
   <p class="source">{{ view.source }}</p>
 </section>
 {% endif %}
+
+{% if primary %}
+<section id="secondary" aria-labelledby="secondary-title">
+  <h2 id="secondary-title">Other changes, tested beside this one</h2>
+  <ul class="listed">
+  {% for one in secondary %}
+    <li>
+      <h3 data-fact><a href="/changes/{{ one.policy }}">{{ one.title }}</a></h3>
+      <p data-fact>{{ one.means }}</p>
+      {% if one.result %}
+      <p><strong>{{ one.result }}</strong></p>
+      <dl class="figures">{% for title, figure in one.effects %}<div><dt>{{ title }}</dt><dd>{{ m.value(figure) }}</dd></div>{% endfor %}</dl>
+      <p class="source">{{ one.source }}</p>
+      {% else %}<p class="none">{{ not_yet }}</p>{% endif %}
+    </li>
+  {% endfor %}
+  </ul>
+</section>
+
+<section aria-labelledby="controls-title">
+  <h2 id="controls-title">Try a rule of your own</h2>
+  <p>Change any of these and see what the same people would have been sent. You get effects and counts, not a decision about release.</p>
+  {{ m.control_form(chosen) }}
+  {% if not ranked %}<p class="note">{{ no_model }}</p>{% endif %}
+</section>
 
 <div>
 {{ m.four(numbers) }}
@@ -117,4 +164,5 @@
 </section>
 {% endif %}
 </div>
+{% endif %}
 {% endblock %}
