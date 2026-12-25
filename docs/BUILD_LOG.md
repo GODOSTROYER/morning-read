@@ -1457,6 +1457,50 @@ finding 171). What git shows:
 
 ## M8
 
+- **The container was not run.** No Docker daemon here, as under R1. `make m8` runs in the same
+  network namespace as `make r1`, where loopback is the only interface.
+- **Edits need no script.** They are plain forms. Each page carries a token for the state it shows,
+  so a form sent from an old page is noticed. A session lives in memory for one hour from its
+  start, however often it is used. Every request and a timer clear what is over.
+- **Recorded examples** send an id, not their text, and one that was used is not offered again. A
+  recorded reading keeps no private reason, so the rules look for one in the example's own text and
+  the page says that something private was not kept. The reader now does this too. The page keeps
+  its own look, because recorded answers in the database do not pass through the reader again.
+- **One question a morning.** The engine says which morning asks about which change, and does not ask
+  about the same change twice in a week. The page keeps its own memory across requests, by
+  `engine.change_key`. One thing differs from the engine: a visitor who writes a maybe while on a
+  later morning than the engine's is asked there, if the answer changes that morning's list and no
+  job has its question. Otherwise the page would say it had asked on a morning the visitor never
+  opened. A change asked before is shown quietly, with its day and the answer buttons. Two wishes
+  that contradict each other are always asked about, once.
+- **The message "I may move to Pune" leaves two maybes**, the city and moving at all, so it can lead
+  to two questions on two mornings.
+- **The five controls** use GET, so a combination has an address. Their effects are worked out live
+  and shown only once the report has the comparison. A job without a grade counts as bad, and no
+  verdict word is shown. The risk limit for another stated risk is chosen on the calibration people.
+- **A pasted posting** is placed on the last morning, with a neutral title and company.
+- **The form leaves out skills.** The rules skip them as well.
+- **P-values have three decimals.** Other rounding made different values look alike.
+- **The model judge's comparison is shown first** when the report has one. Its marks "Now sent" and
+  "No longer sent" come from runs at the risk limit that its own grades set. Mornings and traces
+  use the limit set by code, and the page says that they can differ (audit 2, finding 107).
+- **Both shares beside the promise** (audit 2, finding 141; owner's choice 4): assumed variances from
+  `reports/sim.json`, measured ones from `reports/power.json`, each labelled, no figure pinned.
+- **A plain name for every metric id** (audit 2, finding 147). A test builds the report and fails on
+  any part of an id without a name, and on two rows with the same title.
+- **Tests that are smaller under `MR_FAST=1`:** hostile pastes, timing runs and combinations of the
+  controls are cut in number, and the browser tests are skipped. `make m8` runs all of them.
+  `m8` is not in the Makefile's `FINISHED` list, so `make check` does not run it yet.
+- **Tests that were changed after the page they check:** the first-release count of menu entries
+  (a fourth page), the files copied for the refetch test (`title_families.yaml` is now read), and
+  a button matched by its exact name. In M8, the test of the closest miss also accepts a job
+  that is held because something is not settled, which is more than it accepted before.
+- **A mistake of the builder:** `python -m evals.build_labels --help` takes no options, so it ran and
+  rewrote the code labels in the git-ignored `data/build/morning.sqlite`. The build is
+  deterministic, but the labels were not compared with the earlier ones.
+- **Found and repaired in the first release** (audit 2, finding 101): pages that failed at commit
+  9884c85 answer again since cabd1e2.
+
 ## M9
 
 - **2026-12-25. `mr jth` was built without the JTH files, and tested on invented rows only.** The
