@@ -764,9 +764,19 @@ both-ways rule's business). Numbers are compared with a tolerance of 1e-9.
   bad; names are compared after the alias table in `data/skills.yaml`. A `not_stated` or
   `ambiguous` reference field never makes a pair bad.
 
-**Rulebook amendments, 2026-12-25, made before any posting field, label or result existed.**
-The author of the reference checker asked seven questions; these answers replace the text above
-where they differ, and both implementations follow them.
+**Rulebook amendments, 2026-12-25.** The author of the reference checker asked seven questions;
+these answers replace the text above where they differ, and both implementations follow them.
+Later questions added 8 to 14. An earlier form of this heading said that all of them were made
+before any posting field, label or result existed. That is not true of 11 to 14 (second audit,
+finding 171). What git shows:
+
+- **1 to 7** (commit cab1e5d) and **8 to 10** (eabf5cd) were committed before the merged fields
+  were first committed (df8e8cb). Git cannot show what was on disk and not yet committed, so for
+  these "before any posting field existed" rests on the order of commits only.
+- **11 and 12** (526afed), **13** (15ea0ea) and **14** (b88632c) were written after the fields
+  were frozen. Amendment 11 quotes counts of dev people's code labels on those fields. All four
+  were committed before the risk model and the measured variances (19d3457), the first
+  committed files that use calibration people, and no policy has been run on evaluation people.
 
 1. *Places come from the preference state, not from two raw lists.* Use
    `prefs.state.cities_allowed(state)`, so that a check can never contradict the "what I know"
