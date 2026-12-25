@@ -10,7 +10,7 @@ import inspect
 import json
 import shutil
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -18,12 +18,15 @@ import numpy as np
 import pytest
 from typer.testing import CliRunner
 
+from evals import report, run
+from evals.judge_labels import SyntheticRefused
 from morning_read import stats
 from morning_read.cli import app
 from morning_read.config import Settings
 from morning_read.labels import grades, packet
 from morning_read.labels.packet import Key, Question
 from morning_read.schemas import HumanGrade
+from tests.morning_read.m7a import _rehearsal as made
 
 from ._labels_world import REPO, TODAY, files, page_data, panel, rater_file, sample, write_world
 
@@ -32,8 +35,12 @@ SAMPLE = sample(SENT, CHANGED)
 
 
 def as_key(synthetic: bool) -> Key:
+    return key_of(SAMPLE.slots, synthetic)
+
+
+def key_of(drawn: Sequence[packet.Slot], synthetic: bool) -> Key:
     pairs: dict[tuple[str, str], list[packet.Slot]] = {}
-    for slot in SAMPLE.slots:
+    for slot in drawn:
         pairs.setdefault((slot.person_id, slot.opening_id), []).append(slot)
     questions = [
         Question(item_id=f"q{n:012d}", slots=slots)
@@ -192,10 +199,7 @@ def h1_values(rows: list[HumanGrade], judge_bad: set[tuple[str, str]]) -> dict[s
 
 
 def test_an_invented_file_changes_the_combined_estimate_as_expected() -> None:
-    """PPI++ worked out by hand from the stored rows.
-
-    To be completed on `evals/run.py`: the same file, given to the report path in a test folder.
-    """
+    """PPI++ worked out by hand from the stored rows. The next test takes a file to the report."""
     everything = {(person, opening) for person, _, opening in SENT}
     ordered = sorted(everything)
     judge_bad = set(ordered[::6])
@@ -224,6 +228,68 @@ def test_an_invented_file_changes_the_combined_estimate_as_expected() -> None:
     assert more.human_only.estimate == pytest.approx(human)
     assert more.combined.estimate == pytest.approx(human + more.judge_weight * (judge - seen))
     assert more.combined.estimate > same.combined.estimate
+
+
+def test_an_invented_file_moves_the_report_as_expected_and_leaves_the_real_one(
+    tmp_path: Path,
+) -> None:
+    """The whole way: files marked synthetic, the reader, `evals.run`, and a report in a folder."""
+    judged = made.judge()
+    drawn = made.sample(judged).sample
+    assert drawn.synthetic
+    key = key_of(drawn.slots, synthetic=False)  # as real as a key can look
+    ids = sorted({(slot.person_id, slot.opening_id) for slot in drawn.slots})
+    first = {pair for pair in ids[::7]}
+    more = first | set(ids[::4])
+
+    def reported(bad: set[tuple[str, str]], folder: Path) -> tuple[run.Contents, Any]:
+        rows = []
+        folder.mkdir()
+        for rater in key.raters:
+            path = folder / f"{rater}.jsonl"
+            path.write_text(rater_file(key, rater, lambda p, o: 1 if (p, o) in bad else 3), "utf-8")
+            with pytest.raises(ValueError, match="synthetic"):
+                grades.read_file(path.read_text("utf-8"), key, TODAY)  # what `import` calls
+            read = grades.read_file(path.read_text("utf-8"), key, TODAY, accept_synthetic=True)
+            assert all(row.synthetic for row in read.rows)
+            rows += read.rows
+        contents = run.build(
+            made.world(), "evaluate", corpus_kind="public", judge=judged, human=rows,
+            draws=made.DRAWS,
+        )  # fmt: skip
+        report.write(made.SETTINGS, contents, folder / "report")
+        return contents, json.loads((folder / "report" / "report.json").read_text("utf-8"))
+
+    real = {
+        path: path.read_bytes()
+        for path in [*made.SETTINGS.reports.glob("report.*"), REPO.root / "docs" / "RESULTS.md"]
+        if path.is_file()
+    }
+    (_, before), (contents, after) = reported(first, tmp_path / "a"), reported(more, tmp_path / "b")
+
+    def value(data: Any, source: str) -> float:
+        name = "bad_morning_rate"
+        [row] = [r for r in data["metrics"] if (r["id"], r["label_source"]) == (name, source)]
+        return float(row["value"])
+
+    mornings: dict[tuple[str, int], tuple[float, bool]] = {}
+    for slot in drawn.slots:
+        if slot.sample == "H1" and slot.morning is not None:
+            at = (slot.person_id, slot.morning)
+            hit = (slot.person_id, slot.opening_id) in more
+            mornings[at] = (1 / slot.inclusion_prob, hit or mornings.get(at, (0, False))[1])
+    people = len(made.world().ids("evaluate"))
+    by_hand = sum(weight for weight, hit in mornings.values() if hit) / (5 * people)
+    assert value(after, "human") == pytest.approx(by_hand)
+    assert value(after, "human") > value(before, "human")
+    assert value(after, "combined") > value(before, "combined")
+    assert value(after, "full") == value(before, "full")  # the judge alone does not move
+
+    assert after["synthetic"] is True
+    with pytest.raises(SyntheticRefused):
+        report.write(made.SETTINGS, contents)
+    assert all(path.read_bytes() == content for path, content in real.items())
+    assert not (tmp_path / "evals").exists()
 
 
 def test_one_grade_moves_the_human_row_by_its_weight() -> None:
