@@ -1,0 +1,54 @@
+# Public job boards read by `mr capture` (docs/DATA.md section 2).
+# `board` is the slug in the public job-board API. `company` is the display name used
+# on pages and in people's excluded-company lists.
+greenhouse:
+  - {board: stripe, company: Stripe}
+  - {board: groww, company: Groww}
+  - {board: mongodb, company: MongoDB}
+  - {board: toast, company: Toast}
+  - {board: rubrik, company: Rubrik}
+  - {board: databricks, company: Databricks}
+  - {board: gitlab, company: GitLab}
+  - {board: coinbase, company: Coinbase}
+  - {board: datadog, company: Datadog}
+  - {board: elastic, company: Elastic}
+  - {board: okta, company: Okta}
+  - {board: twilio, company: Twilio}
+  - {board: druva, company: Druva}
+  - {board: razorpaysoftwareprivatelimited, company: Razorpay}
+  - {board: inmobi, company: InMobi}
+  - {board: glance, company: Glance}
+  - {board: sumologic, company: Sumo Logic}
+  - {board: hackerrank, company: HackerRank}
+  - {board: zscaler, company: Zscaler}
+  - {board: samsara, company: Samsara}
+  - {board: turing, company: Turing}
+  - {board: newrelic, company: New Relic}
+  - {board: commvault, company: Commvault}
+  - {board: purestorage, company: Pure Storage}
+  - {board: celonis, company: Celonis}
+  - {board: coupang, company: Coupang}
+  - {board: highradius, company: HighRadius}
+lever:
+  - {board: meesho, company: Meesho}
+  - {board: cred, company: CRED}
+  - {board: paytm, company: Paytm}
+  - {board: mindtickle, company: Mindtickle}
+  - {board: fampay, company: FamPay}
+  - {board: zeta, company: Zeta}
+  - {board: jumpcloud, company: JumpCloud}
+  - {board: hevodata, company: Hevo Data}
+  - {board: 100ms, company: 100ms}
+  - {board: coupa, company: Coupa}
+  - {board: veeva, company: Veeva}
+  - {board: sonatype, company: Sonatype}
+  - {board: nium, company: Nium}
+  - {board: gohighlevel, company: HighLevel}
+ashby:
+  - {board: openai, company: OpenAI}
+  - {board: sarvam, company: Sarvam AI}
+  - {board: atlan, company: Atlan}
+  - {board: harvey, company: Harvey}
+  - {board: snowflake, company: Snowflake}
+  - {board: airwallex, company: Airwallex}
+  - {board: elevenlabs, company: ElevenLabs}
