@@ -899,6 +899,16 @@ where they differ, and both implementations follow them.
   or a key of `reports/sim.json` the pages say so ("not yet run", "not yet measured").
 - **Coverage of the human-label interval when employers vary** appears on `/limits` only if
   `reports/sim.json` holds it, and then for both simulated cases, so that the worse one shows.
+- **The opening example moves off a closed job.** The page uses the choice in the report unless
+  `data/refetch_status.jsonl` has that job as gone or changed. Then the same rule chooses again,
+  passing over every such job, each time the demo starts. So after `mr refetch`, `make demo` (or a
+  new image) reruns the selection. A job without a row is as captured.
+- **What `web` imports.** Beside the modules ARCHITECTURE section 3 names, it reads through `db`,
+  `world`, `checks`, `policies`, `risk`, `gate.choose_lambda` and `mornings` (the known biases and
+  `refetch_status`). None of them reaches the network, a model client or packs; the boundary test
+  walks the imports.
+- **Statuses are computed, not written:** grades from people from the report, the hand check from
+  `reports/fields.json`, the day of the capture from the database.
 
 ## M7
 
