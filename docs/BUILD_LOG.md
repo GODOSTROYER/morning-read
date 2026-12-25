@@ -713,7 +713,10 @@ where they differ, and both implementations follow them.
    and not adopted because nothing but convenience argues for them: names in
    `data/skills.yaml` only (71%, 1,044 good pairs), and names in either table (71%, 960).
    `evals/score.py` prints both counts, as written and as adopted, for the dev people; they go
-   on `/limits` with this reason. This is the one place where the build reads EVAL_PLAN 2.1
+   on `/limits` with this reason. The committed source of these counts is
+   `reports/label_rates_dev.json`, written by `python -m evals.score dev --write` from
+   committed code after the fields were rebuilt (the rebuild changed no reference field, so
+   the counts did not move). This is the one place where the build reads EVAL_PLAN 2.1
    more narrowly than its words. The owner can overrule it: that is a new freeze with its
    reason (`docs/HANDOVER.md`).
 12. *A ruled-out city that is not in `data/cities.yaml`.* A name outside the table is compared
