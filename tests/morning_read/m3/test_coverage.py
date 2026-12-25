@@ -172,31 +172,30 @@ def test_h1_recovers_the_bad_morning_rate() -> None:
     check_label_estimates("H1", found, truth)
 
 
+@pytest.mark.parametrize("harm", [0.0, 0.25], ids=["harmless", "at_margin"])
 @pytest.mark.parametrize("unequal", [False, True], ids=["simple", "unequal"])
-def test_h2_recovers_the_effect_on_bad_jobs(unequal: bool) -> None:
-    """Changed pairs, drawn at random; in the unequal case added jobs are drawn twice as often."""
+def test_h2_recovers_the_effect_on_bad_jobs(harm: float, unequal: bool) -> None:
+    """Changed pairs, drawn at random; in the unequal case added jobs are drawn twice as often.
+
+    With no harm only about 6 of 120 labels are not zero, which is where percentile intervals
+    fail.
+    """
     employers = sim.draw_employers(S, np.random.default_rng(24))
-    case = sim.Case("bad_at_margin", 2.0, d_bad=0.25)
+    case = sim.Case("h2", 2.0, d_bad=harm)
     swap = sim.swap_rate(case, SENT)
 
-    def pairs(
-        n: int, seed: tuple[int, ...]
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.random.Generator]:
-        rng = np.random.default_rng(seed)
+    def pairs(n: int, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         people = sim.draw_people(n, rng)
         old = sim.draw_jobs(S, employers, people, rng, swapped_in=False)
         new = sim.apply_change(S, case, swap, LAM, employers, people, old, rng)
-        differs = new.risk != old.risk
-        out, into = (old.risk <= LAM) & differs, (new.risk <= LAM) & differs
-        who = np.concatenate([np.nonzero(out)[0], np.nonzero(into)[0]])
-        sign = np.concatenate([np.full(out.sum(), -1.0), np.full(into.sum(), 1.0)])
-        return who, sign, np.concatenate([old.bad[out], new.bad[into]]), rng
+        return sim.changed_pairs(old, new, LAM)
 
-    who, sign, bad, _ = pairs(REFERENCE, (25,))
+    _, sign, bad = pairs(REFERENCE, np.random.default_rng(25))
     truth = float((sign * bad).sum() / REFERENCE)
     found = []
     for index in range(DATASETS):
-        who, sign, bad, rng = pairs(120, (26, index))
+        rng = np.random.default_rng((26, index))
+        who, sign, bad = pairs(120, rng)
         judge = sign * sim.judge_calls(S, bad, rng)
         sample = sim.draw_h2(who, judge, sign * bad, 120, rng)
         if unequal:

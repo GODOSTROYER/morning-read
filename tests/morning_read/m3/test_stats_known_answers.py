@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from statistics import NormalDist
 
 import numpy as np
 import pytest
@@ -21,13 +22,23 @@ def test_resample_counts_are_repeatable_and_sum_to_n() -> None:
 
 
 def test_bootstrap_a_matches_the_textbook_standard_error() -> None:
-    x = np.random.default_rng(0).normal(2.0, 1.5, size=120)
-    effect = stats.bootstrap_people(x, stats.resample_counts(120, 10_000, 1))
+    """Data are normal quantiles, so skew adds nothing; what is left is Monte Carlo error.
+
+    With R draws the SD of the draws has relative error 1 / sqrt(2R). A 2.5% quantile has error
+    sqrt(0.025 * 0.975 / R) / density(1.96) in SDs; the two ends are close to independent.
+    Tolerances are five such errors, plus 1 / n for the bootstrap mean not being quite normal.
+    """
+    n, r = 120, 10_000
+    x = 2.0 + 1.5 * np.array([NormalDist().inv_cdf((i + 0.5) / n) for i in range(n)])
+    effect = stats.bootstrap_people(x, stats.resample_counts(n, r, 1))
+    error = x.std() / math.sqrt(n)
     assert effect.estimate == pytest.approx(x.mean())
-    assert effect.draws.std() == pytest.approx(x.std() / math.sqrt(120), rel=0.04)
+    assert effect.draws.std() == pytest.approx(error, rel=5 / math.sqrt(2 * r) + 1 / n)
     low, high = effect.interval()
-    assert high - low == pytest.approx(2 * 1.96 * x.std() / math.sqrt(120), rel=0.05)
-    assert effect.bound(0.025) == low and effect.width() == high - low
+    z = NormalDist().inv_cdf(0.975)
+    end = math.sqrt(0.025 * 0.975 / r) / NormalDist().pdf(z)
+    assert high - low == pytest.approx(2 * z * error, rel=5 * math.sqrt(2) * end / (2 * z) + 1 / n)
+    assert effect.bound(0.025) == pytest.approx(low) and effect.width() == high - low
 
 
 def test_bootstrap_b_multiplies_counts() -> None:
@@ -65,17 +76,17 @@ def test_random_sign_flips_average_to_zero() -> None:
     signs = rng.choice([-1.0, 1.0], size=(4000, 120))
     means = signs @ d / 120
     error = math.sqrt((d**2).sum()) / 120
-    assert abs(means.mean()) < 3 * error / math.sqrt(4000)
-    assert means.std() == pytest.approx(error, rel=0.05)
+    # Five Monte Carlo errors each: of a mean of 4,000, and of a standard deviation.
+    assert abs(means.mean()) < 5 * error / math.sqrt(4000)
+    assert means.std() == pytest.approx(error, rel=5 / math.sqrt(2 * 4000))
 
 
 def test_ratio_of_totals() -> None:
     bad, sent = np.array([1.0, 0, 2, 0]), np.array([2.0, 0, 4, 2])
-    effect = stats.bootstrap_ratio(bad, sent, stats.resample_counts(4, 400, 0))
+    draws = np.array([[1.0, 1, 1, 1], [0.0, 4, 0, 0], [2.0, 0, 0, 2]])  # the second sends nothing
+    effect = stats.bootstrap_ratio(bad, sent, draws)
     assert effect.estimate == pytest.approx(3 / 8)
-    assert (
-        np.isfinite(effect.draws).all() and len(effect.draws) < 400
-    )  # an all-empty draw is left out
+    assert effect.draws.tolist() == pytest.approx([3 / 8, 2 / 8])
     with pytest.raises(ValueError):
         stats.bootstrap_ratio(bad, np.zeros(4), stats.resample_counts(4, 10, 0))
 
@@ -157,19 +168,34 @@ def _sends(n: int, bad_rate: float, sens: float, spec: float, seed: int) -> tupl
     return person, morning, judged, truth
 
 
-def test_corrected_range_undoes_a_known_judge_error() -> None:
-    # Two sends each morning, 8% truly bad, a judge with specificity 0.90.
-    person, morning, judged, _ = _sends(4000, 0.08, 0.90, 0.90, 1)
+@pytest.mark.parametrize("bad_rate", [0.08, 0.40])
+def test_corrected_range_undoes_a_known_judge_error(bad_rate: float) -> None:
+    """Two sends each morning and a judge right 90% of the time, known almost exactly.
+
+    The sampling error follows from the counts. The share called bad, q = 0.1 + 0.8 * rate, has
+    error sqrt(q (1 - q) / sends); undoing the judge divides it by 0.8; and 1 - (1 - rate)^2
+    multiplies it by 2 (1 - rate). The judge's own rates, from 100,000 pairs each, add
+    sqrt(0.09 / 100,000) times at most 1 / 0.8 each. Checks allow five errors.
+    """
+    n, draws, checked = 4000, 400, 100_000
+    person, morning, judged, _ = _sends(n, bad_rate, 0.90, 0.90, 1)
     plain = np.zeros(len(judged), dtype=bool)
-    truth = 1 - 0.92**2
-    seen = np.bincount(person * 5 + morning, weights=judged, minlength=20_000) > 0
-    assert seen.mean() > truth + 0.10  # uncorrected, the judge overstates it badly
+    truth = 1 - (1 - bad_rate) ** 2
+    called = 0.1 + 0.8 * bad_rate
+    share_error = math.sqrt(called * (1 - called) / len(judged) + 2 * 0.09 / checked) / 0.8
+    error = 2 * (1 - bad_rate) * share_error
+    uncorrected = 1 - (1 - called) ** 2
+    assert uncorrected - truth > 5 * error  # the correction has something to undo
+    right = round(0.9 * checked)
     result = stats.corrected_range(
-        person, morning, judged, plain, 4000, (90_000, 100_000), (90_000, 100_000), 400, 1
+        person, morning, judged, plain, n, (right, checked), (right, checked), draws, 1
     )
     assert result is not None and result.draws_skipped == 0
-    assert result.low < truth < result.high
-    assert result.high - result.low < 0.03
+    assert abs((result.low + result.high) / 2 - truth) < 5 * error
+    # A 95% range is 3.92 errors wide, itself known to five errors of two quantiles.
+    end = math.sqrt(0.025 * 0.975 / draws) / NormalDist().pdf(1.96)
+    slack = 5 * math.sqrt(2) * end / 3.92
+    assert result.high - result.low == pytest.approx(3.92 * error, rel=slack + 0.1)
 
 
 def test_corrected_range_edges() -> None:
@@ -225,6 +251,22 @@ def test_skew_correction_moves_the_percentiles() -> None:
     # A right-skewed estimate leans both bounds upward.
     skewed = stats.Effect(0.5, draws, "x", acceleration=0.05)
     assert skewed.bound(0.95) > 0.95 and skewed.bound(0.05) > 0.05
+
+
+def test_normal_interval_uses_the_standard_error() -> None:
+    draws = np.array([-1.0, 1.0] * 50)  # standard deviation 1
+    normal = stats.Effect(2.0, draws, "x", normal=True)
+    assert normal.interval() == pytest.approx((2 - 1.959964, 2 + 1.959964))
+    assert normal.bound(0.95) == pytest.approx(2 + 1.644854)
+
+
+def test_h1_is_corrected_for_skew_and_h2_is_normal() -> None:
+    rows = ([0, 1, 2, 3], [1, 0, 0, 1], [1, 0, NAN, NAN], [0.5] * 4)
+    h1 = stats.h1_estimates(*rows, n_people=6, draws=300, seed=1)
+    h2 = stats.h2_estimates(*rows, n_people=6, draws=300, seed=1)
+    assert not h1.human_only.normal and h1.human_only.acceleration != 0
+    for effect in (h2.judge_only, h2.human_only, h2.combined):
+        assert effect.normal and effect.acceleration == 0
 
 
 def test_margin_share() -> None:

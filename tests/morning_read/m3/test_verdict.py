@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from statistics import NormalDist
 from typing import Any
 
 import numpy as np
@@ -16,9 +17,12 @@ from ._common import load_rule
 RULE = load_rule()
 
 
+# Normal quantiles at even steps: a perfect normal sample, so no check here depends on a seed.
+_GRID = np.array([NormalDist().inv_cdf((i + 0.5) / 10_000) for i in range(10_000)])
+
+
 def effect(mean: float, error: float) -> Effect:
-    draws = mean + error * np.random.default_rng(1).standard_normal(10_000)
-    return Effect(mean, draws, "test")
+    return Effect(mean, mean + error * _GRID, "test")
 
 
 CALM = VersionInputs(effect(0, 0.05), effect(0, 0.1), effect(0, 0.01), 0.08, 0.08)
@@ -79,7 +83,7 @@ def test_each_block_rule() -> None:
     assert decide(replace(CALM, d_good=effect(-0.5, 0.1))).rule_fired == "B3"
     assert decide(replace(CALM, d_empty3=effect(0.08, 0.02))).rule_fired == "B4"
     both = decide(HARM, rule_breaks=2)
-    assert both.rule_fired == "B1" and both.versions[0].rules_fired == ("B1", "B2")
+    assert both.rule_fired == "B1" and both.rules_fired == ("B1", "B2")
     # Good jobs gained do not buy off added bad jobs.
     assert decide(replace(HARM, d_good=effect(3.0, 0.1))).result == BLOCK
 
@@ -112,6 +116,91 @@ def test_bad_morning_condition() -> None:
 def test_low_coverage() -> None:
     low = decide(label_source="full", label_coverage=0.949)
     assert low.result == NOT_ENOUGH and "95%" in low.reason
+    # Step 2 comes before B1 (5.4), but the rule breaks are named, not hidden.
+    broken = decide(label_source="full", label_coverage=0.949, rule_breaks=3)
+    assert broken.result == NOT_ENOUGH and "breaks a rule 3 times" in broken.reason
+
+
+def test_coverage_exactly_at_the_floor_is_enough() -> None:
+    versions = [
+        replace(CALM, cannot_tell=coding, unlabelled=case)
+        for coding in ("bad", "good")
+        for case in ("worst", "best")
+    ]
+    assert decide(*versions, label_source="full", label_coverage=0.95).result == SHIP
+    blocked = decide(*versions, label_source="full", label_coverage=0.95, rule_breaks=1)
+    assert blocked.result == BLOCK
+
+
+def test_empty_streak_change_of_exactly_6_in_120() -> None:
+    six = 6 / 120
+    assert decide(replace(CALM, d_empty3=effect(six, 0.05))).result == NOT_ENOUGH
+    assert decide(replace(CALM, d_empty3=effect(six, 0.01))).rule_fired == "B4"
+    assert decide(replace(CALM, d_empty3=effect(5 / 120, 0.05))).result == SHIP
+    # Two exact means whose difference is a rounding error below 0.05 still count as 0.05.
+    assert decide(replace(CALM, d_empty3=effect(0.15 - 0.1, 0.05))).result == NOT_ENOUGH
+
+
+def test_better_needs_only_one_of_the_two_effects() -> None:
+    assert decide(replace(CALM, d_bad=effect(-0.3, 0.05))).better
+    assert decide(replace(CALM, d_good=effect(0.4, 0.05))).better
+    assert not decide(replace(CALM, d_bad=effect(-0.08, 0.05))).better  # 1.6 errors
+
+
+def test_rule_fired_does_not_depend_on_the_order_of_versions() -> None:
+    fewer_good = replace(CALM, d_good=effect(-0.5, 0.1))
+    split = full(HARM, fewer_good)
+    assert (split.result, split.rule_fired, split.rules_fired) == (BLOCK, "B2", ("B2", "B3"))
+    assert "different rules under different codings (B2, B3)" in split.reason
+    swapped = full(fewer_good, HARM)
+    assert (swapped.rule_fired, swapped.rules_fired) == ("B2", ("B2", "B3"))
+    # A rule that fired in every version is named before one that did not.
+    shared = full(replace(HARM, d_good=effect(-0.5, 0.1)), fewer_good)
+    assert (shared.rule_fired, shared.rules_fired) == ("B3", ("B2", "B3"))
+
+
+NAN = float("nan")
+IMPOSSIBLE_VERSIONS = [
+    replace(CALM, bad_morning_new=NAN),
+    replace(CALM, bad_morning_old=1.5),
+    replace(CALM, d_bad=Effect(NAN, np.full(100, NAN), "x")),
+    replace(CALM, d_good=Effect(0.0, np.array([0.0, NAN]), "x")),
+    replace(CALM, d_empty3=Effect(float("inf"), np.zeros(10), "x")),
+    replace(CALM, d_bad=Effect(0.0, np.array([]), "x")),
+]
+IMPOSSIBLE_FACTS: list[dict[str, Any]] = [
+    {"label_coverage": NAN},
+    {"label_coverage": 1.2},
+    {"label_coverage": -0.1},
+    {"rule_breaks": -1},
+    {"rule_breaks": NAN},
+    {"label_source": "human"},
+    {"label_source": "Full"},
+]
+
+
+@pytest.mark.parametrize("version", IMPOSSIBLE_VERSIONS)
+def test_impossible_effects_raise(version: VersionInputs) -> None:
+    with pytest.raises(ValueError):
+        decide(version)
+    with pytest.raises(ValueError, match="a: "):
+        stats.secondary_results(RULE, {"a": secondary(version)})
+
+
+@pytest.mark.parametrize("facts", IMPOSSIBLE_FACTS, ids=str)
+def test_impossible_facts_raise(facts: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        decide(CALM, **facts)
+    with pytest.raises(ValueError):
+        decide(CALM, changed_openings=0, **facts)  # also when nothing changed
+    with pytest.raises(ValueError, match="a: "):
+        stats.secondary_results(RULE, {"a": secondary(CALM, **facts)})
+
+
+@pytest.mark.parametrize("changed", [-1, NAN])
+def test_impossible_number_of_changes_raises(changed: Any) -> None:
+    with pytest.raises(ValueError, match="changed_openings"):
+        decide(CALM, changed_openings=changed)
 
 
 def test_codings_must_agree() -> None:
@@ -184,8 +273,10 @@ def test_secondary_labels() -> None:
 
 def test_secondary_p_values() -> None:
     harm, within = stats.secondary_p_values(RULE, replace(CALM, d_bad=effect(0.1, 0.05)))
-    assert harm == pytest.approx(2 * 0.0228, abs=0.006)  # two standard errors, doubled
-    assert within == pytest.approx(0.0013, abs=0.002)  # three from +0.25
+    # Two standard errors above zero, doubled; three below +0.25. The draws are exact normal
+    # quantiles, so the only error is the step of the grid, 1 in 10,000, at each count.
+    assert harm == pytest.approx(2 * (1 - NormalDist().cdf(2)), abs=2 * 2e-4)
+    assert within == pytest.approx(1 - NormalDist().cdf(3), abs=2e-4)
     streaks = stats.secondary_p_values(RULE, replace(CALM, d_empty3=effect(0.04, 0.001)))
     assert streaks[0] > 0.5  # below the 0.05 change, B4 cannot count as harm
 

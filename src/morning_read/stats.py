@@ -27,6 +27,9 @@ BLOCK = "BLOCK"
 NOT_ENOUGH = "NOT ENOUGH EVIDENCE"
 NO_CHANGE = "NO CHANGE"
 
+VERDICT_SOURCES = ("code", "full")
+"""Label sources a verdict or a secondary label may rest on."""
+
 _ROUNDING = 1e-12
 
 
@@ -37,8 +40,10 @@ _ROUNDING = 1e-12
 class Effect:
     """A point estimate with its bootstrap draws. Bounds are percentiles of the draws.
 
-    ``bias`` and ``acceleration`` are zero except for the weighted label estimates, where they
-    move the percentiles to allow for a skewed estimate (the standard BCa correction).
+    Two kinds of label estimate differ. ``bias`` and ``acceleration`` move the percentiles to
+    allow for a skewed rate (the standard BCa correction, used for H1). ``normal`` replaces the
+    percentiles by the estimate plus or minus normal multiples of the bootstrap standard error
+    (used for H2, where a handful of non-zero labels makes the percentiles too narrow).
     """
 
     estimate: float
@@ -46,6 +51,7 @@ class Effect:
     method: str
     bias: float = 0.0
     acceleration: float = 0.0
+    normal: bool = False
 
     def _percentile(self, level: float) -> float:
         if self.bias == 0.0 and self.acceleration == 0.0:
@@ -55,10 +61,14 @@ class Effect:
         return normal.cdf(self.bias + shifted / (1.0 - self.acceleration * shifted))
 
     def bound(self, level: float) -> float:
+        if self.normal:
+            return self.estimate + NormalDist().inv_cdf(level) * float(self.draws.std())
         return float(np.quantile(self.draws, self._percentile(level)))
 
     def interval(self, level: float = 0.95) -> tuple[float, float]:
         tail = (1.0 - level) / 2.0
+        if self.normal:
+            return self.bound(tail), self.bound(1.0 - tail)
         levels = [self._percentile(tail), self._percentile(1.0 - tail)]
         low, high = np.quantile(self.draws, levels)
         return float(low), float(high)
@@ -295,6 +305,7 @@ def _label_estimates(
     drawn: Floats,
     draws: int,
     seed: Seed,
+    is_rate: bool,
 ) -> LabelEstimates:
     """Weighted, power-tuned prediction-powered inference with a person-clustered bootstrap.
 
@@ -304,6 +315,9 @@ def _label_estimates(
     sampling fraction is worked out again; without that the interval would treat a fixed sample
     size as random. The judge's weight ``w`` is also tuned again in every resample, because
     tuning on the same few labels is itself a source of error.
+
+    ``is_rate`` picks the interval: BCa for a rate, which is skewed, and the normal interval
+    for a signed effect. Each covers better than the other in its own case.
     """
     labelled = ~np.isnan(human)
     if not labelled.any():
@@ -345,16 +359,18 @@ def _label_estimates(
     others = np.ones((n_people, n_people)) - np.eye(n_people)
     left_out = estimate(others[others @ drawn > 0])
 
-    def corrected(row: int, method: str) -> Effect:
-        point = float(points[row][0])
-        return Effect(
-            point, drawn_again[row], method, *_skew(point, drawn_again[row], left_out[row])
-        )
+    def effect(row: int, method: str) -> Effect:
+        point, again = float(points[row][0]), drawn_again[row]
+        if not is_rate:
+            return Effect(point, again, method, normal=True)
+        if row == 0:  # every morning is judged, so a plain bootstrap is enough
+            return Effect(point, again, method)
+        return Effect(point, again, method, *_skew(point, again, left_out[row]))
 
     return LabelEstimates(
-        judge_only=Effect(float(points[0][0]), drawn_again[0], "bootstrap_person"),
-        human_only=corrected(1, "weighted_bootstrap_person"),
-        combined=corrected(2, "ppi_plus_plus"),
+        judge_only=effect(0, "bootstrap_person"),
+        human_only=effect(1, "weighted_bootstrap_person"),
+        combined=effect(2, "ppi_plus_plus"),
         judge_weight=float(points[3][0]),
     )
 
@@ -392,7 +408,7 @@ def h1_estimates(
     drawn = np.bincount(who[~np.isnan(y)], minlength=n_people).astype(np.float64)
     return _label_estimates(
         who, np.asarray(judge, dtype=np.float64), y, np.asarray(inclusion, dtype=np.float64),
-        n_people, mornings, frame, drawn, draws, seed,
+        n_people, mornings, frame, drawn, draws, seed, True,
     )  # fmt: skip
 
 
@@ -419,7 +435,7 @@ def h2_estimates(
     drawn = np.bincount(who[labelled], weights=1.0 / chance[labelled], minlength=n_people)
     return _label_estimates(
         who, np.asarray(judge, dtype=np.float64), y, chance,
-        n_people, 1.0, frame, drawn, draws, seed,
+        n_people, 1.0, frame, drawn, draws, seed, False,
     )  # fmt: skip
 
 
@@ -575,19 +591,27 @@ class VersionResult:
 
 @dataclass(frozen=True)
 class Verdict:
-    """``better`` is true only for a SHIP whose gain excludes zero in every version."""
+    """``better`` is true only for a SHIP whose gain excludes zero in every version.
+
+    ``rule_fired`` names one rule, as the report format requires: the first of B1 to B4 that
+    fired in every version or, if none did, the first that fired in any. ``rules_fired`` lists
+    every rule that fired in any version. Neither depends on the order of the versions.
+    """
 
     result: str
     rule_fired: str | None
     reason: str
     versions: tuple[VersionResult, ...]
     better: bool = False
+    rules_fired: tuple[str, ...] = ()
 
 
 def required_versions(
     rule: Mapping[str, Any], label_source: str, label_coverage: float
 ) -> list[tuple[str | None, str | None]]:
     """The ``(cannot_tell, unlabelled)`` codings that must be supplied."""
+    if label_source not in VERDICT_SOURCES:
+        raise ValueError(f"no verdict from labels of source {label_source!r}")
     uncertainty = rule["label_uncertainty"]
     if label_source != uncertainty["applies_to"]:
         return [(None, None)]
@@ -595,6 +619,46 @@ def required_versions(
     if rule["label_coverage_floor"] <= label_coverage < 1.0:
         missing = list(uncertainty["unlabelled"])
     return [(coding, case) for coding in uncertainty["cannot_tell"] for case in missing]
+
+
+def _check_inputs(
+    label_source: str,
+    label_coverage: float,
+    counts: Mapping[str, int],
+    versions: Sequence[VersionInputs],
+) -> None:
+    """Refuse impossible inputs. A NaN fails every comparison, so it could pass for no harm."""
+    if label_source not in VERDICT_SOURCES:
+        raise ValueError(f"no verdict from labels of source {label_source!r}")
+    if not 0.0 <= label_coverage <= 1.0:
+        raise ValueError(f"label coverage must be in [0, 1], not {label_coverage}")
+    for name, count in counts.items():
+        if not (count >= 0 and math.isfinite(count)):
+            raise ValueError(f"{name} must be a count, not {count}")
+    for inputs in versions:
+        for name in ("d_bad", "d_good", "d_empty3"):
+            effect: Effect = getattr(inputs, name)
+            if not (
+                math.isfinite(effect.estimate)
+                and len(effect.draws) > 0
+                and np.isfinite(effect.draws).all()
+            ):
+                raise ValueError(f"{name} has a missing or infinite value")
+        for name in ("bad_morning_new", "bad_morning_old"):
+            if not 0.0 <= getattr(inputs, name) <= 1.0:
+                raise ValueError(f"{name} must be in [0, 1]")
+
+
+def _check_codings(
+    rule: Mapping[str, Any],
+    label_source: str,
+    label_coverage: float,
+    versions: Sequence[VersionInputs],
+) -> None:
+    needed = required_versions(rule, label_source, label_coverage)
+    given = [(inputs.cannot_tell, inputs.unlabelled) for inputs in versions]
+    if sorted(given, key=str) != sorted(needed, key=str):
+        raise ValueError(f"label codings needed: {needed}; given: {given}")
 
 
 def _blocks(rule: Mapping[str, Any], inputs: VersionInputs, rule_breaks: int) -> tuple[str, ...]:
@@ -664,17 +728,24 @@ def verdict(
 
     ``rule`` is the content of ``evals/verdict_rule.yaml``. ``rule_breaks`` counts rule breaks
     under the new policy. ``versions`` holds one entry for each coding in required_versions;
-    it may be empty when a result is reached before labels matter.
+    it may be empty when there is no change or label coverage is below the floor. Impossible
+    inputs raise ValueError; they never reach a result.
     """
+    _check_inputs(
+        label_source,
+        label_coverage,
+        {"changed_openings": changed_openings, "rule_breaks": rule_breaks},
+        versions,
+    )
     if changed_openings == 0:
         return Verdict(NO_CHANGE, None, "no job was sent by one version and not the other", ())
     floor = rule["label_coverage_floor"]
     if label_coverage < floor:
-        return Verdict(NOT_ENOUGH, None, f"label coverage is below {floor:.0%}", ())
-    needed = required_versions(rule, label_source, label_coverage)
-    given = [(inputs.cannot_tell, inputs.unlabelled) for inputs in versions]
-    if sorted(given, key=str) != sorted(needed, key=str):
-        raise ValueError(f"label codings needed: {needed}; given: {given}")
+        reason = f"label coverage is below {floor:.0%}"
+        if rule_breaks > rule["block"]["B1"]["above"]:
+            reason += f"; the new version also breaks a rule {rule_breaks} times"
+        return Verdict(NOT_ENOUGH, None, reason, ())
+    _check_codings(rule, label_source, label_coverage, versions)
 
     results = tuple(_version_result(rule, inputs, rule_breaks) for inputs in versions)
     outcomes = {version.result for version in results}
@@ -688,10 +759,16 @@ def verdict(
             for name in rule["block"]
             if all(name in version.rules_fired for version in results)
         ]
-        first = shared[0] if shared else results[0].rules_fired[0]
-        return Verdict(
-            BLOCK, first, "measurable harm" if first != "B1" else "a rule break", results
+        fired = tuple(
+            name
+            for name in rule["block"]
+            if any(name in version.rules_fired for version in results)
         )
+        first = shared[0] if shared else fired[0]
+        reason = "a rule break" if first == "B1" else "measurable harm"
+        if not shared:
+            reason += f", by different rules under different codings ({', '.join(fired)})"
+        return Verdict(BLOCK, first, reason, results, rules_fired=fired)
     if result == SHIP:
         better = all(version.better for version in results)
         return Verdict(SHIP, None, "harm, if any, is within the allowed margin", results, better)
@@ -768,11 +845,17 @@ def secondary_results(
     names = sorted(policies)
     for name in names:
         policy = policies[name]
-        if policy.label_coverage >= rule["label_coverage_floor"]:
-            needed = required_versions(rule, policy.label_source, policy.label_coverage)
-            given = [(v.cannot_tell, v.unlabelled) for v in policy.versions]
-            if sorted(given, key=str) != sorted(needed, key=str):
-                raise ValueError(f"{name}: label codings needed: {needed}; given: {given}")
+        try:
+            _check_inputs(
+                policy.label_source,
+                policy.label_coverage,
+                {"rule_breaks": policy.rule_breaks},
+                policy.versions,
+            )
+            if policy.label_coverage >= rule["label_coverage_floor"]:
+                _check_codings(rule, policy.label_source, policy.label_coverage, policy.versions)
+        except ValueError as error:
+            raise ValueError(f"{name}: {error}") from error
 
     found: dict[str, list[str]] = {name: [] for name in names}
     harm_max = dict.fromkeys(names, 0.0)
