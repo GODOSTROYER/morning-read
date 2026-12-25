@@ -129,16 +129,17 @@ def test_the_readme_is_short_and_links_the_handover() -> None:
 def status_done() -> dict[str, bool]:
     """Each step of the status table, and whether the repository shows it as done."""
     makefile = (REPO / "Makefile").read_text("utf-8")
-    finished = re.search(r"^FINISHED := (.*)$", makefile, re.M)
-    assert finished
-    return {
+    in_check = re.search(r"^IN_CHECK := (.*)$", makefile, re.M)
+    assert in_check
+    done = {
         "Freeze of the check": (REPO / "evals" / "GATE_FROZEN.json").is_file(),
         "Self-test on planted changes": (REPO / "reports" / "selftest.json").is_file(),
         "Judging of fit by a model": any((REPO / "fixtures" / "judge_fit").glob("*.jsonl")),
         "Scored run on the 120 evaluation people": (REPO / "docs" / "RESULTS.md").is_file(),
-        "Full demo (M8)": "m8" in finished[1].split(),
-        "`make verify`": "not built yet" not in makefile,
+        "Full demo (M8)": "m8" in in_check[1].split(),
     }
+    # It fails while any of these is open, so it cannot be done before them.
+    return {**done, "`make verify` passes": all(done.values())}
 
 
 def test_the_status_table_claims_nothing_that_is_not_there() -> None:

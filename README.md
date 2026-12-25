@@ -22,7 +22,7 @@ You need a POSIX shell (on Windows, Git Bash or WSL), git, `make` and [uv](https
 | `make setup` | Installs the pinned packages | Network, once |
 | `make demo` | Builds the database from committed files and serves `http://localhost:8000` | No network after setup |
 | `make check` | Lint, types, licence and claims scans, and a quick run of the tests | No network after setup, and a full clone |
-| `make verify` | Runs everything from a clean state, once it is built. Until then it stops with an error: see the status table | No network after setup, and a full clone |
+| `make verify` | Runs everything from a clean state and ends with one line a step. It fails while any part of the build is not done: see the status table. It takes long, so run it in the background | No network after setup, and a full clone |
 
 - Use another port with `make demo PORT=9000`.
 - Clone with the whole history, not a shallow copy. Tests read it to show that the rules were fixed before the results.

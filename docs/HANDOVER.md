@@ -24,8 +24,8 @@ The one place that says how far the build is. Other passages here and in the [RE
 | Self-test on planted changes | Not yet | `reports/selftest.json` |
 | Judging of fit by a model | Not yet | Recorded grades in `fixtures/judge_fit/` |
 | Scored run on the 120 evaluation people | Not yet | `docs/RESULTS.md` |
-| Full demo (M8) | Not yet | `m8` stands under `FINISHED` in the `Makefile` |
-| `make verify` | Not yet | It runs. Until then it stops with "not built yet" |
+| Full demo (M8) | Not yet | `m8` stands under `IN_CHECK` in the `Makefile` |
+| `make verify` passes | Not yet | It ends with "all steps passed". It runs already, and it fails while a step above is not done |
 
 Until the scored run is done, no result about the rule change is published. The sample for labellers is drawn by a scored run that uses the model's grades, so it needs the judging too. The first four steps belong to the build, not to you.
 
@@ -254,7 +254,7 @@ uv run mr capture
 **Steps**
 
 1. Look at the pages without Docker: `make demo`, then open `http://localhost:8000`.
-2. Commit your changes and test that commit. For the first release, `make r1` is enough. For the full demo, [DEMO](DEMO.md) section 5 asks for `make verify` and `make m8`. [Status](#status) says whether these two are finished. If `make verify` stops with "not built yet", that is not a pass.
+2. Commit your changes and test that commit. For the first release, `make r1` is enough. For the full demo, [DEMO](DEMO.md) section 5 asks for `make verify` and `make m8`. [Status](#status) says whether these two are finished. `make verify` names each step that failed; only an exit code of 0 is a pass.
 3. Build the image. This step needs network:
 
    ```

@@ -239,7 +239,7 @@ def run(todo: Sequence[Step]) -> int:
         print(lines[-1], flush=True)
     print("\nSummary")
     print("\n".join(lines))
-    print(f"{failed} of {len(todo)} steps failed" if failed else f"all {len(todo)} steps passed")
+    print(f"{failed} of {len(todo)} steps failed" if failed else f"all steps passed ({len(todo)})")
     return 1 if failed else 0
 
 
