@@ -16,7 +16,7 @@ from morning_read.exposure import CODE, STAGES
 from morning_read.hashing import number
 from morning_read.prefs.state import current_state, record
 from morning_read.schemas import Policy
-from morning_read.world import Scene, panel_from_events
+from morning_read.world import Scene, make_panel, panel_from_events
 
 from ._engine_world import (
     BASE,
@@ -628,3 +628,95 @@ def test_training_rows_are_drawn_by_the_seed() -> None:
             expected |= {(person_id, mine[key]) for key in sorted(mine)[:5]}
         assert drawn[seed] == expected
     assert drawn[1] != drawn[2]
+
+
+# --- Which question, and when it may come back (SPEC section 4) --------------------------------
+
+PENDING_PAY = {"min": 10e5, "max": 12e5, "currency": "INR", "period": "year"}
+
+
+def test_several_jobs_waiting_for_one_change_make_one_question_a_week() -> None:
+    """A new job every day waits for the same answer. The person is asked on Monday only."""
+    job = JOB | {"pay": PENDING_PAY, "employment_type": "full_time"}
+    rows = [(opening(n, f"C{n}", "Engineer", DAYS[n]), job) for n in range(5)]
+    run = week(rows, with_floor())
+    assert all(engine.answer_changes_list(run, "p0001", m) for m in range(1, 6))
+    assert (run.ask_row[0] >= 0).tolist() == [True, False, False, False, False]
+    asked = [run.change_question("p0001", m) for m in range(1, 6)]
+    assert asked[1:] == [None] * 4
+    assert asked[0] is not None and asked[0].event_id == "p0001-e050"
+
+
+def test_a_second_change_is_another_question() -> None:
+    job = JOB | {"pay": PENDING_PAY, "employment_type": "full_time"}
+    other = JOB | {"pay": None, "location": place("Jaipur"), "employment_type": "full_time"}
+    rows = [
+        (opening(0, "C0", "Engineer", DAYS[0]), job), (opening(1, "C1", "Engineer", DAYS[1]), job),
+        (opening(2, "C2", "Engineer", DAYS[1]), other),
+        (opening(3, "C3", "Engineer", DAYS[2]), other),
+    ]  # fmt: skip
+    move = event("p0001", 51, "cities_ok", ["Jaipur"], op="add", status="pending")
+    run = week(rows, (*with_floor(), move))
+    asked = [run.change_question("p0001", m) for m in range(1, 6)]
+    assert [e and e.event_id for e in asked] == ["p0001-e050", "p0001-e051", None, None, None]
+
+
+def test_a_change_no_single_job_can_be_asked_about_is_still_asked_once() -> None:
+    """The jobs have a second unknown, so none is an ASK, but the answer changes the list."""
+    job = JOB | {"pay": PENDING_PAY, "employment_type": None}
+    rows = [(opening(n, f"C{n}", "Engineer", DAYS[n]), job) for n in range(5)]
+    run = week(rows, with_floor())
+    assert (run.ask_row == -1).all()
+    asked = [run.change_question("p0001", m) for m in range(1, 6)]
+    assert [e is not None for e in asked] == [True, False, False, False, False]
+
+
+def test_the_same_maybe_said_again_is_not_a_new_question() -> None:
+    job = JOB | {"pay": PENDING_PAY, "employment_type": "full_time"}
+    rows = [(opening(n, f"C{n}", "Engineer", DAYS[n]), job) for n in range(5)]
+    known = person_events("p0001", ME | {"employment_types_ok": ["full_time"]})
+    maybe = event("p0001", 1, "pay_floor_lpa", 20.0, status="pending")
+    once, _ = record(known, [maybe], "p0001", DAYS[0])
+    again = event("p0001", 1, "pay_floor_lpa", 20.0, status="pending", at=DAYS[2])
+    twice, _ = record(once, [again], "p0001", DAYS[2])
+    assert twice[-1].event_id != once[-1].event_id
+    # The panel sees the first saying until Tuesday and the second from Wednesday.
+    views = [panel_from_events({"p0001": e}, DAYS) for e in (once, twice)]
+    mixed = make_panel(
+        {"p0001": [views[m >= 2].views[int(views[m >= 2].view_of[0, m])] for m in range(5)]}
+    )
+    run = engine.run(Scene(build_corpus(rows), mixed), BASE, MODEL, 1.0, seed=1)
+    asked = [run.change_question("p0001", m) for m in range(1, 6)]
+    assert [e is not None for e in asked] == [True, False, False, False, False]
+
+
+def test_a_question_about_a_job_may_be_asked_again_of_another_job() -> None:
+    """Two jobs with no city. The lower risk is asked about first, the other on the next day."""
+    rows = [
+        (opening(0, "C0", "Clerk"), JOB | {"location": None, "skills": ["python", "excel"]}),
+        (opening(1, "C1", "Engineer"), JOB | {"location": None}),
+    ]
+    run = week(rows, person_events("p0001", ME))
+    risks = {
+        int(m.opening[k]): float(m.if_answered[k])
+        for m in run.slates.mornings[:1]
+        for k in range(2)
+    }
+    assert risks[1] < risks[0]
+    asked = [
+        int(rows_.opening[row]) if row >= 0 else None
+        for rows_, row in zip(run.slates.mornings, run.ask_row[0].tolist(), strict=True)
+    ]
+    assert asked == [1, 0, None, None, None]
+    assert all(run.change_question("p0001", m) is None for m in range(1, 6))
+
+
+def test_only_a_change_that_alters_the_list_is_asked_about() -> None:
+    """Two changes wait. The older one touches no job, so the newer one is the question."""
+    job = JOB | {"pay": PENDING_PAY, "employment_type": None}
+    rows = [(opening(n, f"C{n}", "Engineer", DAYS[n]), job) for n in range(3)]
+    idle = event("p0001", 49, "cities_ok", ["Jaipur"], op="add", status="pending")
+    run = week(rows, (*with_floor()[:-1], idle, with_floor()[-1]))
+    assert (run.ask_row == -1).all()
+    asked = [run.change_question("p0001", m) for m in range(1, 6)]
+    assert [e and e.event_id for e in asked] == ["p0001-e050", None, None, None, None]

@@ -12,7 +12,7 @@ from hypothesis import strategies as st
 
 from morning_read import checks
 from morning_read.checks import FAIL, PASS, UNKNOWN
-from morning_read.prefs.state import current_state
+from morning_read.prefs.state import current_state, readings
 from morning_read.schemas import Policy
 
 from ._engine_world import (
@@ -410,3 +410,46 @@ def test_amendment_14_a_city_that_is_a_country_name_is_that_country(country: str
             assert result("location", prefs, as_city) == result("location", prefs, as_country)
     expected = "unknown" if country == "India" else "fail"
     assert result("location", PUNE, {"location": place(country, None)}) == expected
+
+
+def cited(prefs: Any, values: Mapping[str, Any]) -> dict[Any, Any]:
+    posting = checks.Posting(HASH, "Acme", {n: field(HASH, n, v) for n, v in values.items()})
+    ways = readings(prefs, "p0001", DAYS[-1])
+    waiting = current_state(prefs, "p0001", DAYS[-1]).pending
+    return {
+        n: checks.references(n, posting, ways, BASE, CITIES.resolve, waiting) for n in checks.CHECKS
+    }
+
+
+def test_a_remote_job_cites_the_way_of_working_where_that_decides() -> None:
+    both = f"{HASH}/location,{HASH}/work_mode"
+    me = person_events("p0001", PUNE)
+    far = {"location": place("Kochi"), "work_mode": "remote"}
+    assert cited(me, far)["location"]["field_ref"] == both
+    assert (
+        cited(me, {"location": place(None), "work_mode": "remote"})["location"]["field_ref"] == both
+    )
+    alone = f"{HASH}/location"
+    for values in (
+        {"location": place("Pune"), "work_mode": "remote"},  # a match without it
+        {"location": place("Kochi"), "work_mode": "onsite"},
+        {"location": place(None, "United States"), "work_mode": "remote"},  # a miss either way
+    ):
+        assert cited(me, values)["location"]["field_ref"] == alone
+    assert checks.evaluate(
+        BASE, checks.Posting(HASH, "Acme", {n: field(HASH, n, v) for n, v in far.items()}),
+        current_state(me, "p0001", DAYS[-1]), CITIES.resolve,
+    )["location"].field_ref == both  # fmt: skip
+
+
+def test_an_unconfirmed_change_is_cited_where_it_makes_a_difference() -> None:
+    me = person_events("p0001", PUNE | {"work_modes_ok": ["hybrid"]})
+    move = event("p0001", 50, "home_city", "Kochi", status="pending")
+    said = (*me, move)
+    held = cited(said, {"location": place("Kochi"), "work_mode": "hybrid"})
+    assert held["location"]["pref_ref"] == "p0001-e001,p0001-e002,p0001-e050"
+    assert held["work_mode"]["pref_ref"] == "p0001-e003"
+    either_way = cited(said, {"location": place("Mumbai"), "work_mode": "hybrid"})
+    assert either_way["location"]["pref_ref"] == "p0001-e001,p0001-e002"
+    floor = event("p0001", 51, "pay_floor_lpa", 20.0, status="pending")
+    assert cited((*said, floor), {})["pay"]["pref_ref"] == "p0001-e051"
