@@ -7,13 +7,14 @@ import json
 import re
 import sys
 import time
+from collections import Counter
 from typing import Any
 
 import pytest
 
 from evals import report as writer
 from morning_read.config import Settings
-from morning_read.web import changes, editing, evidence, morning, names, visitors
+from morning_read.web import changes, editing, evidence, limits, morning, names, visitors
 from morning_read.web.demo import NEW, OLD, Demo
 from morning_read.web.report import Report
 from tests.morning_read.r1 import _world as first
@@ -100,6 +101,17 @@ def test_every_part_of_every_id_has_a_plain_name(pending: dict[str, Any]) -> Non
     assert names.unnamed("power.new_case.1.2.block:other") == ("new_case", "other")
 
 
+def test_every_row_of_the_committed_report_has_a_plain_name(committed: Site) -> None:
+    rows = json.loads((ROOT / "reports" / "report.json").read_text("utf-8"))["metrics"]
+    assert {r["id"]: names.unnamed(r["id"]) for r in rows if names.unnamed(r["id"])} == {}
+    seen = [(names.metric_title(row["id"]), row["label_source"]) for row in rows]
+    assert [title for title, count in Counter(seen).items() if count > 1] == []
+    shown = read(committed.get("/limits").text).words
+    for row in rows:
+        if row["status"] == "missed":
+            assert names.metric_title(row["id"]) in shown, row["id"]
+
+
 def test_no_two_rows_share_a_title(pending: dict[str, Any]) -> None:
     seen: dict[tuple[str, str], str] = {}
     for row in pending["metrics"]:
@@ -148,6 +160,25 @@ def test_the_ranges_without_one_company_or_morning_stand_beside_the_effect() -> 
         assert value in words
 
 
+def test_a_posting_removed_after_scoring_is_said_on_the_comparison() -> None:
+    world = judged_world()
+    assert "removed after scoring" not in app_client(world).get("/changes").text
+    assert world.report is not None
+    made = world.report.model_dump(mode="json", by_alias=True)
+    said = "a posting was removed after scoring, and the risk limit is the one that was scored"
+    made["metrics"].append(first.row("removed_after_scoring", 2, "postings", "none", reason=said))
+    world.report = Report.model_validate(made)
+    page = read(app_client(world).get("/changes").text)
+    assert said in page.words
+
+
+def test_the_limits_say_what_the_private_reason_rules_miss(committed: Site) -> None:
+    """Findings 129 and 137, from the build log."""
+    words = read(committed.get("/limits").text).words
+    for said in ("A private reason can be missed", "“since I”", "Initials, nicknames and misspelt"):
+        assert said in words
+
+
 # --- 113, 122: one question a morning, and not the same one again within a week ---
 
 
@@ -174,15 +205,38 @@ def test_one_question_a_morning_and_none_twice_in_a_week(invented_demo: Demo) ->
 
 
 def test_a_question_asked_before_can_still_be_answered(invented_demo: Demo) -> None:
+    """The message leaves two maybes, the city and moving at all, so there may be two questions,
+    on two mornings. Once both were asked, the page says when, and still takes the answer."""
     client = app_client(invented_demo, posts_a_minute=MANY)
     for person_id in sorted(invented_demo.people)[:30]:
+        if invented_demo.week(person_id).state.pending:
+            continue  # An older maybe has a question of its own.
         page = form(client, f"/api/morning/{person_id}/edit", {"message": MOVE}).text
-        if 'id="question"' not in page:
+        if not any("Pune" in q for q in questions(page)):
+            continue
+        for day in (2, 3, 4):
+            token = max(visits(page), key=lambda t: int(t.rpartition(".")[2]))
+            page = client.get(f"/morning/{person_id}?day={day}&visit={token}").text
+            assert not any("Pune" in q for q in questions(page))
+        assert 'id="question"' not in page and "I asked about this on" in read(page).words
+        assert 'name="answer" value="yes"' in page
+        return
+    raise AssertionError("nobody was asked")
+
+
+def test_saying_the_same_maybe_again_does_not_ask_again(invented_demo: Demo) -> None:
+    """It is a new message with a new id, and still the same change."""
+    client = app_client(invented_demo, posts_a_minute=MANY)
+    for person_id in sorted(invented_demo.people)[:30]:
+        if invented_demo.week(person_id).state.pending:
+            continue
+        path = f"/api/morning/{person_id}/edit"
+        page = form(client, path, {"message": MOVE}).text
+        if not any("Pune" in q for q in questions(page)):
             continue
         token = max(visits(page), key=lambda t: int(t.rpartition(".")[2]))
-        later = client.get(f"/morning/{person_id}?day=2&visit={token}").text
-        assert 'id="question"' not in later and "I asked about this on" in read(later).words
-        assert 'name="answer" value="yes"' in later
+        again = form(client, path, {"message": MOVE, "visit": token, "day": "2"}).text
+        assert not any("Pune" in q for q in questions(again))
         return
     raise AssertionError("nobody was asked")
 
@@ -204,7 +258,11 @@ def test_the_question_that_waits_its_turn_is_said_to_wait(invented_demo: Demo) -
                 found += 1
                 assert view.asked is None
                 cards = [*view.unsettled, *view.held, *([view.closest] if view.closest else [])]
-                assert any(ASIDE in card.outcome.reason for card in cards)
+                assert any(
+                    ASIDE in card.outcome.reason
+                    or "a change you have not confirmed" in card.outcome.reason
+                    for card in cards
+                )
                 assert not [card for card in cards if card.outcome.question]
     assert found
 
@@ -257,7 +315,7 @@ def test_the_simulation_is_said_to_rest_on_assumptions(committed: Site) -> None:
     for part in ("last two", "second line", "which nobody can check"):
         assert part not in page
     empty = read(
-        "<table><tr>" + table[table.index('<tr id="empty">') :].split("</tr>")[0] + "</tr></table>"
+        "<table>" + table[table.index('<tr id="empty">') :].split("</tr>")[0] + "</tr></table>"
     ).words
     assert "also lose good jobs" in empty
     for part in ("closed or changed", "more jobs", "does not sort jobs into kinds", "correct grades"):  # fmt: skip
@@ -288,7 +346,40 @@ def test_number_two_says_it_assumes_correct_grades(invented: Site) -> None:
 
 def test_every_measured_row_is_in_the_committed_files() -> None:
     found = evidence.measurements(evidence.load(ROOT / "reports"))
-    assert [key for key, item in found.items() if item.value is None] == []
+    # The next run of the simulation adds this one. Until then its line says "not yet measured".
+    late = {"empty_alone"}
+    assert {key for key, item in found.items() if item.value is None} <= late
+
+
+GATES = "/assumptions/gates"
+
+
+def simulated_targets(html: str) -> str:
+    return html[html.index('<section id="targets"') :].split("</section>")[0]
+
+
+def test_the_simulated_targets_stand_under_both_kinds_of_variances(committed: Site) -> None:
+    part = read(simulated_targets(committed.get("/limits").text) + "</section>").words
+    for file, label in (("sim.json", "assumed variances"), ("power.json", "measured variances")):
+        assumed = json.loads((ROOT / "reports" / file).read_text("utf-8"))["assumptions"]
+        assert label in part
+        for state in assumed["gates"].values():
+            assert {"met": "Met", "missed": "MISSED", "not reachable": "Not shown"}[state] in part
+
+
+def test_a_target_that_could_not_be_tested_never_reads_as_met(invented_demo: Demo) -> None:
+    found = limits.simulated(
+        {"power.json": {"assumptions": {
+            "gates": {"false_block": "not reachable", "false_ship": "missed"},
+            "not_reachable": [{"id": "good_at_margin", "changed_per_week": 1.2, "reason": "x"}],
+        }}}
+    )  # fmt: skip
+    said = {(one.file, one.gate): one for one in found}
+    assert said["power.json", "false_block"].state.startswith("Not shown")
+    assert said["power.json", "false_ship"].state == "MISSED"
+    assert said["sim.json", "false_ship"].state == "not yet measured"
+    assert not [one for one in found if "met" in one.state.lower().split()]
+    assert any("1.2" in case for one in found for case in one.not_built)
 
 
 # --- 164: a failure on a system without the wrapper's tools is still a failure ---
