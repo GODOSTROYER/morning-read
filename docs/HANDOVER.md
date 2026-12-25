@@ -20,7 +20,7 @@ The build is done without any of these seven actions ([MILESTONES](MILESTONES.md
 
 **Get the posting texts soon.** Posting text is never in git, so your clone has none. Action 3 needs it, and so does a new export in action 2. There are two ways to get it:
 
-- **From the build session directly,** as a file handed over outside git. Unpack it so that `data/raw/text/` and `data/raw/structured/` exist. This is the only way to get every text.
+- **From the zip the build session gave you,** outside git. It holds two files for each of the 700 frozen postings: the text, in `data/raw/text/`, and the listing record, in `data/raw/structured/`. Unzip it at the top of your clone. This is the only way to get every text. Never commit the zip.
 - **From the job boards:**
 
   ```
@@ -29,7 +29,15 @@ The build is done without any of these seven actions ([MILESTONES](MILESTONES.md
 
   This restores only postings that are still online and unchanged. It lists the others, and that list grows. It also writes `data/refetch_status.jsonl`, with opening ids, dates and a status only. Commit that file.
 
-Then run `uv run mr corpus-verify`. It checks the frozen files in git, not the texts themselves. To see whether a text is missing, run `uv run mr near-duplicates`: it stops at the first posting without one. It does not check that a text is unaltered.
+Then check what you have:
+
+```
+uv run mr corpus-verify --texts
+```
+
+It compares the two files of each posting with the frozen hash, says how many match, and lists the ids that are missing or altered. An altered one fails the check. A missing one fails it only with `--require-all`, which is the option to use after unzipping.
+
+With these files, `uv run mr refcheck export` and `uv run mr fields build` need no network. `uv run mr labels export` needs none either, but it also needs the committed sample (action 3). `uv run mr packs export` reads its questions from `work/items/`, so the matching builder must run first: for the judge that is `uv run python -m evals.judge_plan items`, for readings of postings `uv run python -m evals.posting_items` with the name of the task. You need neither `fields build` nor `packs export` for the seven actions.
 
 **How a new input reaches the page.** Actions 2 and 3 add files under `evals/human/`. The report treats a change there as a new look at the 120 evaluation people, and records it. So the order is always:
 
@@ -113,7 +121,7 @@ Find three people who did not work on the project and will grade alone, without 
 ### Steps, in order
 
 1. **Commit the sample.** `evals/label_sample.json` holds the drawn slots: ids, chances and rater codes, no text. The first scored run that uses the model's grades writes it. If the build has not committed it yet, commit it. If it does not exist, that run is still to come, and the export stops and says so. Never edit it or write it by hand.
-2. **Get the texts,** with `uv run mr refetch` or from the build session.
+2. **Get the texts,** from the zip or with `uv run mr refetch` (see "Before you start").
 3. **Write the pages.** The sentence about payment is yours, and goes on the consent sheet word for word:
 
    ```
@@ -290,7 +298,37 @@ uv run mr capture
 ## Also yours
 
 - **Merge the pull request,** with a merge commit.
-- **Answer removal requests.** An employer can ask through the issue tracker named in `NOTICE`. Run `uv run mr remove --opening ID` with the opening's id, then `uv run mr build-db`. Commit the files it edited. They are inputs of the report, so make a new scored run as above. The command names any file that still holds the posting. Then deploy again.
+- **Answer removal requests.** An employer can ask through the issue tracker named in `NOTICE`. Find the posting's id in `data/frozen/openings.jsonl` by its link, then:
+
+  ```
+  uv run mr remove --opening ID
+  ```
+
+## After a removal
+
+**What the command did.** It added the id to `data/removals.jsonl`, so that no capture or refetch stores the posting again. It took the posting out of the frozen files, the recorded answers, the grades from people, and your local `data/raw/` and `work/`, and it refreshed `data/frozen/LOCK.json`. This is the only permitted edit to a frozen file ([DATA](DATA.md) section 1). It printed each file it edited, and each file that still names the posting. It does not touch the database, the reports or git history.
+
+**Steps**
+
+1. Build the database again. The command writes a new file, because deleted rows can stay readable in an old one:
+
+   ```
+   uv run mr build-db
+   ```
+2. Commit the tracked files that were printed as "edited", with `data/removals.jsonl` and `data/frozen/LOCK.json`, which are not in that list. Leave out anything under `data/raw/` or `work/`.
+3. Renew the report. If no scored run exists yet, run `make report`. If one exists, `make report` stops, because the frozen files are inputs of it. Then run:
+
+   ```
+   uv run python -m evals.run --reason "A posting was removed at its employer's request"
+   ```
+
+   Commit the four files it writes (see "How a new input reaches the page"). If a file in `reports/` that this run does not write was printed as still naming the posting, it must be made again by its own command.
+4. Run `make check`, push, and deploy a new image. The old image still holds the posting.
+5. If pages for raters hold the posting, they are printed too. Tell the raters to skip it. The import leaves out any grade on it, and the slot counts as lost.
+
+**Never edit** `evals/label_sample.json` or `evals/judge_plan.json` to take the id out, even if they are printed. They record what was drawn.
+
+**If the scored run stops with "drawn from other runs" or "holds another draw",** the removal has changed which jobs are sent, so the sample for raters no longer matches. Do not delete grades or the sample to get past it. Ask for a fix in a build session.
 
 ## Decisions the owner can overrule
 
