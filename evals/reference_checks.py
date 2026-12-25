@@ -182,7 +182,8 @@ def _area(state: PrefState, cities: Cities) -> Area | None:
         cities=_city_set(allowed.cities, cities) - ruled_out,
         ruled_out=ruled_out,
         anywhere_at_home=allowed.any_in_country,
-        home_country=home.country if home else None,
+        # A country's name also resolves, but it is not a home city (amendment 1).
+        home_country=home.country if home and home.city else None,
     )
 
 

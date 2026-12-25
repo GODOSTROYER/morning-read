@@ -205,6 +205,14 @@ def test_a_card_city_outside_the_table_matches_itself() -> None:
     assert label(who, posting(location=[place("India", "Pune")])).reasons == ("location",)
 
 
+def test_a_card_whose_home_is_not_in_the_table() -> None:
+    pune = posting(location=[place("India", "Pune")])
+    for home in ("Whitefield", "India"):  # amendments 13 and 1
+        assert not label(card(home_city=home, cities_ok=[], relocation=True), pune).bad
+        stays = card(home_city=home, cities_ok=[], relocation=False)
+        assert label(stays, pune).reasons == ("location",)
+
+
 def test_all_reasons_are_listed_in_a_fixed_order() -> None:
     job = posting("Paytm", work_mode="onsite", skills=SKILLS[2:6], experience_years=years((6, None)))  # fmt: skip
     assert label(card(), job) == score.CodeLabel(

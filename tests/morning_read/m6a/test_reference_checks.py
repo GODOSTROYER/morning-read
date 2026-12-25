@@ -251,6 +251,25 @@ def test_a_limit_is_a_limit_whatever_its_strength(strength: str) -> None:
     assert checked(state, role_family="gtm")["role_family"] == "fail"
 
 
+def test_amendment_1_a_country_is_not_a_home_city() -> None:
+    someone = person(home_city="India", cities_ok=["Pune"])
+    assert checked(someone, location=[place("India", "Pune")])["location"] == "pass"
+    assert checked(someone, location=[place("Germany", None)])["location"] == "unknown"
+    assert checked(someone, location=[place("India", None)], work_mode="remote")["location"] == "unknown"  # fmt: skip
+    moves = person(home_city="India", relocation=True)
+    assert checked(moves, location=[place("India", "Chennai")])["location"] == "unknown"
+
+
+def test_amendment_13_moving_anywhere_from_a_home_that_is_not_in_the_table() -> None:
+    pune = [place("India", "Pune")]
+    moves = person(home_city="Whitefield", relocation=True)
+    assert checked(moves, location=pune)["location"] == "unknown"
+    assert checked(moves, location=[place(None, "Whitefield")])["location"] == "pass"
+    for stays in ({"relocation": False}, {}, {"relocation": True, "cities_ok": ["Mumbai"]}):
+        someone = person(home_city="Whitefield", **stays)
+        assert checked(someone, location=pune)["location"] == "fail"
+
+
 def test_amendment_9_only_ruled_out_cities_on_record() -> None:
     someone = without("cities_ok", ["Bangalore"])
     bengaluru, chennai = place("India", "Bengaluru"), place("India", "Chennai")
