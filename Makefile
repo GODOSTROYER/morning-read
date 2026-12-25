@@ -12,7 +12,7 @@ BEING_BUILT := m8
 
 .PHONY: setup lint types check-license check-claims check \
         m1 m2 m3 m4 m5 m6a m6b m6 r1 m7a m7b m7 m8 m9 \
-        sim report demo verify
+        sim report after-removal demo verify
 
 setup:
 	$(UV) sync
@@ -87,6 +87,11 @@ sim:
 # `python -m evals.run --reason ...`.
 report:
 	$(RUN) python -m evals.report
+
+# After `mr remove`: makes the files again that depended on the posting, in order. After a scored
+# run it leaves the risk model and the variances as they were scored.
+after-removal:
+	$(RUN) python -m evals.after_removal
 
 # Each milestone below replaces its stand-in. Until then the target fails, so that nothing
 # takes "nothing to be done" for a pass.
