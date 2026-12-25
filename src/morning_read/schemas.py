@@ -147,7 +147,7 @@ SecondaryResult = Literal[
 class Record(BaseModel):
     """Base of every record: closed, strict and read-only."""
 
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True, allow_inf_nan=False)
 
     def row(self) -> dict[str, Any]:
         """The record as plain JSON values, under the names used in the files."""
@@ -779,6 +779,20 @@ class Usage(Record):
     output_tokens: Count
 
 
+# The model family whose answers a build subagent stands in for, per task. None: writers have none.
+RECORDED_FAMILY: Final[Mapping[Task, str | None]] = {
+    "write_person": None,
+    "read_person": "sonnet",
+    "write_message": None,
+    "read_message": "sonnet",
+    "read_posting": "haiku",
+    "reference_read": "opus",
+    "adjudicate": "opus",
+    "write_planted": None,
+    "judge_fit": "opus",
+}
+
+
 class Fixture(Record):
     key: FixtureKey
     task: Task
@@ -793,6 +807,27 @@ class Fixture(Record):
     pack_id: Text | None
     response: dict[str, Any]
     usage: Usage | None
+
+    @model_validator(mode="after")
+    def _as_recorded(self) -> Self:
+        """What a hand edit could make a subagent's answer claim. The answer itself is not
+        protected here: only git shows that a stored response was changed."""
+        if self.recorded_by != "claude-code-subagent":
+            return self
+        if self.usage is not None:
+            raise ValueError("usage is null unless the API returned it")
+        family, model = RECORDED_FAMILY[self.task], self.target_model
+        if model is not None and (family is None or not model.startswith(f"claude-{family}-")):
+            raise ValueError(f"{model} is not the model of {self.task}")
+        if model is None and family is not None:
+            raise ValueError(f"{self.task} needs its target_model")
+        return self
+
+
+class LiveFixture(Fixture):
+    """An answer of the API, kept under `work/live/`, with the effort it was asked for at."""
+
+    effort: Text
 
 
 class PromptLockFile(Record):
@@ -1017,6 +1052,8 @@ class MetricRow(Record):
             raise ValueError("a result needs a value")
         if self.status in ("withheld", "not_run") and self.value is not None:
             raise ValueError("a withheld or missing result shows no value")
+        if self.status in ("withheld", "not_run") and (self.low, self.high) != (None, None):
+            raise ValueError("a withheld or missing result shows no low or high")
         if (self.low is None) != (self.high is None):
             raise ValueError("low and high go together")
         if self.low is not None and self.high is not None and self.high < self.low:

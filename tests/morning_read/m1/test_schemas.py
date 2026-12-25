@@ -1,6 +1,7 @@
 """Every record has one valid example that parses and one invalid example that does not."""
 
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -192,3 +193,20 @@ def test_lambda_can_be_set_by_its_python_name() -> None:
     row = load("DecisionEvent", "valid")
     value = row.pop("lambda")
     assert DecisionEvent.model_validate({**row, "lambda_": value}).row()["lambda"] == value
+
+
+@pytest.mark.parametrize("status", ["withheld", "not_run"])
+def test_a_result_that_is_not_shown_has_no_range_either(status: str) -> None:
+    row = {**load("WidePanel", "valid")["changes"][0]["d_bad"], "status": status}
+    row |= {"value": None, "reason": "the judge failed its test"}
+    with pytest.raises(ValidationError, match="low or high"):
+        RECORDS["MetricRow"].model_validate(row)
+    RECORDS["MetricRow"].model_validate({**row, "low": None, "high": None})
+
+
+@pytest.mark.parametrize("number", [math.nan, math.inf, -math.inf])
+@pytest.mark.parametrize("name", ["value", "low", "high"])
+def test_no_record_holds_a_number_that_is_none(name: str, number: float) -> None:
+    row = {**load("WidePanel", "valid")["changes"][0]["d_bad"], name: number}
+    with pytest.raises(ValidationError, match="finite"):
+        RECORDS["MetricRow"].model_validate(row)
