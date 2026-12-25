@@ -89,6 +89,21 @@ as the audit's; they were removed. No code, test or result depended on the first
   `planted-writer`), which gives it the Read and Write tools only, and its whole prompt is two
   lines: the pack path and the answer path. One fresh agent per pack; packs of one role run
   several at a time.
+- **2026-12-25. A push with `make check` failing, at the owner's request.** The owner paused the
+  build and then asked for all progress to be committed. Commit 9884c85 holds the unfinished
+  full demo (M8) exactly as it stood when its builder was stopped, and was pushed that way. At
+  that commit the format check, lint, types, eight first-release tests, the M8 tests and the
+  licence scan (one note of our own in `reports/power.json`, longer than the limit that an audit
+  fix had added the same day) all failed, and both CI jobs were red. This breaks the rule that
+  `make check` passes before each push; it is recorded here and in the pull request. The repairs
+  are the commits that follow it: cabd1e2 for the first-release pages, lint and types.
+- **2026-12-25. `make check` runs the test folders of finished milestones only** (`FINISHED` in the
+  `Makefile`), as CLAUDE.md defines it ("tests for finished milestones"). Before, it ran all of
+  `tests/morning_read`, so M8's tests, written before their code, turned it red. M8 stands in
+  `UNFINISHED` and has its own command, `make m8`. A test fails if a test folder is in neither
+  list (`tests/morning_read/m1/test_makefile.py`). `make verify` is still a stand-in at this
+  point; when it is built it runs every folder and fails while any folder is outside `FINISHED`,
+  so the build cannot be called done with one left out.
 
 ## M1
 
