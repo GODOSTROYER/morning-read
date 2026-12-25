@@ -30,7 +30,7 @@ import numpy as np
 import yaml
 
 from evals import invented
-from evals.build_labels import CARDS, WIDE, code_labels
+from evals.build_labels import CARDS, FROZEN, WIDE, code_labels
 from evals.card_prefs import card_events, load_cards
 from evals.reference_checks import RuleBreak, rule_breaks
 from evals.score import LabelTable, Rules, label_all, postings
@@ -51,7 +51,6 @@ PolicyRef = str | Policy
 """A policy, or the id of a shipped one."""
 
 RISK_MODEL: Final = Path("policies") / "risk@1.json"
-FROZEN: Final = Path("evals") / "GATE_FROZEN.json"
 VERDICT_RULE: Final = Path("evals") / "verdict_rule.yaml"
 VARIANCES: Final = Path("evals") / "measured_variances.json"
 MODEL_DECIMALS: Final = 10

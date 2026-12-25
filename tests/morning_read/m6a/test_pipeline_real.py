@@ -150,6 +150,19 @@ def test_labels_reach_the_database(world: World, tmp_path: Path) -> None:
     assert np.array_equal(stored[dev], world.labels["code"][dev])
 
 
+def test_evaluation_people_get_no_labels_before_the_freeze(tmp_path: Path) -> None:
+    """The database holds them, so the label step has to leave them out."""
+    path = build_db.build(SETTINGS, tmp_path / "all.sqlite").path
+    unfrozen = tmp_path / "GATE_FROZEN.json"
+    written = build_labels.build(SETTINGS, path, frozen=unfrozen)
+    database = db.connect(path)
+    openings = len(db.load_corpus(database, SETTINGS.data).openings)
+    labelled = {person_id for person_id, _ in db.load_labels(database, "code")}
+    allowed = set(db.load_people(database, "dev", "calibrate"))
+    database.dispose()
+    assert labelled == allowed and written == 120 * openings
+
+
 def test_labels_need_a_database_first(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError, match="mr build-db"):
         build_labels.build(SETTINGS, tmp_path / "none.sqlite")

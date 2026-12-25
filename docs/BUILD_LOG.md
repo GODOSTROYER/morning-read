@@ -853,6 +853,8 @@ where they differ, and both implementations follow them.
 - **2026-12-25. Evaluation people cannot be loaded before the freeze.** `load_world` refuses them
   until `evals/GATE_FROZEN.json` exists. The caller of a scored run adds the line to
   `evals/panel_use.jsonl`; the pipeline does not.
+- **2026-12-25. Code labels follow the same lock.** `python -m evals.build_labels` leaves evaluation
+  people out until the freeze file exists. Run it again after the freeze.
 - **2026-12-25. A run always covers the whole loaded panel,** because a panel cap acts on everyone.
   Comparisons and thresholds take the people they are about.
 - **2026-12-25. Labels of the wide panel stay in memory.** The `label` table holds recorded people

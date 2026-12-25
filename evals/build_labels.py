@@ -2,7 +2,8 @@
 
 Run it after `mr build-db`. It scores every person in the database with every opening and puts
 the rows into `label` with source `code` (docs/ARCHITECTURE.md section 2), where they replace
-older ones. It prints how many rows it wrote and nothing about how the labels fall.
+older ones. It prints how many rows it wrote and nothing about how the labels fall. Evaluation
+people are left out until `evals/GATE_FROZEN.json` exists.
 
 The wide panel has no rows in the database. `evals.pipeline.load_wide` labels it in memory with
 the same function.
@@ -26,6 +27,7 @@ from morning_read.schemas import ReaderField, SealedCard
 
 CARDS: Final = Path("evals") / "truth" / "cards.jsonl"
 WIDE: Final = Path("evals") / "truth" / "wide.jsonl"
+FROZEN: Final = Path("evals") / "GATE_FROZEN.json"
 RATER: Final = "code"
 
 
@@ -48,15 +50,20 @@ def label_rows(table: LabelTable) -> Iterator[db.Row]:
             }  # fmt: skip
 
 
-def build(settings: Settings, path: Path | None = None) -> int:
-    """Label everyone in the database at `path`. Returns the number of rows written."""
+def build(settings: Settings, path: Path | None = None, frozen: Path | None = None) -> int:
+    """Label the people in the database at `path`. Returns the number of rows written.
+
+    `frozen` is the file whose presence opens the evaluation people.
+    """
     path = path or settings.database
+    closed = () if (frozen or settings.root / FROZEN).is_file() else ("evaluate",)
     if not path.is_file():
         raise FileNotFoundError(f"{path} does not exist. Run `mr build-db` first")
     database = db.connect(path)
     try:
         with database.connect() as connection:
-            people = set(connection.execute(sa.select(db.PERSON.c.person_id)).scalars())
+            wanted = sa.select(db.PERSON.c.person_id).where(db.PERSON.c.split.not_in(closed))
+            people = set(connection.execute(wanted).scalars())
             openings = set(connection.execute(sa.select(db.OPENING.c.opening_id)).scalars())
         cards = [c for c in load_cards(settings.root / CARDS) if c.person_id in people]
         table = code_labels(settings, cards)
