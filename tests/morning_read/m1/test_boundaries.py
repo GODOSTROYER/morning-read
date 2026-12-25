@@ -8,6 +8,7 @@ module added later is covered without touching this file.
 import ast
 import re
 import sys
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -39,7 +40,7 @@ def import_graph(src: Path) -> Graph:
                     base = ".".join([*parents, *([base] if base else [])])
                 found.add(base)
                 found |= {f"{base}.{a.name}" for a in node.names if f"{base}.{a.name}" in files}
-            elif (
+            elif (  # with a fixed name it is an import like any other, and is followed as one
                 isinstance(node, ast.Call)
                 and ast.unparse(node.func).rpartition(".")[2] in ("import_module", "__import__")
                 and node.args
@@ -72,6 +73,48 @@ def inside(name: str, module: str) -> bool:
     return name == module or name.startswith(module + ".")
 
 
+def hidden_imports(tree: ast.AST) -> list[str]:
+    """Ways to load a module that the import graph cannot follow, and commands that run evals."""
+    found = []
+    docstrings = {
+        id(node.body[0].value)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef)
+        and node.body
+        and isinstance(node.body[0], ast.Expr)
+    }
+    for node in ast.walk(tree):
+        names: list[str] = []
+        if isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            names = [node.module or "", *(alias.name for alias in node.names)]
+            if node.module == "importlib" and set(names[1:]) <= {"resources", "metadata"}:
+                continue
+        elif isinstance(node, ast.Name):
+            names = [node.id]
+        elif isinstance(node, ast.Attribute):
+            names = [node.attr]
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            if id(node) in docstrings:
+                continue
+            names = [node.value]
+            if re.search(r"\bevals\.\w|\bevals/\S+\.py\b|-m\s+evals\b", node.value):
+                found.append("runs evals")
+        elif isinstance(node, ast.List | ast.Tuple):
+            texts = [e.value if isinstance(e, ast.Constant) else None for e in node.elts]
+            if any(a == "-m" and str(b).startswith("evals") for a, b in pairwise(texts)):
+                found.append("runs evals")
+        found += [
+            f"uses {loader}"
+            for name in names
+            for loader in ("importlib", "import_module", "__import__", "runpy")
+            if name.split(".")[0] == loader
+            and name not in ("importlib.resources", "importlib.metadata")
+        ]
+    return sorted(set(found))
+
+
 def breaches(src: Path) -> list[str]:
     graph = import_graph(src)
     problems = []
@@ -94,6 +137,9 @@ def breaches(src: Path) -> list[str]:
                 own = name in (module, PACKAGE)
                 if not own and top != "numpy" and top not in sys.stdlib_module_names:
                     problems.append(f"{module} imports {name}")
+    for path in sorted((src / PACKAGE).rglob("*.py")):
+        for problem in hidden_imports(ast.parse(path.read_text("utf-8"))):
+            problems.append(f"{path.relative_to(src)} {problem}")
     for path in sorted((src / PACKAGE).rglob("*")):
         if path.is_file() and path.suffix != ".pyc":
             text = path.read_text("utf-8", errors="replace")
@@ -125,6 +171,11 @@ def plant(tmp_path: Path, files: dict[str, str]) -> Path:
     return tmp_path
 
 
+def test_plain_words_about_evals_pass(tmp_path: Path) -> None:
+    text = '"""Nothing here imports evals. The evals score it."""\nHELP = "see evals"\nRULE = "evals/verdict_rule.yaml"\n'
+    assert breaches(plant(tmp_path, {"risk.py": text})) == []
+
+
 def test_a_clean_tree_passes(tmp_path: Path) -> None:
     assert breaches(plant(tmp_path, {})) == []
 
@@ -138,6 +189,18 @@ def test_a_clean_tree_passes(tmp_path: Path) -> None:
         ({"risk.py": "P = root / 'evals' / 'truth'\n"}, "contains the path evals/truth"),
         ({"risk.py": "from anthropic import Anthropic\n"}, "risk imports anthropic"),
         ({"risk.py": "import importlib\nimportlib.import_module(x)\n"}, "computed name"),
+        ({"risk.py": "from importlib import import_module as load\nload('json')\n"}, "importlib"),
+        ({"risk.py": "import importlib as i\ni.import_module(name='evals')\n"}, "importlib"),
+        ({"risk.py": "import importlib\nf = importlib.import_module\n"}, "importlib"),
+        ({"risk.py": "f = getattr(importlib, 'import_module')\n"}, "import_module"),
+        ({"risk.py": "importlib.import_module('.score', package='evals')\n"}, "import_module"),
+        ({"risk.py": "f = __import__\n"}, "__import__"),
+        ({"risk.py": "import builtins\nbuiltins.__import__(name='evals')\n"}, "__import__"),
+        ({"risk.py": "import runpy\nrunpy.run_module(x)\n"}, "runpy"),
+        ({"risk.py": "run(['python', '-m', 'evals.simulate'])\n"}, "runs evals"),
+        ({"risk.py": "run('python -m evals.simulate', shell=True)\n"}, "runs evals"),
+        ({"risk.py": "ARGS = ('-m', 'evals')\n"}, "runs evals"),
+        ({"risk.py": "ARGS = f'{python} evals/run.py'\n"}, "runs evals"),
         ({"stats.py": "import pandas\n"}, "stats imports pandas"),
         (
             {"stats.py": "from . import helper\n", "helper.py": "import yaml\n"},

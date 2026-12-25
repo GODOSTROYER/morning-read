@@ -39,6 +39,13 @@ _WORK = (
     r"(?:\w+[ -]){0,2}(?:projects?|tools?|systems?|works?|builds?|checks?|agents?|evals?|"
     r"evaluations?|benchmarks?|products?|kits?|repositor(?:y|ies)|frameworks?|approach(?:es)?)"
 )
+# Up to four describing words, such as "public, open-source", then what the thing is.
+_KIND = (
+    r"(?:(?!(?:a|an|and|at|by|for|in|is|of|on|or|that|the|to|with)\b)[\w-]+,? ){0,4}"
+    r"(?:release (?:gates?|checks?)|projects?|tools?|systems?|works?|builds?|agents?|evals?|teams?|"
+    r"evaluations?|benchmarks?|products?|kits?|repositor(?:y|ies)|frameworks?|approach(?:es)?|"
+    r"librar(?:y|ies)|harness(?:es)?|platforms?|services?)"
+)
 _MODEL = r"(?:claude|haiku|sonnet|opus)"
 _QUALITY = (
     r"(?:accura\w+|quality|latency|speed|fast(?:er)?|slow(?:er)?|costs?|cheap(?:er)?|"
@@ -57,8 +64,15 @@ CLAIMS = (
         "first or only tool",
         "R6",
         "no claim of being the earliest or only work of its kind",
-        rf"\b(?:the|a) (?:very )?(?:first|only|earliest) (?:and only )?{_WORK}\b"
-        r"(?= (?:to|that|which|for|of|in|with|on)\b)",
+        rf"\b(?:the|a) (?:very )?(?:first|only|earliest) (?:and only )?(?:{_WORK}|{_KIND})\b"
+        r"(?= (?:to|that|which|who|doing|for|of|in|with|on)\b)"
+        r"|\b(?:the|a) (?:very )?(?:first|only|earliest) (?:[\w-]+,? ){0,4}release gates?\b",
+    ),
+    Claim(
+        "we are first or only",
+        "R6",
+        "no claim of being the earliest or only work of its kind",
+        r"\bwe(?: are|'re| were) (?:\w+ )?(?:the|among the) (?:very )?(?:first|only|earliest)\b",
     ),
     Claim(
         "nobody else",
@@ -90,6 +104,18 @@ CLAIMS = (
         "R1",
         "the repository makes no statement about faults in Elip",
         r"\belip (?:does not|doesn'?t|did not|didn'?t|cannot|can'?t|never|lacks|ignores|has no)\b",
+        may_be_denied=False,
+    ),
+    Claim(
+        "how Elip behaves",
+        "R1",
+        "the repository makes no statement about what Elip does well or badly",
+        # A verb after the name, "Elip is" with anything but what it is, or "Elip's X is".
+        r"\belip (?:(?:\w+ly|often|always|sometimes|still|also|just|now) )*"
+        r"(?:(?!(?:is|was|has|as|this|its|accounts|pages|applicants)\b)[a-z]+s"
+        r"|will|would|could|may|might|should|struggled|misread|sent)\b"
+        r"|\belip (?:is|was) (?!(?:a|an|the)\b)"
+        r"|\belip's (?:\w+ ){1,3}(?:is|are|was|were|has|have|lacks?|needs?)\b",
         may_be_denied=False,
     ),
     Claim(
