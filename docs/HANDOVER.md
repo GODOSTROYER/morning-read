@@ -2,21 +2,36 @@
 
 This page is for the owner. It lists what only you can do, in enough detail to do it without having watched the build. Results are not repeated here: read them in [RESULTS.md](RESULTS.md) or on `/limits`.
 
-The build is done without any of these seven actions ([MILESTONES](MILESTONES.md) section 3). Until you do one, `/limits` shows its status as open.
+The build is done without any of these seven actions ([MILESTONES](MILESTONES.md) section 3). **This page is the list of your actions; `/limits` is not.** `/limits` has cards on what four of them would bring: fields checked by a person (action 2), grades from people (action 3), captured days (action 4) and real hiring outcomes (action 5). The first two count what has come in. When this was written, the other two were fixed text that does not change when you act, and the other actions had no card.
 
 | Action | Needed for | Can it wait? |
 |---|---|---|
 | 1. Wrong pick | The first 20 seconds of the video | Yes |
 | 2. Reference fields | "Checked by a person: N of 50" | Yes, with the copy you were given. A new export loses fields as jobs close |
-| 3. Labellers | Grades from people for numbers 3 and 4 | **No.** It needs posting texts that disappear as jobs close |
+| 3. Labellers | Grades from people for numbers 3 and 4 | It cannot start before the scored run (see [Status](#status)). After that, do it soon if you do not have the zip of posting texts |
 | 4. Daily capture | A future rate of closed jobs | Yes |
 | 5. JTH | The hiring-outcome test | Yes |
 | 6. Hosting | A link you can send | Before the message |
 | 7. Video and message | Sending the work | Last |
 
+## Status
+
+The one place that says how far the build is. Other passages here and in the [README](../README.md) point to it.
+
+| Step | State | What shows it is done |
+|---|---|---|
+| Freeze of the check | Not yet | `evals/GATE_FROZEN.json` |
+| Self-test on planted changes | Not yet | `reports/selftest.json` |
+| Judging of fit by a model | Not yet | Recorded grades in `fixtures/judge_fit/` |
+| Scored run on the 120 evaluation people | Not yet | `docs/RESULTS.md` |
+| Full demo (M8) | Not yet | `m8` stands under `FINISHED` in the `Makefile` |
+| `make verify` | Not yet | It runs. Until then it stops with "not built yet" |
+
+Until the scored run is done, no result about the rule change is published. The sample for labellers is drawn by a scored run that uses the model's grades, so it needs the judging too. The first four steps belong to the build, not to you.
+
 ## Before you start
 
-**Set up.** You need git, [uv](https://docs.astral.sh/uv/) and a full clone, not a shallow one, because tests read the history. Run `make setup` once, with network. Commands below start with `uv run` and are run from the top folder.
+**Set up.** The commands are written for a POSIX shell, as on Linux and macOS. On Windows use Git Bash or WSL; PowerShell does not accept all of them. The build did not try them on Windows. You also need `make`, git, [uv](https://docs.astral.sh/uv/) and a full clone, not a shallow one, because tests read the history. Run `make setup` once, with network. Commands are run from the top folder.
 
 **Get the posting texts soon.** Posting text is never in git, so your clone has none. Action 3 needs it, and so does a new export in action 2. There are two ways to get it:
 
@@ -112,9 +127,11 @@ You can stop halfway. Empty rows are skipped, and the count is the number of row
 
 ## 3. Recruit three labellers
 
-**Why only you.** Fit was graded by a model. Independent people are the only cure, and only you can ask them, agree on payment and hold their consent. No agent may create, fill in, simulate or import a grade ([EVAL_PLAN](EVAL_PLAN.md) section 2.4). You cannot be one of the three.
+**Why only you.** Fit is to be graded by a model, which can be wrong in ways that no code here can see. Independent people are the only cure, and only you can ask them, agree on payment and hold their consent. No agent may create, fill in, simulate or import a grade ([EVAL_PLAN](EVAL_PLAN.md) section 2.4). You cannot be one of the three.
 
 There are 240 slots: whole mornings for number 3, and pairs that the rule change altered for number 4. Each person grades about 120 pairs. All three grade 60 of them, to measure how far people agree.
+
+Do not ask anyone before `evals/label_sample.json` exists: until then there is nothing to give them.
 
 Find three people who did not work on the project and will grade alone, without an AI tool. Keep the list of who has which code outside the repository.
 
@@ -237,7 +254,7 @@ uv run mr capture
 **Steps**
 
 1. Look at the pages without Docker: `make demo`, then open `http://localhost:8000`.
-2. Commit your changes and test that commit. For the first release, `make r1` is enough. For the full demo, [DEMO](DEMO.md) section 5 asks for `make verify` and `make m8`. When this was written, `make verify` was still a stand-in that stops with "not built yet". Do not take that for a pass.
+2. Commit your changes and test that commit. For the first release, `make r1` is enough. For the full demo, [DEMO](DEMO.md) section 5 asks for `make verify` and `make m8`. [Status](#status) says whether these two are finished. If `make verify` stops with "not built yet", that is not a pass.
 3. Build the image. This step needs network:
 
    ```
@@ -361,8 +378,9 @@ Keep the earlier result in view beside the new one. Never change a margin, a thr
 
 ## What was not run here
 
-From the build log. Each is a gap in what was tested, not a known fault.
+From the build log and the status table. Each is a gap in what was done or tested, not a known fault.
 
+- **Every step marked "Not yet" under [Status](#status).** That can include the freeze, the self-test, the judging, the scored run, the full demo and `make verify`. What rests on such a step has not been shown.
 - **Live model mode.** It was never run against the real service. Its request was checked by hand with a stand-in and no network. Model names and prices were not checked again online. Recheck `prices.yaml` before any live run, and keep the key in `.env` only.
 - **The container.** It was not run in the build session (action 6).
 - **The JTH command on real data.** Its column names are assumed (action 5).

@@ -124,3 +124,31 @@ def test_the_readme_is_short_and_links_the_handover() -> None:
     assert len(text.splitlines()) < 120
     assert "(docs/HANDOVER.md)" in text
     assert "(docs/RESULTS.md)" in text
+
+
+def status_done() -> dict[str, bool]:
+    """Each step of the status table, and whether the repository shows it as done."""
+    makefile = (REPO / "Makefile").read_text("utf-8")
+    finished = re.search(r"^FINISHED := (.*)$", makefile, re.M)
+    assert finished
+    return {
+        "Freeze of the check": (REPO / "evals" / "GATE_FROZEN.json").is_file(),
+        "Self-test on planted changes": (REPO / "reports" / "selftest.json").is_file(),
+        "Judging of fit by a model": any((REPO / "fixtures" / "judge_fit").glob("*.jsonl")),
+        "Scored run on the 120 evaluation people": (REPO / "docs" / "RESULTS.md").is_file(),
+        "Full demo (M8)": "m8" in finished[1].split(),
+        "`make verify`": "not built yet" not in makefile,
+    }
+
+
+def test_the_status_table_claims_nothing_that_is_not_there() -> None:
+    """ "Done" needs its evidence. "Not yet" may lag behind: judging, for one, takes many commits."""
+    section = HANDOVER.read_text("utf-8").split("\n## Status\n")[1].split("\n## ")[0]
+    rows = dict(re.findall(r"^\| (.+?) \| (Not yet|Done) \|", section, re.M))
+    done = status_done()
+    assert rows.keys() == done.keys()
+    assert [step for step, state in rows.items() if state == "Done" and not done[step]] == []
+
+
+def test_the_readme_points_to_the_status_table() -> None:
+    assert "(docs/HANDOVER.md#status)" in README.read_text("utf-8")

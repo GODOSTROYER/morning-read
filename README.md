@@ -4,6 +4,8 @@ A release check for the part of a career agent that decides what is worth sendin
 Given a change to the matching rules, it replays the old and new rules over the same synthetic people and the same mornings of real public job postings.
 It estimates who gets a better or worse morning, and blocks the change if the harm is measurable.
 
+**Status.** The [status table](docs/HANDOVER.md#status) says which steps of the build and the evaluation have been done. While it says "Not yet" beside the scored run, no result about the rule change is published, and [docs/RESULTS.md](docs/RESULTS.md) does not exist.
+
 ## What it is not
 
 - Not a job search, a matching product or a chat agent. It sends nothing to anyone.
@@ -13,14 +15,14 @@ It estimates who gets a better or worse morning, and blocks the change if the ha
 
 ## Run it
 
-You need git, `make` and [uv](https://docs.astral.sh/uv/). uv brings Python 3.12. No command here needs an API key.
+You need a POSIX shell (on Windows, Git Bash or WSL), git, `make` and [uv](https://docs.astral.sh/uv/). uv brings Python 3.12. No command here needs an API key.
 
 | Command | What it does | What it needs |
 |---|---|---|
 | `make setup` | Installs the pinned packages | Network, once |
 | `make demo` | Builds the database from committed files and serves `http://localhost:8000` | No network after setup |
 | `make check` | Lint, types, licence and claims scans, and a quick run of the tests | No network after setup, and a full clone |
-| `make verify` | **Not built yet: it stops with an error.** It is meant to run everything from a clean state | - |
+| `make verify` | Runs everything from a clean state, once it is built. Until then it stops with an error: see the status table | No network after setup, and a full clone |
 
 - Use another port with `make demo PORT=9000`.
 - Clone with the whole history, not a shallow copy. Tests read it to show that the rules were fixed before the results.
@@ -36,7 +38,7 @@ docker run --rm -p 8000:8000 morning-read
 
 ## Results and limits
 
-- **Results:** [docs/RESULTS.md](docs/RESULTS.md), generated from `reports/report.json` once there is a scored report. Until then the link leads nowhere. No result is typed by hand, here or there.
+- **Results:** [docs/RESULTS.md](docs/RESULTS.md), generated from `reports/report.json` once there is a scored report. No result is typed by hand, here or there.
 - **Limits:** the page `/limits` in the demo lists missed targets first, then what is unproven.
 - **What went wrong, and every choice made on the way:** [docs/BUILD_LOG.md](docs/BUILD_LOG.md).
 
@@ -45,7 +47,7 @@ A missed target is published as missed. "Not enough evidence" is a normal verdic
 ## How it works
 
 1. For each person and each open job, the rules decide SEND, ASK or HOLD. A person gets at most three jobs a morning, and often none. Each decision traces back to the posting and to the person's own words.
-2. The change check runs an old and a new version of the rules on 240 people and five mornings. It counts good and bad jobs sent, puts an interval around each difference, and gives a verdict: SHIP, BLOCK, NOT ENOUGH EVIDENCE or NO CHANGE.
+2. The change check runs an old and a new version of the rules on 240 invented people and five mornings, and judges the result on the 120 who were not used to build it or to set the threshold. It counts good and bad jobs sent to those 120, puts an interval around each difference, and gives a verdict: SHIP, BLOCK, NOT ENOUGH EVIDENCE or NO CHANGE.
 3. The check is itself tested on changes planted on purpose. Some are harmful and some harmless, and half are written after the check is frozen.
 
 No model is called while you use the pages. Answers that a model gave earlier are stored and labelled as recorded.
