@@ -69,7 +69,8 @@ def test_a_good_judge_gives_both_numbers_and_both_thresholds() -> None:
 
 
 def test_cannot_tell_and_missing_grades_count_as_bad_in_number_3() -> None:
-    judged = made.judge(cannot_tell=0.2, missing=0.1)
+    # Few enough that a threshold still qualifies. With many, everything is held and both sides are 0.
+    judged = made.judge(cannot_tell=0.05, missing=0.02)
     contents = build(judged)
     table = judge_labels.full_table(world(), judged)
     assert {replay.CANNOT_TELL, replay.UNLABELLED} <= set(np.unique(table).tolist())
@@ -77,14 +78,18 @@ def test_cannot_tell_and_missing_grades_count_as_bad_in_number_3() -> None:
     lam = pipeline.calibrate(w, OLD, label_source="full")
     base = pipeline.run_policy(w, OLD, lam=lam)
     who = w.scene.panel.indices(w.ids("evaluate"))
-    hits = [
-        any(
-            table[p, o] != replay.GOOD for o in base.slates.openings[p, m][base.sent[p, m]].tolist()
-        )
+    days = [
+        [int(table[p, o]) for o in base.slates.openings[p, m][base.sent[p, m]].tolist()]
         for p in who.tolist()
         for m in range(5)
     ]
-    assert row(contents, "bad_morning_rate").value == pytest.approx(np.mean(hits))
+    sent = [label for day in days for label in day]
+    assert lam is not None and sent
+    assert replay.CANNOT_TELL in sent or replay.UNLABELLED in sent
+    rate = np.mean([any(label != replay.GOOD for label in day) for day in days])
+    # Taking the uncertain ones as good would give another rate, so the comparison can fail.
+    assert rate > np.mean([replay.BAD in day for day in days])
+    assert row(contents, "bad_morning_rate").value == pytest.approx(rate) != 0
     offered = {
         (p, o) for p in who.tolist() for o in base.slates.openings[p].ravel().tolist() if o >= 0
     }
