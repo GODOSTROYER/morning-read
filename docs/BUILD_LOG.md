@@ -463,6 +463,18 @@ where they differ, and both implementations follow them.
    mode that is stated `remote`; a posting that might be remote is not treated as remote.
 7. *The remote rule and ruled-out cities.* A stated remote job in the home country is a match
    whatever its city, including a city the person ruled out for working on site.
+8. *Names are compared after resolving aliases on both sides.* The person's cities
+   (`.cities`, `.ruled_out`) and the posting's city are each resolved through
+   `data/cities.yaml` before comparing; a name that does not resolve is compared as trimmed,
+   case-folded text. A posting city equal to one of the person's allowed cities is a match even
+   when neither is in the table. After resolving, a ruled-out city is never allowed, whatever
+   spelling `.cities` holds.
+9. *Only ruled-out cities on record.* When `cities_allowed` is `None` but the `cities_ok` fact
+   has ruled-out values: `fail` when every listed location is a city the person ruled out (and
+   the remote rule does not apply), `pass` otherwise.
+10. *An empty accepted list accepts nothing.* For `work_modes_ok`, `employment_types_ok`,
+   `role_families` and cities, an accepted list that is present but empty fails every stated
+   value. This is how impossible preferences give an empty morning with a named blocking rule.
 
 ### Reference checker and code labels
 
