@@ -7,12 +7,15 @@ have their own file under `reports/`. A file that does not exist yet gives rows 
 from __future__ import annotations
 
 import json
+from collections import Counter
 from collections.abc import Mapping
 from typing import Any, Final
 
 from evals.metrics import Rows, count, row, share
+from evals.panel_use import NO_POLICY, PANEL_USE
 from morning_read.config import Settings
-from morning_read.schemas import MetricRow, SelfTest, Simulation, SimulationCase
+from morning_read.model_client import read_jsonl
+from morning_read.schemas import MetricRow, PanelUse, SelfTest, Simulation, SimulationCase
 
 NOT_YET: Final = "not yet run"
 CAUGHT_TARGET, STATISTICS_TARGET = 9, 3
@@ -40,6 +43,25 @@ def rows(settings: Settings) -> Rows:
         *field_rows(load(settings, "fields.json")),
         *preference_rows(load(settings, "prefs.json")),
     ]
+
+
+def evaluation_runs(settings: Settings) -> MetricRow:
+    """The lines of `evals/panel_use.jsonl`, for `/limits` (EVAL_PLAN section 1).
+
+    A scored run adds one line for each policy and label source, and counts its own.
+    """
+    uses = [PanelUse.model_validate(line) for line in read_jsonl(settings.root / PANEL_USE)]
+    name, unit = "evaluation_runs", "recorded scorings"
+    if not uses:
+        why = "no scored run is recorded yet"
+        return row(name, None, unit=unit, source="none", status="not_run", reason=why)
+    found = Counter("no matching policy" if u.policy == NO_POLICY else u.policy for u in uses)
+    parts = ", ".join(f"{policy} {n}" for policy, n in sorted(found.items()))
+    return count(
+        name, len(uses), unit=unit, source="none",
+        why="every recorded scoring of the evaluation people, a report's own run included; one run "
+            f"counts once for each policy and label source it scored; by policy: {parts}",
+    )  # fmt: skip
 
 
 def _absent(names: Mapping[str, str], source: Any = "none") -> Rows:

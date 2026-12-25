@@ -41,7 +41,7 @@ LOWER_IS_BETTER: Final = (
 SECTIONS: Final[Sequence[tuple[str, tuple[str, ...]]]] = (
     ("The check itself", ("selftest.", "averages_only.", "false_", "worse_of_two.", "power",
                           "same_policy_twice", "rule_breaks",
-                          "search_only.rule_breaks")),
+                          "search_only.rule_breaks", "evaluation_runs")),
     ("How far the judge can be trusted", ("judge.", "labels.", "wrongly_removed", "human_labels")),
     ("Reading postings, people and messages", (
         "open_ended", "experience_reading", "first_number.", "field_accuracy", "rules_only.",
@@ -343,9 +343,9 @@ def check_unchanged(root: Path, commit: str) -> None:
 def rebuild(settings: Settings) -> Contents:
     commit = last_scored(settings)
     if commit is None:
-        return pending(settings)
+        return run.with_uses(settings, pending(settings))
     check_unchanged(settings.root, commit)
-    return run.evaluation(settings)
+    return run.with_uses(settings, run.evaluation(settings))
 
 
 def main(argv: Sequence[str] | None = None) -> int:

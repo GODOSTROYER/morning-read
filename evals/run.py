@@ -19,7 +19,7 @@ import argparse
 import datetime as dt
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Final, cast
 
 import numpy as np
@@ -593,6 +593,14 @@ def evaluation(settings: Settings) -> Contents:
     )
 
 
+def with_uses(settings: Settings, made: Contents) -> Contents:
+    """With the number of scorings on record. A scored run writes its own lines first."""
+    from evals import components
+
+    rows = [*made.metrics, components.evaluation_runs(settings)]
+    return replace(made, metrics=tuple(sorted(rows, key=lambda r: (r.id, r.label_source))))
+
+
 def load_draw(settings: Settings) -> Sample:
     """The draw that the stored grades belong to. It is never made again."""
     if not sample_path(settings).is_file():
@@ -652,6 +660,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             PanelUse(date=date, commit=commit, policy=policy, label_source=source,
                      reason=asked.reason),
         )  # before anything is shown: whoever sees it has used the people  # fmt: skip
+    made = with_uses(settings, made)
     report.write(settings, made)
     print(keep_sample(settings, made))
     print(report.targets(made))
