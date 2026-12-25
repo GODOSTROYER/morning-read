@@ -1,0 +1,18 @@
+morning-read
+
+Job postings
+------------
+Job postings quoted or listed in this repository belong to their employers. They were read
+from the employers' public job-board feeds (Greenhouse, Lever and Ashby). The repository keeps
+titles, links, dates, typed facts and short quoted spans. It does not keep or republish the
+full text. Every listing links to the employer's own page.
+
+Removal
+-------
+To have a posting removed, open an issue at
+https://github.com/GODOSTROYER/morning-read/issues with the link to the posting. The opening
+and every quote from it will be deleted from the current files.
+
+People
+------
+Every person in this repository is invented. Any likeness to a real person is accidental.
