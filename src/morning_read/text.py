@@ -9,6 +9,7 @@ import hashlib
 import html
 import re
 import unicodedata
+from collections import defaultdict, deque
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,8 +41,8 @@ __all__ = [
 ]
 
 _TAG: Final = re.compile(r"</?([a-zA-Z][a-zA-Z0-9]*)[^<>]*>")
-_COMMENT: Final = re.compile(r"<!--.*?-->", re.S)
-_HIDDEN: Final = re.compile(r"<(script|style)\b[^<>]*>.*?</\1\s*>", re.S | re.I)
+_HIDDEN_START: Final = re.compile(r"<(script|style)\b[^<>]*>", re.I)
+_HIDDEN_END: Final = re.compile(r"</(script|style)\s*>", re.I)
 _BETWEEN_DIGITS: Final = re.compile("(?<=\\d)[\u200b-\u200d\u2060\ufeff\u00ad]+(?=\\d)")
 """Such a character in "8 10 years" stands for a dash that is not shown."""
 _INVISIBLE: Final = re.compile("[\u200b\u2060\ufeff\u00ad\ud800-\udfff]")
@@ -60,7 +61,7 @@ def canonical_text(raw: str) -> str:
     if not _TAG.search(raw):
         raw = html.unescape(raw)
     if _TAG.search(raw):
-        raw = _HIDDEN.sub(" ", _COMMENT.sub(" ", raw))
+        raw = _without_hidden(raw)
         raw = re.sub(r"\s+", " ", raw)
         raw = html.unescape(_TAG.sub(_break_or_nothing, raw))
     text = _BETWEEN_DIGITS.sub("-", unicodedata.normalize("NFC", raw))
@@ -68,6 +69,39 @@ def canonical_text(raw: str) -> str:
     lines = (" ".join(line.split()) for line in text.splitlines())
     # Removing or joining characters can expose a new composition, so normalise once more.
     return unicodedata.normalize("NFC", "\n".join(line for line in lines if line))
+
+
+def _without_hidden(raw: str) -> str:
+    """Comments, scripts and styles, each replaced by a space up to its first closing mark.
+
+    It does what `<!--.*?-->` and `<(script|style)\\b[^<>]*>.*?</\\1\\s*>` do. Those look through
+    the rest of the text for every opening that is never closed. This walks the text once.
+    """
+    kept, at = [], 0
+    while (start := raw.find("<!--", at)) >= 0 and (end := raw.find("-->", start + 4)) >= 0:
+        kept += [raw[at:start], " "]
+        at = end + 3
+    raw = "".join([*kept, raw[at:]])
+
+    ends: dict[str, deque[tuple[int, int]]] = defaultdict(deque)
+    for match in _HIDDEN_END.finditer(raw):
+        ends[_folded(match[1])].append(match.span())
+    kept, at = [], 0
+    start_tag = _HIDDEN_START.search(raw)
+    while start_tag:
+        left = ends[_folded(start_tag[1])]
+        while left and left[0][0] < start_tag.end():
+            left.popleft()
+        if left:
+            kept += [raw[at : start_tag.start()], " "]
+            at = left.popleft()[1]
+        start_tag = _HIDDEN_START.search(raw, max(at, start_tag.end()))
+    return "".join([*kept, raw[at:]])
+
+
+def _folded(name: str) -> str:
+    """Small letters, one for one, as a pattern that ignores case compares them."""
+    return "".join(char.lower()[0] for char in name)
 
 
 def _break_or_nothing(tag: re.Match[str]) -> str:
