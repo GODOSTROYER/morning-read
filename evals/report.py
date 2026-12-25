@@ -126,8 +126,7 @@ def markdown(data: Mapping[str, Any]) -> str:
     if chance is not None:
         shown = f"That {chance['unit']} is"
         lines += [
-            "The published threshold comes from one draw of the 80, and in simulation some "
-            "thresholds have a true rate above 10%. "
+            f"{judge_quality.ONE_DRAW} "
             + (
                 f"{shown} {_value(chance)}."
                 if chance["value"] is not None
