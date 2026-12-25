@@ -91,6 +91,58 @@ order they happened. Each milestone writes under its own heading. Entries are da
 
 ## M3
 
+- **2026-12-25. The simulation's generative model was written down before any verdict was
+  simulated.** It is `MODEL` and `Settings` in `evals/simulate.py`, printed under `assumptions`
+  in `reports/sim.json`. In short: five mornings of three filled slots; 25% of slate jobs
+  truly bad; 48 employers of unequal size, shared by everyone in a panel and redrawn for each
+  panel, with a part of job quality the score sees and a part it does not; people vary in the
+  same two ways; a harmless change swaps slate jobs for others from the same distribution,
+  unevenly by employer; 5% `cannot_tell`.
+- **2026-12-25. Score quality in the simulation.** The one free number, the strength of the
+  score, was set to 1.75 from the gate alone, with no verdict computed, so that the gate keeps
+  about 42% of good slate jobs and leaves about a third of mornings empty. Those are the
+  design-phase figures in SPEC section 5.
+- **2026-12-25. "Exactly at the margin" in the simulation.** The harm rate of each panel is
+  worked out after its threshold is chosen, from the exact chance that a job is sent or held,
+  so the mean effect over people and employers equals the margin at every threshold. Added
+  harm changes only the outcome under test: bad jobs are added without losing good ones, and
+  good jobs are lost without changing bad ones. Swapping both at once would lower false SHIP.
+- **2026-12-25. Intervals for human labels (H1 and H2) needed two corrections.** The first
+  version, plain percentiles with the judge's weight tuned once, covered the true H1 rate in
+  91.6% of 1,000 simulated datasets for one of its rows; the band is 92% to 97%
+  (`assert (0.92 - 0.0) <= 0.916`). Two causes were found on 4,500 further datasets: rates near
+  7% from about 90 mornings are skewed, and tuning on the same few labels is itself a source
+  of error. The bootstrap now tunes again in every draw and uses the standard BCa correction
+  for skew. Coverage is then 94% to 96%. The test and its band did not change.
+- **2026-12-25. "The wider of A and B"** picks the bootstrap with the wider two-sided 95%
+  interval and takes every bound of that effect from its draws, so bounds at different levels
+  never come from different methods. Bootstrap B needs every company in the panel, also those
+  with no change.
+- **2026-12-25. Bootstrap B is conservative.** With company effects it covers the truth in more
+  than 99% of simulated datasets, against 87% to 89% for A. That follows from multiplying the
+  two sets of counts. It makes the check cautious: fewer false verdicts, more NOT ENOUGH EVIDENCE.
+- **2026-12-25. Low label coverage comes before a rule break.** EVAL_PLAN 5.4 lists coverage as
+  step 2 and B1 under step 3, so below 95% coverage the result is NOT ENOUGH EVIDENCE even
+  with a rule break. Rule breaks are still shown, and the code-scored verdict (coverage 100%)
+  blocks. For secondary policies 5.5 says a rule break is *always* "harm found", so there it wins.
+- **2026-12-25. Secondary policies.** The B4 part counts as harm only when the change is at least
+  0.05, as in B4. Holm runs once per coding of uncertain labels; a policy without such
+  uncertainty enters every run with its one version, and one below the coverage floor stays in
+  the family with p = 1. A label is given only if every coding agrees.
+- **2026-12-25. Leave-one-morning-out** ranges are scaled to a five-morning week, so they are in
+  the same unit as the effect.
+- **2026-12-25. Two copies of the threshold rule.** `stats` may import only numpy and `gate` may
+  not import `stats`, so the nested bootstrap has its own vectorised copy. A property test
+  checks that both choose the same grid point.
+- **2026-12-25. The simulation's input hash** covers `stats`, `evals/simulate.py`, the verdict
+  rule, all settings, and only the threshold functions and grid of `gate`, because M6 adds the
+  SEND / ASK / HOLD decision to that file.
+- **2026-12-25. Extra simulation facts** (counts, intervals, share of panels above 10%, the
+  worse-of-two baseline, widths for human labels) sit under `assumptions.case_details` and
+  `assumptions.human_label_half_widths`, because the record in SCHEMAS section 7 is closed.
+- **2026-12-25. Reduced counts.** Under `MR_FAST=1` coverage tests use 200 datasets. Bands widen
+  by three standard errors at 200 less three at 1,000, and by nothing in the full run.
+
 ## M5
 
 ## M2

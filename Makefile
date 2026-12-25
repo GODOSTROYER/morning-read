@@ -69,3 +69,7 @@ m8:
 
 m9:
 	$(PYTEST) $(T)/m9
+
+# Full false-verdict simulation. Takes several minutes: run it in the background.
+sim:
+	$(RUN) python -m evals.simulate
