@@ -503,7 +503,7 @@ def holds(settings: Settings, *traces: str) -> list[str]:
     """Files under the root that hold one of the traces, in their name or their bytes."""
     pattern = re.compile("|".join(rf"{re.escape(trace)}(?!\d)" for trace in traces).encode())
     return [
-        str(path.relative_to(settings.root))
+        path.relative_to(settings.root).as_posix()
         for path in sorted(settings.root.rglob("*"))
         if path.is_file()
         and (pattern.search(path.read_bytes()) or pattern.search(str(path).encode()))
@@ -674,6 +674,37 @@ def test_remove_names_the_reports_that_must_be_rebuilt(tmp_path: Path) -> None:
     (settings.reports / "report.json").write_text(json.dumps({"id": opening(7).opening_id}))
     result = corpus.remove(settings, opening(7).opening_id, "2027-01-10")
     assert result.left_in == ["reports/report.json"]
+
+
+def test_remove_edits_only_the_files_it_says_it_may(tmp_path: Path) -> None:
+    """The check of a scored run's inputs lets these files differ after a removal, and no other."""
+    settings, _ = captured(tmp_path)
+    gone, _ = plant(settings)
+    lines(settings.data / "refetch_status.jsonl",
+          {"opening_id": gone.opening_id, "checked_at": "2027-01-04", "status": "live"})  # fmt: skip
+
+    def now() -> dict[str, bytes]:
+        files = (path for path in tmp_path.rglob("*") if path.is_file())
+        found = {path.relative_to(tmp_path).as_posix(): path.read_bytes() for path in files}
+        local = ("data/raw/", "work/")
+        return {name: held for name, held in found.items() if not name.startswith(local)}
+
+    before = now()
+    result = corpus.remove(settings, gone.opening_id, "2027-01-10")
+    after = now()
+    edited = {name for name in before | after if before.get(name) != after.get(name)}
+    assert len(edited) >= 11 and all(map(corpus.edited_by_removal, edited)), edited
+    assert edited <= set(result.changed)  # each is named, the lock and the list of removals too
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["data/frozen/people.jsonl", "evals/label_sample.json", "evals/judge_plan.json",
+     "policies/risk@1.json", "policies/base.yaml", "evals/messages.jsonl", "data/boards.yaml",
+     "fixtures/read_person/0.jsonl", "fixtures/judge_fit/0.txt", "evals/human/notes.md"],
+)  # fmt: skip
+def test_a_removal_never_explains_a_change_to_another_file(name: str) -> None:
+    assert not corpus.edited_by_removal(name)
 
 
 def test_remove_searches_every_tracked_file_and_prints_the_matches(
