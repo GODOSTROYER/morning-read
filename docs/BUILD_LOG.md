@@ -1028,6 +1028,12 @@ where they differ, and both implementations follow them.
   `base` and from `stretch-1y`. The parent is `base`, because every comparison is against `base`. The
   owner can overrule this by dropping the policy and judge group 9.
 
+- **2026-12-25. The judge is told the shortest quote before any judging,** on the owner's decision of
+  25 December 2026 for finding 41. The rule stands in the answer schema that every judge pack
+  carries, not in the prompt text: a test forbids changing the hash of a locked prompt, even one
+  without an answer. So `judge_fit@1` is unchanged and still version 1, and the one permitted
+  revision stays unused. No judge answer or result existed.
+
 ### The report path
 
 - **2026-12-25. Where things are.** `evals/run.py` builds the contents of the report from a world and
