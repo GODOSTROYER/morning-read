@@ -7,10 +7,9 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
+from evals.inputs import REMOVALS
 from evals.panel_use import NO_POLICY, PANEL_USE
 from morning_read.config import Settings
-
-REMOVALS = "data/removals.jsonl"
 
 
 def _at(root: Path, commit: str, path: str) -> str:
@@ -35,11 +34,8 @@ def scored_before_removal(root: Path) -> str:
     return before[-1]
 
 
-def assert_fresh(settings: Settings, name: Path, fresh: Callable[[], str], *, kept: bool) -> None:
-    """`kept` says that a posting was removed after a scored run. Then the file must be the one
-    that was scored. In every other case it must be what the committed files give now."""
+def assert_fresh(settings: Settings, name: Path, fresh: Callable[[], str]) -> None:
+    """The file is what the committed files give now. Only after a removal that followed a scored
+    run must it be the scored one instead."""
     stored = (settings.root / name).read_text("utf-8")
-    if kept:
-        assert stored == _at(settings.root, scored_before_removal(settings.root), name.as_posix())
-    else:
-        assert stored == fresh()
+    assert stored == fresh()

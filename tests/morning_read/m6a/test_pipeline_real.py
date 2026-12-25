@@ -124,16 +124,11 @@ def test_the_risk_model_needs_dev_people_only(world: World) -> None:
     assert pipeline.fit_risk(world.with_labels("code", changed)) == fresh
 
 
-REMOVED_AFTER_SCORING = False
-"""Whether the scored files are kept because a posting was removed after a scored run."""
-
-
 def test_the_committed_risk_model_is_a_fresh_fit() -> None:
     assert_fresh(
         SETTINGS,
         pipeline.RISK_MODEL,
         lambda: pipeline.fresh_risk_model(SETTINGS).to_json(),
-        kept=REMOVED_AFTER_SCORING,
     )
 
 
@@ -142,7 +137,6 @@ def test_the_committed_variances_are_measured_again(world: World) -> None:
         SETTINGS,
         pipeline.VARIANCES,
         lambda: variances.to_json(variances.measure(world)),
-        kept=REMOVED_AFTER_SCORING,
     )
 
 
