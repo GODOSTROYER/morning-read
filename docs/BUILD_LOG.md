@@ -626,6 +626,17 @@ threshold, target or person.
 - **2026-12-25. Audit 2, finding 132: `mr remove` did not look in the documents.** It now searches
   every file in git, also for the board's own id alone, and prints file, line and match. It edits
   none of them: a sentence in a document is changed by hand.
+- **2026-12-25. Audit 2, finding 116, owner decision of 25 December 2026: the steps after a removal.**
+  Before a scored run the risk model is fitted and the threshold chosen again. After one, both stay
+  as scored and the report says that a posting was removed. `mr remove` prints the steps of the
+  case it is in, and `make after-removal` runs the ones that make files again. It cannot refit
+  after a scored run. Found by removing one posting on a copy and running the finished milestones:
+  the tests of `reports/fields.json`, `policies/risk@1.json` and `evals/measured_variances.json`
+  failed, and since the label rates are compared too, `reports/label_rates_dev.json`.
+  `reports/power.json` follows the variances, so `make sim` is a step of its own. Chosen here,
+  since the decision left it open: "scored" means a line in `evals/panel_use.jsonl` whose policy is
+  not `none`, so the self-test counts, and a removal after the freeze but before such a line is
+  followed by a refit. `corpus.edited_by_removal` is the one list of files a removal may change.
 - **2026-12-25. A short page** holds fewer postings than it says (Greenhouse gives a total), or
   fewer than half of what the board listed at its last complete poll. Lever is read until an
   empty page. A board that really loses more than half its openings at once therefore closes
