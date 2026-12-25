@@ -399,7 +399,7 @@ def test_no_open_question_ever_disappears_untold() -> None:
                 merged = merged or (now[0].op, now[0].value) == (old.op, old.value)
                 assert merged or old.event_id in {e.event_id for e in after.set_aside}
                 replaced += not merged
-    assert replaced > 50
+    assert replaced > SEQUENCES // 200
 
 
 def test_a_clear_statement_settles_the_open_question() -> None:
