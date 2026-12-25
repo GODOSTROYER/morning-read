@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any, Final
 
 from evals import judge_quality
+from evals.effects import EMPLOYERS
 from evals.scored import NEW
 
 RESULTS: Final = "RESULTS.md"
@@ -78,6 +79,7 @@ def render(report: Row, simulation: Row | None) -> str | None:
         "",
         *_lines(rows, SIMULATED),
         "",
+        *_not_confirmed(rows),
         *_assumed(simulation),
         "## 3. How many mornings contain a bad job?",
         "",
@@ -102,7 +104,10 @@ def render(report: Row, simulation: Row | None) -> str | None:
             None,
         )
         lines += [f"**{_capital(BY[source])}:** {_verdict(verdict)}", ""]
-        lines += [*_lines(rows, [(words, name, source) for words, name in EFFECTS]), ""]
+        lines += employers(verdict, rows) if verdict else []
+        for words, name in EFFECTS:
+            lines += [*_lines(rows, [(words, name, source)]), *_left_out(rows, name, source)]
+        lines.append("")
     lines += [*_people(rows, EFFECTS), "", *_secondary(report), "## Missed targets", ""]
     missed = [row for row in rows if row["status"] == "missed"]
     lines += [f"- `{r['id']}` ({r['label_source']}): {shown(r)}. {r['reason']}" for r in missed]
@@ -140,7 +145,9 @@ def _lines(rows: Sequence[Row], wanted: Sequence[Line]) -> list[str]:
             made.append(f"- {words}: not run (the report has no such row)")
             continue
         missed = "MISSED. " if row["status"] == "missed" else ""
-        plain = row["value"] is not None and row["reason"] and name != "bad_morning_rate"
+        # The sentence of number 3 stands above the list. People's grades have their counts here.
+        said = name == "bad_morning_rate" and source in ("full", "code")
+        plain = row["value"] is not None and row["reason"] and not said
         made.append(f"- {words}: {missed}{shown(row)}{'. ' + row['reason'] if plain else ''}")
     return made
 
@@ -171,6 +178,45 @@ def _verdict(found: Row | None) -> str:
     reason = f" ({found['result_reason']})" if found["result_reason"] else ""
     fired = f" Rule fired: {found['rule_fired']}." if found["rule_fired"] else ""
     return f"**{found['result']}**{reason}.{fired}"
+
+
+def employers(comparison: Row, rows: Sequence[Row]) -> list[str]:
+    """How many employers are behind a comparison, for the place beside its result."""
+    row = _find(rows, f"{EMPLOYERS}:{comparison['new']}", comparison["label_source"])
+    if row is None or row["value"] is None:
+        return []
+    why = _capital(row["reason"])
+    return [f"Employers behind the changed jobs: {row['value']:.0f}. {why}.", ""]
+
+
+def _left_out(rows: Sequence[Row], name: str, source: str) -> list[str]:
+    """How far one morning or one employer alone moves an effect (EVAL_PLAN section 5.2)."""
+    effect, _, policy = name.partition(":")
+    made = []
+    for one in ("morning", "company"):
+        row = _find(rows, f"{effect}.without_one_{one}:{policy}", source)
+        if row is not None and row["low"] is not None:
+            made.append(f"  - with any one {one} left out: {row['low']:.4g} to {row['high']:.4g}")
+    return made
+
+
+def _not_confirmed(rows: Sequence[Row]) -> list[str]:
+    """Number 2 again with measured variances, and every case that could not be built."""
+    gates = [("Harmless change blocked", "power.gates.false_block", "simulation"),
+             ("Change let through with harm exactly at a margin", "power.gates.false_ship",
+              "simulation")]  # fmt: skip
+    beside = ("false_block", "false_ship", "simulation.", "power.")
+    done = {name for _, name, _ in (*SIMULATED, *gates)}
+    gone = [row for row in rows if row["label_source"] == "simulation" and row["value"] is None
+            and row["id"].startswith(beside) and row["id"] not in done]  # fmt: skip
+    return [
+        "These rates rest on assumed variances. The same limits with the variances measured on "
+        "this project's people:",
+        "",
+        *_lines(rows, gates),
+        *(f"- `{row['id']}`: {shown(row)}" for row in gone),
+        "",
+    ]
 
 
 def _secondary(report: Row) -> list[str]:

@@ -40,7 +40,7 @@ LOWER_IS_BETTER: Final = (
 )  # fmt: skip
 SECTIONS: Final[Sequence[tuple[str, tuple[str, ...]]]] = (
     ("The check itself", ("selftest.", "averages_only.", "false_", "worse_of_two.", "power",
-                          "same_policy_twice", "rule_breaks",
+                          "simulation.", "same_policy_twice", "rule_breaks",
                           "search_only.rule_breaks", "evaluation_runs")),
     ("How far the judge can be trusted", ("judge.", "labels.", "wrongly_removed", "human_labels")),
     ("Reading postings, people and messages", (
@@ -135,7 +135,7 @@ def markdown(data: Mapping[str, Any]) -> str:
             "",
         ]
     for comparison in data["comparisons"]:
-        lines += _comparison(comparison)
+        lines += _comparison(comparison, rows)
     if not data["comparisons"]:
         lines += [f"**{NEW} against base:** {NOT_YET}.", ""]
     missed = [row for row in rows if row["status"] == "missed"]
@@ -221,7 +221,7 @@ def _beaten(rows: Sequence[Row], row: Row) -> str | None:
     )
 
 
-def _comparison(found: Row) -> list[str]:
+def _comparison(found: Row, rows: Sequence[Row]) -> list[str]:
     fixed, again, share = found["fixed"], found["recalibrated"], found["margin_share_of_base"]
 
     def percent(value: float | None) -> str:
@@ -237,6 +237,7 @@ def _comparison(found: Row) -> list[str]:
         f"The allowed margins are {percent(share['bad'])} of the bad jobs and "
         f"{percent(share['good'])} of the good jobs that {found['old']} sends in a person-week.",
         "",
+        *results.employers(found, rows),
         *_table([fixed[name] for name in sorted(fixed)]),
         "",
         "With a threshold of its own for each policy (no verdict):",
