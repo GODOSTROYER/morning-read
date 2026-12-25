@@ -186,6 +186,36 @@ order they happened. Each milestone writes under its own heading. Entries are da
 
 ## M5
 
+- **2026-12-25. Invented names and colleges.** All names are coined words, checked by a test
+  against common words, months, cities, companies, skills and colleges, because redaction removes
+  a name wherever it stands as a word. The 16 colleges are invented too (`data/colleges.yaml`).
+- **2026-12-25. Draws the plan left open.** Relocation is drawn at 40% among people who do not
+  want remote only. Employment types are drawn by experience band. Person ids are shuffled over
+  the splits, so an id says nothing about its split.
+- **2026-12-25. `write_person` no longer shares its `style` block across a pack.** Style differs
+  per person, so sharing it would have forced one person per pack.
+- **2026-12-25. `text` gained** `person_text` (the redacted conversation), `Cities` and
+  `load_colleges`. `model_client` passes on the preference schemas, because `prefs.read` may import
+  nothing else; for the same reason the tidying of a recorded answer is handed to it as an object.
+  `prefs/private.py` is a helper of `prefs.rules`.
+- **2026-12-25. Pack groups.** 1 is dev people, 2 everyone else, 3 the texts with an added cue,
+  so a cue text never sits in a pack with its original.
+- **2026-12-25. One open question per field.** A second possible change to the same field merges
+  with or replaces the first. A clear statement settles it. Naming a city elsewhere after "I
+  can't move" is a conflict: the older rule holds until the person answers, and yes also sets
+  relocation. A first conversation is taken as a whole and not weighed against itself.
+- **2026-12-25. Both ways** is checked over every combination of open changes, not only all or
+  none. A check that differs between readings gives `depends`, which never allows a send.
+- **2026-12-25. Willing to relocate with no city named** means any city in the home country.
+- **2026-12-25. The rules reader** reads at most 2,000 characters of a message and 300 of a
+  clause; the rest is quoted as not understood unless it is private. Known gaps, all quoted and
+  not guessed: "Work from office five days a week is not for me", "No pay floor", a bare company.
+- **2026-12-25. Test messages.** `expected.value` is the whole field after the change is applied or
+  confirmed. The first demo message is the scripted one and has no writer. Demo messages go to
+  `data/demo_messages.jsonl`.
+- **2026-12-25. Limits lost.** EVAL_PLAN 3.3 counts a hard limit as lost when the reading would let
+  a job break it. Reading a limit too tightly is an error in the field, not a lost limit.
+
 ## M2
 
 ## M4
