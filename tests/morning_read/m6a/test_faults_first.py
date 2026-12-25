@@ -14,6 +14,7 @@ from hypothesis import strategies as st
 from evals.faults import FIRST, HOOKS, Context, Planted, registry
 from morning_read import engine, replay
 from morning_read.checks import DEPENDS, FAIL, PASS, UNKNOWN
+from morning_read.schemas import MergedField
 from morning_read.world import Scene
 
 from ._engine_world import (
@@ -279,3 +280,15 @@ def test_no_change_reads_the_clock_or_unseeded_noise() -> None:
         names |= {n.attr for n in nodes if isinstance(n, ast.Attribute)}
         assert not names & {"random", "time", "now", "today", "datetime", "urandom"}
         assert change.path.parent == FIRST and set(change.hooks) <= set(HOOKS)
+
+
+@pytest.mark.parametrize("name", ["invented-ceiling", "hybrid-as-remote"])
+def test_a_changed_field_is_still_a_valid_record(name: str) -> None:
+    hook = make(name).fields
+    assert hook is not None
+    changed = 0
+    for fields in small_scene().corpus.fields:
+        for key, value in hook(fields).items():
+            assert MergedField.model_validate(value.row()) == value
+            changed += value is not fields[key]
+    assert changed
