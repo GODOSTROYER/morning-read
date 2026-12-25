@@ -183,13 +183,18 @@ def _words(text: str) -> list[str]:
 # Redaction
 # --------------------------------------------------------------------------------------
 
+# Where a word begins and ends. Unlike in "\w", "_" separates words: "Mira_Voss".
+_BEGIN: Final = r"(?<![^\W_])"
+_END: Final = r"(?![^\W_])"
+# An address, a handle or a link: names run together there.
+_LINK: Final = re.compile(r"[@/_]|[^\W_]\.[^\W_]")
 _PRONOUNS: Final = (
     "he him his himself she her hers herself they them their theirs themself themselves "
     "ze zir zirs zirself hir hirs hirself xe xem xyr xyrs xemself xyrself".split()
 )
 _PRONOUN: Final = "(?:" + "|".join(sorted(_PRONOUNS, key=len, reverse=True)) + ")"
 _PRONOUN_RUN: Final = re.compile(
-    rf"(?<!\w){_PRONOUN}(?:\s?/\s?{_PRONOUN})*(?:['’](?:s|re|ve|ll|d))?(?!\w)", re.I
+    rf"{_BEGIN}{_PRONOUN}(?:\s?[/_]\s?{_PRONOUN})*(?:['’](?:s|re|ve|ll|d))?{_END}", re.I
 )
 
 
@@ -201,13 +206,20 @@ def redact(text: str, display_name: str, colleges: Iterable[str]) -> str:
 
     Swapping one name, pronoun set or college for another gives byte-identical output. Every
     form of a pronoun becomes the same token, because "her" is both "him" and "his".
-    `colleges` is the committed list of invented colleges. Each also goes by its first word alone.
+    `colleges` is the committed list of invented colleges. Any leading part of
+    a name counts as the name: "Brightmere", "Brightmere College".
     """
     text = unicodedata.normalize("NFC", text)
     colleges = list(colleges)
-    short = [college.split()[0] for college in colleges if college.strip()]
-    text = _replace(text, [*colleges, *short], "[college]")
+    words = [college.split() for college in colleges]
+    leading = [" ".join(name[:size]) for name in words for size in range(1, len(name) + 1)]
+    text = _replace(text, leading, "[college]")
     name = unicodedata.normalize("NFC", display_name)
+    both = [name.split(), name.split()[::-1]]
+    handles = "|".join(r"[._\-]*".join(re.escape(part) for part in parts) for parts in both)
+    if name.strip():
+        joined = rf"({_TOKEN})|{_BEGIN}(?:{handles})\d*{_END}"
+        text = re.sub(joined, lambda m: m[1] or "[name]", text, flags=re.I)
     text = _replace(text, [name], "[name]")
     text = _replace(text, [part for part in name.split() if len(part) > 1], "[name]")
     text = re.sub(r"\[name\](?:\s+\[name\])+", "[name]", text)
@@ -217,7 +229,7 @@ def redact(text: str, display_name: str, colleges: Iterable[str]) -> str:
 def _replace(text: str, phrases: Iterable[str], token: str) -> str:
     """Replace whole phrases, longest first, whatever their case or spacing.
 
-    Inside an email address, where names run together, a part of a word is enough.
+    Inside an address, a handle or a link, where names run together, a part of a word is enough.
     """
     patterns = [
         r"\s+".join(re.escape(word) for word in phrase.split())
@@ -227,16 +239,19 @@ def _replace(text: str, phrases: Iterable[str], token: str) -> str:
     if not patterns:
         return text
     known = "|".join(patterns)
+    inside = "|".join(pattern for pattern in patterns if len(pattern) > 2)
 
     def put(found: re.Match[str]) -> str:
         return found[1] or token
 
     def address(found: re.Match[str]) -> str:
-        return re.sub(rf"({_TOKEN})|(?:{known})", put, found[0], flags=re.I)
+        if not inside or not _LINK.search(found[0]):
+            return found[0]
+        return re.sub(rf"({_TOKEN})|(?:{inside})", put, found[0], flags=re.I)
 
     # A token that is already there is stepped over whole, so repeating changes nothing.
-    text = re.sub(rf"({_TOKEN})|(?<!\w)(?:{known})(?!\w)", put, text, flags=re.I)
-    return re.sub(r"(?<!\S)[^\s@]+@[^\s@]+", address, text)
+    text = re.sub(rf"({_TOKEN})|{_BEGIN}(?:{known}){_END}", put, text, flags=re.I)
+    return re.sub(r"\S+", address, text)
 
 
 def load_colleges(path: Path) -> tuple[str, ...]:
