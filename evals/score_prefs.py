@@ -1,6 +1,8 @@
 """Score the readings of people and messages against what they were written from.
 
-    python -m evals.score_prefs            # writes reports/prefs.json
+    python -m evals.score_prefs            # writes reports/prefs.json; needs all 240 people
+    python -m evals.score_prefs dev        # prints the 40 dev people, the only ones to tune on
+    python -m evals.score_prefs messages   # prints the 40 test messages
 
 Two readers are compared: the recorded one (`prefs.read`) and the rules (`prefs.rules`), which
 is the baseline. People are scored against their sealed cards, messages against the action and
@@ -10,18 +12,20 @@ value their brief was drawn with. Code does the scoring; nobody grades anything.
 from __future__ import annotations
 
 import json
+import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from evals.card_prefs import card_values, load_cards
+from evals.freeze_people import stored_people
 from evals.make_people import TRUTH, load_companies
 from morning_read.config import Settings, load_settings
 from morning_read.model_client import make_client, read_jsonl, write_file
 from morning_read.prefs.read import PrefReader
 from morning_read.prefs.rules import Tidy, parse_conversation, parse_message
-from morning_read.prefs.state import PrefState, answer, current_state, record
+from morning_read.prefs.state import PrefState, answer, cities_allowed, current_state, record
 from morning_read.schemas import ChangeMessage, MetricRow, Person, PrefEvent, SealedCard
 from morning_read.stats import wilson
 from morning_read.text import Cities, load_colleges, person_text
@@ -64,6 +68,15 @@ def same_value(name: str, read: Any, true: Any) -> bool:
     return bool(read == true)
 
 
+def read_value(state: PrefState, name: str) -> Any:
+    """What was read for a field. Cities are the ones the state allows, home included, because
+    "I live in Pune and won't move" fixes them without a list."""
+    if name != "cities_ok":
+        return state.get(name)  # type: ignore[arg-type]
+    places = cities_allowed(state)
+    return None if places is None or places.any_in_country else list(places.cities)
+
+
 def lost_limits(card: SealedCard, state: PrefState) -> list[str]:
     """Hard limits on the card that the reading would let a job break.
 
@@ -73,7 +86,7 @@ def lost_limits(card: SealedCard, state: PrefState) -> list[str]:
     for name, (true, strength) in said_values(card).items():
         if strength != "never":
             continue
-        read = state.get(name)  # type: ignore[arg-type]
+        read = read_value(state, name)
         if name == "relocation":
             broken = read is not False
         elif name == "pay_floor_lpa":
@@ -121,8 +134,9 @@ def score_message(
     if said_ask and action == "pending":
         action = "ask"
     old = current_state(start, "p0001", AT)
-    for waiting in current_state(events, "p0001", AT).pending:
-        events = answer(events, waiting.event_id, True, "p0001", AT)
+    # One yes can settle a second question, so look again after each.
+    while waiting := current_state(events, "p0001", AT).pending:
+        events = answer(events, waiting[0].event_id, True, "p0001", AT)
     new = current_state(events, "p0001", AT)
     expected = message.expected
     value_ok = True
@@ -180,7 +194,9 @@ def score_people(
         card = cards[reading.person.person_id]
         said = said_values(card)
         for name, (true, _) in said.items():
-            hits.setdefault(name, []).append(same_value(name, reading.state.get(name), true))  # type: ignore[arg-type]
+            hits.setdefault(name, []).append(
+                same_value(name, read_value(reading.state, name), true)
+            )
         extra.append(bool(set(reading.state.facts) - set(said)))
         gone = lost_limits(card, reading.state)
         losing += bool(gone)
@@ -216,19 +232,47 @@ def score_messages(
     return rows
 
 
-def build(settings: Settings) -> dict[str, Any]:
-    """Everything, from committed files only."""
+def field_table(
+    cards: Mapping[str, SealedCard], readings: Sequence[PersonReading]
+) -> dict[str, dict[str, int]]:
+    """Correct, wrong and missing readings per field."""
+    table: dict[str, dict[str, int]] = {}
+    for reading in readings:
+        for name, (true, _) in said_values(cards[reading.person.person_id]).items():
+            row = table.setdefault(name, {"correct": 0, "wrong": 0, "missing": 0})
+            read = read_value(reading.state, name)
+            row["missing" if read is None else "correct" if same_value(name, read, true) else "wrong"] += 1  # fmt: skip
+    return dict(sorted(table.items()))
+
+
+class NotReady(Exception):
+    """Some recordings that the report needs do not exist yet."""
+
+
+def check_complete(people: Sequence[Person]) -> None:
+    originals = sum(person.variant_of is None for person in people)
+    if originals != 240:
+        raise NotReady(f"{originals} of 240 people are frozen. For dev people: score_prefs dev")
+
+
+def _reader(settings: Settings, cities: Cities) -> PrefReader:
+    tidy = Tidy(cities, tuple(load_companies(settings)))
+    return PrefReader(make_client(settings), settings.prompts, tidy, AT)
+
+
+def _cards(settings: Settings) -> dict[str, SealedCard]:
+    return {c.person_id: c for c in load_cards(settings.root / TRUTH / "cards.jsonl")}
+
+
+def read_people(
+    settings: Settings, people: Sequence[Person]
+) -> tuple[list[PersonReading], list[PersonReading]]:
+    """Every conversation read twice: the recorded answer, and the rules."""
     cities = Cities.load(settings.data / "cities.yaml")
     colleges = load_colleges(settings.data / "colleges.yaml")
-    reader = PrefReader(
-        make_client(settings), settings.prompts, Tidy(cities, tuple(load_companies(settings))), AT
-    )
-    cards = {c.person_id: c for c in load_cards(settings.root / TRUTH / "cards.jsonl")}
-    people = [Person.model_validate(row) for row in read_jsonl(settings.frozen / "people.jsonl")]
+    reader = _reader(settings, cities)
     recorded, ruled = [], []
     for person in people:
-        if person.variant_of is not None:
-            continue
         pid = person.person_id
         text = person_text(person.turns, person.display_name, colleges)
         found = reader.person(pid, text, READ_PERSON)
@@ -240,6 +284,17 @@ def build(settings: Settings) -> dict[str, Any]:
         simple = parse_conversation(turns, pid, AT, cities)
         events, _ = record((), simple.events, pid, AT, whole_story=True)
         ruled.append(PersonReading(person, current_state(events, pid, AT), simple.not_understood))
+    return recorded, ruled
+
+
+def read_dev(settings: Settings) -> tuple[list[PersonReading], list[PersonReading]]:
+    """The 40 dev people only, straight from their recordings."""
+    return read_people(settings, [person for _, person in stored_people(settings, "dev")])
+
+
+def score_all_messages(settings: Settings) -> tuple[int, list[dict[str, Any]]]:
+    cities = Cities.load(settings.data / "cities.yaml")
+    reader = _reader(settings, cities)
     messages = [
         ChangeMessage.model_validate(row)
         for row in read_jsonl(settings.root / "evals" / "messages.jsonl")
@@ -253,16 +308,29 @@ def build(settings: Settings) -> dict[str, Any]:
         )
         simple = parse_message(message.text, "p0001", AT, cities)
         by_rules.append((message, score_message(message, simple.events)))
+    rows = [
+        *score_messages(by_model, "recorded", "rules"),
+        *score_messages(by_rules, "rules", None),
+    ]
+    return len(messages), rows
+
+
+def build(settings: Settings) -> dict[str, Any]:
+    """Everything, from committed files only."""
+    people = [Person.model_validate(row) for row in read_jsonl(settings.frozen / "people.jsonl")]
+    check_complete(people)
+    cards = _cards(settings)
+    recorded, ruled = read_people(settings, [p for p in people if p.variant_of is None])
+    messages, message_rows = score_all_messages(settings)
     return {
         "people": len(recorded),
-        "messages": len(messages),
+        "messages": messages,
         "note": "Synthetic people. Recorded answers were read by build agents, not by the model "
         "named in a fixture's target.",
         "metrics": [
             *score_people(cards, recorded, "recorded", "rules"),
             *score_people(cards, ruled, "rules", None),
-            *score_messages(by_model, "recorded", "rules"),
-            *score_messages(by_rules, "rules", None),
+            *message_rows,
         ],
     }
 
@@ -275,13 +343,43 @@ def output_path(settings: Settings) -> Path:
     return settings.reports / "prefs.json"
 
 
-def main() -> None:
-    settings = load_settings()
-    report = build(settings)
-    write_file(output_path(settings), to_json(report))
-    for row in report["metrics"]:
+def _print_rows(rows: Sequence[Mapping[str, Any]]) -> None:
+    for row in rows:
         print(f"{row['id']:55} {row['value']:<8} n={row['n']} {row['status']}")
 
 
+def _print_dev(settings: Settings) -> None:
+    cards = _cards(settings)
+    for name, readings in zip(("recorded", "rules"), read_dev(settings), strict=True):
+        print(f"{name}, {len(readings)} dev people{'':14} correct  wrong  missing")
+        for field, row in field_table(cards, readings).items():
+            print(f"  {field:35} {row['correct']:7} {row['wrong']:6} {row['missing']:8}")
+        for reading in readings:
+            gone = lost_limits(cards[reading.person.person_id], reading.state)
+            if gone:
+                quiet = "" if reading.not_understood else ", silently"
+                print(f"  {reading.person.person_id} lost {', '.join(gone)}{quiet}")
+
+
+def main(argv: Sequence[str]) -> int:
+    settings = load_settings()
+    if list(argv) == ["dev"]:
+        _print_dev(settings)
+    elif list(argv) == ["messages"]:
+        _print_rows(score_all_messages(settings)[1])
+    elif argv:
+        print(__doc__)
+        return 2
+    else:
+        try:
+            report = build(settings)
+        except NotReady as error:
+            print(f"not ready: {error}")
+            return 1
+        write_file(output_path(settings), to_json(report))
+        _print_rows(report["metrics"])
+    return 0
+
+
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main(sys.argv[1:]))

@@ -1,5 +1,7 @@
 """The scorer of readings, on cards and messages made for the test."""
 
+import pytest
+
 from evals import score_prefs
 from evals.card_prefs import card_events, load_cards
 from evals.make_people import load_companies
@@ -79,3 +81,58 @@ def test_the_expected_change_scores_full_marks_for_every_message() -> None:
         if want.field is not None:
             missed = score_prefs.score_message(message, [])
             assert not missed["action"] and not missed["value"]
+
+
+def test_a_yes_that_settles_two_questions_is_scored() -> None:
+    """Accepting a city elsewhere also answers an open question about moving."""
+    briefs = message_briefs(SEED, load_companies(SETTINGS))
+    kept = ("message_id", "kind", "current_prefs", "expected", "synthetic")
+    brief = {**{k: briefs[0][k] for k in kept}, "text": "synthetic"}
+    brief["current_prefs"] = {**brief["current_prefs"], "home_city": "Pune", "relocation": False}
+    row = card_events(CARDS[0], AT)[0].model_dump()
+    found = [
+        PrefEvent.model_validate({**row, "field": name, "value": value, "status": "pending"})
+        for name, value in (("cities_ok", ["Kochi"]), ("relocation", True))
+    ]
+    score = score_prefs.score_message(ChangeMessage.model_validate(brief), found)
+    assert set(score) == {"action", "value", "collateral"}
+
+
+def test_naming_no_city_beyond_home_is_not_a_lost_limit() -> None:
+    """ "I live in Pune and won't move" fixes the cities, though no list of cities was given."""
+    card = next(c for c in CARDS if not c.relocation)
+    events = tuple(e for e in card_events(card, AT) if e.field != "cities_ok")
+    state = reading(card.person_id, events).state
+    assert score_prefs.read_value(state, "cities_ok") == [card.home_city]
+    assert score_prefs.lost_limits(card, state) == []
+    moving = tuple(e for e in events if e.field != "relocation")
+    row = card_events(card, AT)[0].model_dump()
+    yes = PrefEvent.model_validate({**row, "event_id": "x", "field": "relocation", "value": True})
+    state = reading(card.person_id, (*moving, yes)).state
+    assert "cities_ok" in score_prefs.lost_limits(card, state)  # any city in the country
+
+
+def test_each_reading_is_correct_wrong_or_missing() -> None:
+    card = CARDS[0]
+    kept = [e for e in card_events(card, AT) if e.field != "home_city"]
+    row = kept[0].model_dump()
+    wrong = PrefEvent.model_validate({**row, "field": "years_experience", "value": 40.0})
+    kept = [wrong if e.field == "years_experience" else e for e in kept]
+    table = score_prefs.field_table({card.person_id: card}, [reading(card.person_id, tuple(kept))])
+    assert table["home_city"] == {"correct": 0, "wrong": 0, "missing": 1}
+    assert table["years_experience"] == {"correct": 0, "wrong": 1, "missing": 0}
+    assert table["work_modes_ok"] == {"correct": 1, "wrong": 0, "missing": 0}
+
+
+def test_the_dev_run_uses_dev_people_only_and_writes_nothing() -> None:
+    path = score_prefs.output_path(SETTINGS)
+    before = path.read_bytes() if path.exists() else None
+    recorded, ruled = score_prefs.read_dev(SETTINGS)
+    dev = {card.person_id for card in CARDS if card.split == "dev"}
+    assert {r.person.person_id for r in recorded} == {r.person.person_id for r in ruled} == dev
+    assert (path.read_bytes() if path.exists() else None) == before
+
+
+def test_the_report_waits_for_everyone() -> None:
+    with pytest.raises(score_prefs.NotReady, match="240"):
+        score_prefs.check_complete([])
