@@ -215,6 +215,18 @@ def test_label_estimates_when_everything_is_labelled_or_nothing_is() -> None:
         stats.h2_estimates([0, 1], [1, 0], [NAN, NAN], [1, 1], 2, 100, 1)
 
 
+def test_skew_correction_moves_the_percentiles() -> None:
+    draws = np.linspace(0.0, 1.0, 10_001)
+    assert stats.Effect(0.5, draws, "x").bound(0.95) == pytest.approx(0.95)
+    # By hand: bias 0.1 and no acceleration give the normal probability of 2 * 0.1 + 1.6449.
+    moved = stats.Effect(0.5, draws, "x", bias=0.1)
+    assert moved.bound(0.95) == pytest.approx(0.96745, abs=1e-4)
+    assert moved.interval(0.90) == (moved.bound(0.05), moved.bound(0.95))
+    # A right-skewed estimate leans both bounds upward.
+    skewed = stats.Effect(0.5, draws, "x", acceleration=0.05)
+    assert skewed.bound(0.95) > 0.95 and skewed.bound(0.05) > 0.05
+
+
 def test_margin_share() -> None:
     assert stats.margin_share(-0.5, 5.0) == pytest.approx(0.1)
     assert stats.margin_share(0.25, 0.0) is None

@@ -35,18 +35,32 @@ _ROUNDING = 1e-12
 
 @dataclass(frozen=True, eq=False)
 class Effect:
-    """A point estimate with its bootstrap draws. Bounds are percentiles of the draws."""
+    """A point estimate with its bootstrap draws. Bounds are percentiles of the draws.
+
+    ``bias`` and ``acceleration`` are zero except for the weighted label estimates, where they
+    move the percentiles to allow for a skewed estimate (the standard BCa correction).
+    """
 
     estimate: float
     draws: Floats
     method: str
+    bias: float = 0.0
+    acceleration: float = 0.0
+
+    def _percentile(self, level: float) -> float:
+        if self.bias == 0.0 and self.acceleration == 0.0:
+            return level
+        normal = NormalDist()
+        shifted = self.bias + normal.inv_cdf(level)
+        return normal.cdf(self.bias + shifted / (1.0 - self.acceleration * shifted))
 
     def bound(self, level: float) -> float:
-        return float(np.quantile(self.draws, level))
+        return float(np.quantile(self.draws, self._percentile(level)))
 
     def interval(self, level: float = 0.95) -> tuple[float, float]:
         tail = (1.0 - level) / 2.0
-        low, high = np.quantile(self.draws, [tail, 1.0 - tail])
+        levels = [self._percentile(tail), self._percentile(1.0 - tail)]
+        low, high = np.quantile(self.draws, levels)
         return float(low), float(high)
 
     def width(self, level: float = 0.95) -> float:
@@ -285,9 +299,11 @@ def _label_estimates(
     """Weighted, power-tuned prediction-powered inference with a person-clustered bootstrap.
 
     The estimate is ``mean(w * judge) + weighted mean(human - w * judge)``. ``frame`` and
-    ``drawn`` count each person's first-stage units (people for H1, pairs for H2) that could be
-    drawn and that were drawn. In a resample both change, so the sampling fraction is worked
-    out again; without that the interval would treat a fixed sample size as random.
+    ``drawn`` hold each person's first-stage units (people for H1, pairs for H2) that could be
+    drawn, and those that were drawn up to a common factor. In a resample both change, so the
+    sampling fraction is worked out again; without that the interval would treat a fixed sample
+    size as random. The judge's weight ``w`` is also tuned again in every resample, because
+    tuning on the same few labels is itself a source of error.
     """
     labelled = ~np.isnan(human)
     if not labelled.any():
@@ -302,34 +318,55 @@ def _label_estimates(
     judge_all = total(judge, np.ones_like(labelled))
     human_weighted = total(np.where(labelled, human, 0.0) * weight, labelled)
     judge_weighted = total(judge * weight, labelled)
-    size = n_people * units_per_person
+    gap = judge_all - judge_weighted  # has mean zero over the drawing of the sample
+    fraction = float(drawn.sum() / frame.sum())
+
+    def estimate(people: Floats) -> tuple[Floats, Floats, Floats, Floats]:
+        """Judge only, humans only, combined and the judge's weight, for rows of person counts."""
+        count = people.sum(axis=1)
+        size = count * units_per_person
+        factor = (people @ frame) / (people @ drawn) * fraction
+        by_judge = people @ judge_all / size
+        by_human = factor * (people @ human_weighted) / size
+        mean_gap = people @ gap / count
+        variance = people @ gap**2 / count - mean_gap**2
+        shared = people @ (gap * human_weighted) / count
+        shared = shared - mean_gap * (people @ human_weighted / count)
+        usable = variance > _ROUNDING
+        tuned = np.divide(-shared, variance, out=np.zeros_like(variance), where=usable)
+        tuned = np.clip(tuned, 0.0, 1.0)
+        correction = by_judge - factor * (people @ judge_weighted) / size
+        return by_judge, by_human, by_human + tuned * correction, tuned
 
     people = resample_counts(n_people, draws, seed)
-    drawn_again = people @ drawn
-    people, drawn_again = people[drawn_again > 0], drawn_again[drawn_again > 0]
-    factor = (people @ frame / drawn_again) / (frame.sum() / drawn.sum())
-    all_judge = people @ judge_all / size
-    human_part = factor * (people @ human_weighted) / size
-    judge_part = all_judge - factor * (people @ judge_weighted) / size
+    usable = people @ drawn > 0
+    points = estimate(np.ones((1, n_people)))
+    drawn_again = estimate(people[usable])
+    others = np.ones((n_people, n_people)) - np.eye(n_people)
+    left_out = estimate(others[others @ drawn > 0])
 
-    variance = float(judge_part.var())
-    tuned = 0.0
-    if variance > _ROUNDING:
-        covariance = float(
-            np.mean((human_part - human_part.mean()) * (judge_part - judge_part.mean()))
+    def corrected(row: int, method: str) -> Effect:
+        point = float(points[row][0])
+        return Effect(
+            point, drawn_again[row], method, *_skew(point, drawn_again[row], left_out[row])
         )
-        tuned = float(np.clip(-covariance / variance, 0.0, 1.0))
-    human_point = float(human_weighted.sum() / size)
-    judge_point = float(judge_all.sum() / size)
-    gap = judge_point - float(judge_weighted.sum() / size)
+
     return LabelEstimates(
-        judge_only=Effect(judge_point, all_judge, "bootstrap_person"),
-        human_only=Effect(human_point, human_part, "weighted_bootstrap_person"),
-        combined=Effect(
-            human_point + tuned * gap, human_part + tuned * judge_part, "ppi_plus_plus"
-        ),
-        judge_weight=tuned,
+        judge_only=Effect(float(points[0][0]), drawn_again[0], "bootstrap_person"),
+        human_only=corrected(1, "weighted_bootstrap_person"),
+        combined=corrected(2, "ppi_plus_plus"),
+        judge_weight=float(points[3][0]),
     )
+
+
+def _skew(point: float, draws: Floats, left_out: Floats) -> tuple[float, float]:
+    """Bias and acceleration of the BCa interval, from the draws and leave-one-person-out."""
+    below = np.count_nonzero(draws < point) + 0.5 * np.count_nonzero(draws == point)
+    share = min(max(below / len(draws), 1.0 / len(draws)), 1.0 - 1.0 / len(draws))
+    distance = left_out.mean() - left_out
+    spread = float((distance**2).sum()) ** 1.5
+    acceleration = float((distance**3).sum()) / (6.0 * spread) if spread > 0 else 0.0
+    return NormalDist().inv_cdf(share), acceleration
 
 
 def h1_estimates(
@@ -376,9 +413,12 @@ def h2_estimates(
     who = np.asarray(person, dtype=np.int64)
     y = np.asarray(human, dtype=np.float64)
     frame = np.bincount(who, minlength=n_people).astype(np.float64)
-    drawn = np.bincount(who[~np.isnan(y)], minlength=n_people).astype(np.float64)
+    chance = np.asarray(inclusion, dtype=np.float64)
+    labelled = ~np.isnan(y)
+    # Weighted, so that pairs drawn with different chances still add up to the frame.
+    drawn = np.bincount(who[labelled], weights=1.0 / chance[labelled], minlength=n_people)
     return _label_estimates(
-        who, np.asarray(judge, dtype=np.float64), y, np.asarray(inclusion, dtype=np.float64),
+        who, np.asarray(judge, dtype=np.float64), y, chance,
         n_people, 1.0, frame, drawn, draws, seed,
     )  # fmt: skip
 
