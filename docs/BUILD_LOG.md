@@ -844,6 +844,33 @@ where they differ, and both implementations follow them.
 
 ## R1
 
+- **Added development dependency: `playwright`** (with `greenlet`, which it needs). It drives the
+  browser tests. The browser is the one named in `MR_CHROMIUM`, else
+  `$PLAYWRIGHT_BROWSERS_PATH/chromium`, else Playwright's own. Nothing is downloaded by a test.
+- **The container was not run in the build session**, which has a Docker client and no daemon.
+  `make r1` starts the same app as a process inside a Linux network namespace
+  (`unshare -rn`, `tests/morning_read/r1/offline.py`) where loopback is the only interface; a test
+  checks that there is no other. Another test lays out exactly the files that the last stage of the
+  `Dockerfile` copies and starts the app from them. The image itself is built and run with
+  `--network none` only by `.github/workflows/r1.yml`, with the browser in its network namespace.
+  Where `unshare` is refused, `make r1` says that the network is not blocked and skips that check.
+- **Two more pages than the four asked for:** `/changes/mornings` and `/limits/figures`. DEMO
+  section 4 wants the rows behind any number, and these hold them. Every published number carries
+  the file and JSON pointer it was read from, and a test looks each one up.
+- **The opening example** is chosen by a rule in `web/example.py`: an open-ended minimum, a years
+  check that differs between the rules, sent only under the looser rule; then the latest date seen
+  open, then the lowest event id. The report records the choice. Without a report, a job on which
+  only the check differs is shown and the page does not claim that the decision changed.
+- **The risk limit of the pages** is worked out at start with `gate.choose_lambda` from the code
+  labels of the calibration people under today's rule, for both rules (EVAL_PLAN 5.3), so no file of
+  thresholds is needed.
+- **No score of a tested person is shown before the report has the comparison**, although the
+  labels are in the database.
+- **Missing inputs are said, not filled:** without `policies/risk@1.json`, code labels, the report
+  or a key of `reports/sim.json` the pages say so ("not yet run", "not yet measured").
+- **Coverage of the human-label interval when employers vary** appears on `/limits` only if
+  `reports/sim.json` holds it, and then for both simulated cases, so that the worse one shows.
+
 ## M7
 
 ### Planted pairs, judge prompt and judge quality
