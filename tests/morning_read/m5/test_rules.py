@@ -427,3 +427,85 @@ def test_the_cut_never_splits_a_word() -> None:
 
 def test_back_in_a_city_is_only_a_possible_change() -> None:
     assert found("I'm back in Jaipur") == [("home_city", "set", "Jaipur", "pending")]
+
+
+# --- found by the second audit ---
+
+
+def quoted(text: str, field: str | None) -> None:
+    """Nothing changes (in `field`, or at all) and the words come back as not understood."""
+    reading = parse(text)
+    changed = [e for e in reading.events if field is None or e.field == field]
+    assert changed == [], [(e.field, e.op, e.value) for e in changed]
+    assert reading.not_understood, text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Raise my minimum pay by 5 lakh", "Add 4 lakh to my minimum pay", "I won't go above 40 LPA",
+        "I could go lower than 40 LPA", "Lower my floor by 3 LPA", "Increase it by another 2 lakhs",
+        "Please bump my minimum pay up by 5 lakh", "Reduce my minimum by about 6 lakh a year",
+        "I want 5 lakh more than now", "Make my minimum 4 lakh higher", "Cut 3 lakh from my minimum",
+        "I'd be fine going below 30 LPA", "I don't need more than 30 LPA", "Never above 40 LPA",
+        "I wouldn't mind less than 25 LPA", "I can't ask for more than 35 LPA",
+        "Raise my minimum from 24 to 30 LPA", "Increase my minimum pay 5 lakh",
+        "Not more than 40 LPA please",
+    ],
+)  # fmt: skip
+def test_a_relative_or_upper_figure_is_no_floor(text: str) -> None:
+    quoted(text, None)
+
+
+@pytest.mark.parametrize(
+    ("text", "floor"),
+    [
+        ("Raise my minimum pay to 30 LPA", 30.0), ("Lower my floor to 25 LPA", 25.0),
+        ("I won't go below 40 LPA", 40.0), ("I can't go lower than 28 LPA", 28.0),
+        ("Nothing below 18 LPA", 18.0), ("At least 30 LPA", 30.0),
+        ("I would never accept less than 32 LPA", 32.0), ("I want more than 30 LPA", 30.0),
+        ("No less than 22 LPA", 22.0), ("Increase my minimum pay to 5 lakh", 5.0),
+    ],
+)  # fmt: skip
+def test_a_plain_floor_is_still_read(text: str, floor: float) -> None:
+    assert [e.value for e in parse(text).events if e.field == "pay_floor_lpa"] == [floor]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I wouldn't say no to Chennai", "I don't need remote", "I'm no longer against moving",
+        "Remote isn't a must", "Remote is not necessary", "It doesn't have to be remote",
+        "I would never refuse Pune", "I won't rule out contract work", "I don't hate on-site",
+        "There's no city I wouldn't consider, Pune included", "Don't show me jobs that aren't remote",
+        "I'm not really opposed to relocating", "I don't need to relocate", "No need for remote",
+        "I can't say I'd avoid Mumbai", "On-site is not a dealbreaker", "No job without remote",
+        "I don't need an office", "I wouldn't turn down hybrid", "I never said no to internships",
+    ],
+)  # fmt: skip
+def test_a_double_negative_is_quoted_not_read(text: str) -> None:
+    quoted(text, None)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("No, I don't want on-site", ("work_modes_ok", "remove", ["onsite"])),
+        ("No I won't relocate", ("relocation", "set", False)),
+        ("I can't relocate, not even for a year", ("relocation", "set", False)),
+        ("Not Mumbai, not Pune", ("cities_ok", "remove", ["Mumbai", "Pune"])),
+        ("No contract, no internships",
+         ("employment_types_ok", "remove", ["contract", "internship"])),
+        ("I don't mind remote", ("work_modes_ok", "add", ["remote"])),
+        ("I don't mind moving", ("relocation", "set", True)),
+        ("I can't relocate as I don't drive", ("relocation", "set", False)),
+        ("I need no contract work", ("employment_types_ok", "remove", ["contract"])),
+    ],
+)  # fmt: skip
+def test_a_plain_refusal_is_still_read(text: str, expected: tuple[str, str, object]) -> None:
+    read: dict[tuple[str, str], object] = {}
+    for e in parse(text).events:
+        old = read.get((e.field, e.op))
+        both = isinstance(old, list) and isinstance(e.value, list)
+        read[e.field, e.op] = sorted({*old, *e.value}) if both else e.value  # type: ignore[misc]
+    assert read.get(expected[:2]) == expected[2], read

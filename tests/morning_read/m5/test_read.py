@@ -239,3 +239,29 @@ def test_every_recorded_quote_is_the_persons_own() -> None:
             for event in fixture["response"]["events"]:  # a message is the person's words only
                 ref = event["quote_ref"]
                 assert hash_text(text[ref["start"] : ref["end"]]) == ref["span_hash"]
+
+
+# --- found by the second audit ---
+
+
+@pytest.mark.parametrize("asked", [True, False])
+def test_a_reason_outside_the_quote_is_still_reported(tmp_path: Path, asked: bool) -> None:
+    """The reader quoted only the wish. The message also held a reason, and the person is told."""
+    text = "My father is unwell, so I'm back in Jaipur." if asked else "I'm back in Jaipur."
+    answer = {
+        "task": "read_message", "action": "pending", "question": None, "not_understood": [],
+        "events": [wish("home_city", "Jaipur", "I'm back in Jaipur")],
+    }  # fmt: skip
+    found = reader(tmp_path, "read_message", message_refs(text, prefs_text(PREFS)), answer, text)
+    read = found.message("p0001", text, PREFS, "read_message@1")
+    assert read.reason_dropped is asked
+    assert "father" not in repr(read) and "unwell" not in repr(read)
+
+
+def test_the_recorded_message_about_an_ill_father_says_a_reason_was_left_out() -> None:
+    prefs = PrefReader(make_client(SETTINGS), SETTINGS.prompts, Tidy(CITIES, ()), "2026-12-25")
+    rows = [r for r in read_jsonl(SETTINGS.data / "demo_messages.jsonl") if "father" in r["text"]]
+    assert rows
+    for row in rows:
+        read = prefs.message("p0001", row["text"], row["current_prefs"], "read_message@1")
+        assert read.reason_dropped and "father" not in repr(read)

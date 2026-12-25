@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from evals.card_prefs import load_cards
 from morning_read.config import load_settings
 from morning_read.model_client import read_jsonl
@@ -140,3 +142,50 @@ def test_nothing_of_a_name_or_college_is_left_in_any_frozen_person() -> None:
         text = person_text(person.turns, person.display_name, COLLEGES).lower()
         words = [*person.display_name.split(), *(college.split()[0] for college in COLLEGES)]
         assert [word for word in words if word.lower() in text] == [], person.person_id
+
+
+# --- found by the second audit ---
+
+
+def test_every_leading_part_of_a_college_name_gives_the_same_text() -> None:
+    seen = set()
+    for college in COLLEGES:
+        words = college.split()
+        for size in range(1, len(words) + 1):
+            said = f"I went to {' '.join(words[:size])}, then worked."
+            turn = Turn(turn=1, speaker="person", text=said)
+            seen.add(person_text([turn], NAMES[0], COLLEGES))
+    assert seen == {"1. person: I went to [college], then worked."}
+
+
+HANDLES = [
+    "{first}_{last}", "{last}_{first}_99", "github.com/{first}{last}", "@{first}{last}",
+    "https://www.linkedin.com/in/{first}-{last}-1234/", "{first}{last}", "{last}{first}7",
+    "x.example/@{last}", "{first}.{last}@mail.example", "cv_{first}.pdf", "{first}{last}.example",
+    "my handle is {first}{last}, ok", "www.{last}.example/{college}", "@{college}_alumni",
+    "mail me at {first}@{college}.example", "she_her",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("form", HANDLES)
+def test_handles_and_links_give_nothing_away(form: str) -> None:
+    seen = set()
+    for number, name in enumerate(NAMES[:40]):
+        first, last = name.split()
+        college = COLLEGES[number % len(COLLEGES)].split()[0]
+        for change in (str, str.lower):
+            parts = {"first": change(first), "last": change(last), "college": change(college)}
+            text = person_text(
+                [Turn(turn=1, speaker="person", text=form.format(**parts))], name, COLLEGES
+            )
+            assert redact(text, name, COLLEGES) == text
+            seen.add(text)
+    assert len(seen) == 1, sorted(seen)[:3]
+    if form == "she_her":
+        assert "she" not in seen.pop()
+
+
+def test_ordinary_words_and_links_are_left_alone() -> None:
+    said = "I know Node.js/React, CI/CD and snake_case. See docs.example/guide, 24/7."
+    turn = Turn(turn=1, speaker="person", text=said)
+    assert person_text([turn], NAMES[0], COLLEGES) == f"1. person: {said}"

@@ -160,3 +160,36 @@ def test_a_reason_alone_is_never_echoed(text: str) -> None:
 )  # fmt: skip
 def test_ordinary_uses_of_the_same_words_are_kept_whole(text: str) -> None:
     assert limit_quote(text)[1] is False
+
+
+@pytest.mark.parametrize(
+    ("text", "gone", "kept"),
+    [
+        ("Remote only as I use crutches", "crutches", "Remote only"),
+        ("Remote only since I limp badly", "limp", "Remote only"),
+        ("No contract work because I observe drevenia", "drevenia", "No contract work"),
+        ("Only hybrid as I'm visually impaired", "impaired", "Only hybrid"),
+        ("Hybrid only since I keep florrick", "florrick", "Hybrid only"),
+        ("As I use a florrick, remote only", "florrick", "remote only"),
+    ],
+)
+def test_a_reason_in_the_first_person_goes(text: str, gone: str, kept: str) -> None:
+    test_a_reason_goes_whatever_it_is(text, gone, kept)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["I'm visually impaired", "I use crutches", "I have palsy", "I am a Baptist",
+     "I get seizures", "I observe Shabbat", "hard of hearing", "I wear hearing aids"],
+)  # fmt: skip
+def test_more_private_words_are_never_shown_back(text: str) -> None:
+    test_a_reason_alone_is_never_echoed(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["As I said, remote only", "Only Pune as I live there", "Remote only since I work better so",
+     "As far as I know Pune is fine", "Pune, as I'm based there", "Hybrid as I want to meet people"],
+)  # fmt: skip
+def test_ordinary_clauses_in_the_first_person_are_kept_whole(text: str) -> None:
+    assert limit_quote(text)[1] is False
