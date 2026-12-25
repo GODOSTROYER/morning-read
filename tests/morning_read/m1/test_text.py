@@ -159,6 +159,21 @@ def test_swapping_name_pronoun_or_college_gives_identical_bytes() -> None:
                 assert redact(text, name, COLLEGES).encode() == base
 
 
+def test_reflexive_forms_of_every_pronoun_set_are_redacted() -> None:
+    base = redact("I trust [pronoun] to speak for [pronoun].", "Asha Rao", COLLEGES)
+    for him, himself in (
+        ("him", "himself"),
+        ("her", "herself"),
+        ("them", "themselves"),
+        ("them", "themself"),
+        ("zir", "zirself"),
+        ("hir", "hirself"),
+        ("xem", "xemself"),
+        ("xem", "xyrself"),
+    ):
+        assert redact(f"I trust {him} to speak for {himself}.", "Asha Rao", COLLEGES) == base
+
+
 def test_redaction_removes_the_words_and_keeps_the_rest() -> None:
     out = redact(
         "Asha Rao (she/her), Harbour Institute of Technology. ASHA wants hybrid; she's in Pune.",

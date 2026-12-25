@@ -129,7 +129,7 @@ def _words(text: str) -> list[str]:
 
 _PRONOUNS: Final = (
     "he him his himself she her hers herself they them their theirs themself themselves "
-    "ze zir zirs hir hirs xe xem xyr xyrs".split()
+    "ze zir zirs zirself hir hirs hirself xe xem xyr xyrs xemself xyrself".split()
 )
 _PRONOUN: Final = "(?:" + "|".join(sorted(_PRONOUNS, key=len, reverse=True)) + ")"
 _PRONOUN_RUN: Final = re.compile(
