@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 import os
@@ -342,27 +343,153 @@ def report() -> dict[str, Any]:
     return loaded
 
 
-def test_report_was_made_by_the_current_code(report: dict[str, Any]) -> None:
-    assert report["input_hash"] == sim.input_hash(S), "run `make sim` and commit reports/sim.json"
+MEASURED = ROOT / "evals" / "measured_variances.json"
+
+
+@pytest.fixture(scope="module", params=["sim.json", "power.json"])
+def made(request: pytest.FixtureRequest) -> tuple[sim.Settings, dict[str, Any]]:
+    """Each committed report with the settings it was made from."""
+    path = ROOT / "reports" / request.param
+    if not path.exists():
+        pytest.skip(f"{request.param} is not made yet")
+    settings = S if request.param == "sim.json" else sim.Settings.load(MEASURED)
+    return settings, json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_report_was_made_by_the_current_code(made: tuple[sim.Settings, dict[str, Any]]) -> None:
+    settings, report = made
+    found = report["assumptions"]
+    assert report["input_hash"] == sim.input_hash(settings), "run `make sim`"
     assert set(report) == {"input_hash", "assumptions", "panels", "cases"}
-    assert report["panels"] == S.panels >= 1000
-    assert report["assumptions"]["model"] == sim.MODEL
-    assert [(c["id"], c["changed_per_week"]) for c in report["cases"]] == [
-        (c.id, c.changed_per_week) for c in CASES
+    assert report["panels"] == settings.panels >= 1000
+    assert found["model"] == sim.MODEL
+    # Every case is either measured or listed as one that cannot be reached.
+    listed = {f"{gone['id']}@{gone['changed_per_week']}" for gone in found["not_reachable"]}
+    wanted = [case.key for case in sim.cases(settings, RULE)]
+    assert [f"{c['id']}@{c['changed_per_week']}" for c in report["cases"]] == [
+        key for key in wanted if key not in listed
     ]
+    extra = {case.key for case in sim.extra_cases(settings, RULE)}
+    assert set(found["case_details"]) == set(wanted) - listed
+    assert set(found["extra_cases"]) == extra - listed
+
+
+def disagreements(report: dict[str, Any], settings: sim.Settings) -> list[str]:
+    """Places where a figure in a report does not follow from the counts stored beside it."""
+    found, panels = report["assumptions"], report["panels"]
+    wrong = []
+
+    def same(where: str, figure: Any, computed: Any) -> None:
+        if figure != computed:
+            wrong.append(f"{where}: {figure} is not {computed}")
+
+    def ends(hits: int, total: int) -> list[float]:
+        return [round(bound, 4) for bound in stats.wilson(hits, total)]
+
+    details = found["case_details"]
+    for key, case in [*details.items(), *found["extra_cases"].items()]:
+        counts = case["counts"]
+        same(f"{key} panels", sum(counts.values()), panels)
+        same(f"{key} rules", sum(case["rules_fired"].values()), counts["BLOCK"])
+        shares = {"ship": "SHIP", "not_enough": "NOT ENOUGH EVIDENCE", "block": "BLOCK"}
+        same(f"{key} shares", case["shares"], {k: counts[v] / panels for k, v in shares.items()})
+        for word in ("ship", "block"):
+            name = shares[word]
+            same(f"{key} {word} interval", case[f"{word}_interval"], ends(counts[name], panels))
+            for other in ("worse_of_two", "bootstrap_a_alone"):
+                same(f"{key} {other}", sum(case[f"{other}_counts"].values()), panels)
+                same(
+                    f"{key} {other} {word}",
+                    case[f"{other}_{word}"],
+                    case[f"{other}_counts"][name] / panels,
+                )
     for case in report["cases"]:
-        assert set(case) == {"id", "changed_per_week", "ship", "not_enough", "block"}
-        details = report["assumptions"]["case_details"][f"{case['id']}@{case['changed_per_week']}"]
-        assert sum(details["counts"].values()) == report["panels"]
-        assert case["ship"] == details["counts"]["SHIP"] / report["panels"]
-        assert case["block"] == details["counts"]["BLOCK"] / report["panels"]
-        # The file must agree with itself: an edited count no longer fits the rest.
-        assert sum(details["rules_fired"].values()) == details["counts"]["BLOCK"]
-        assert case["not_enough"] == details["counts"]["NOT ENOUGH EVIDENCE"] / report["panels"]
-        for name, count in (("block", "BLOCK"), ("ship", "SHIP")):
-            interval = stats.wilson(details["counts"][count], report["panels"])
-            assert details[f"{name}_interval"] == [round(bound, 4) for bound in interval]
-        assert details["mean_changed_per_week"] == pytest.approx(case["changed_per_week"], rel=0.05)
+        shares = {name: case[name] for name in ("ship", "not_enough", "block")}
+        same(
+            f"{case['id']} case",
+            shares,
+            details[f"{case['id']}@{case['changed_per_week']}"]["shares"],
+        )
+
+    promise = found["threshold_promise"]
+    same("thresholds", promise["thresholds"], settings.panels)
+    share = promise["above_alpha"] / promise["thresholds"]
+    same("thresholds above", promise["share_above_alpha"], share)
+    same(
+        "thresholds interval",
+        promise["share_above_alpha_interval"],
+        ends(promise["above_alpha"], promise["thresholds"]),
+    )
+    same("empty", found["empty_mornings_false_ship"], sim._empty_false_ship(found["extra_cases"]))
+
+    trio = found["secondary_false_harm"]
+    if trio["panels"]:
+        for name, each in (("any", 1), ("adjusted", 3), ("alone", 3)):
+            same(f"secondary {name}", trio[name], trio[f"{name}_count"] / (each * trio["panels"]))
+        same("secondary interval", trio["any_interval"], ends(trio["any_count"], trio["panels"]))
+    else:
+        same("secondary keys", set(trio), {"panels", "not_reachable"})
+
+    for name, check in found["human_label_coverage"].items():
+        if check == "not reachable":
+            continue
+        for row in ("humans_alone", "combined"):
+            covered = round(check[f"{row}_count"] / check["datasets"], 4)
+            same(f"{name} {row}", check[row], covered)
+            if "result" in check:
+                same(
+                    f"{name} result", check["result"][row], "PASS" if covered >= 0.95 else "MISSED"
+                )
+
+    same("gates", found["gates"], sim.gate_status(report))
+    same(
+        "stated limits",
+        found["stated_limits"],
+        sim.stated_limits(
+            report["cases"], details, found["human_label_coverage"], found["not_reachable"],
+            found["extra_cases"], trio, promise,
+        ),
+    )  # fmt: skip
+    return wrong
+
+
+def test_every_figure_follows_from_the_counts_beside_it(
+    made: tuple[sim.Settings, dict[str, Any]],
+) -> None:
+    settings, report = made
+    assert disagreements(report, settings) == []
+    found = report["assumptions"]
+    for key, case in [*found["case_details"].items(), *found["extra_cases"].items()]:
+        stated = pytest.approx(float(key.split("@")[1]), rel=0.05)
+        if key.startswith("empty_at_margin"):  # the emptied mornings change more jobs still
+            assert case["mean_changed_per_week"] > float(key.split("@")[1])
+        else:
+            assert case["mean_changed_per_week"] == stated
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ("human_label_coverage", "h2_bad_at_margin_employers_vary", "combined"),
+        ("extra_cases", "empty_at_margin@1.2", "shares", "ship"),
+        ("extra_cases", "harmless_judge_errors@1.2", "block_interval"),
+        ("case_details", "harmless@1.2", "worse_of_two_block"),
+        ("threshold_promise", "share_above_alpha"),
+        ("secondary_false_harm", "any"),
+        ("empty_mornings_false_ship", "third_condition_alone_share"),
+    ],
+    ids="/".join,
+)
+def test_an_edited_figure_is_noticed(
+    made: tuple[sim.Settings, dict[str, Any]], path: tuple[str, ...]
+) -> None:
+    settings, report = made
+    edited = copy.deepcopy(report)
+    place = edited["assumptions"]
+    for key in path[:-1]:
+        place = place[key]
+    place[path[-1]] = 0.961
+    assert disagreements(edited, settings) != []
 
 
 def test_no_text_in_the_reports_is_longer_than_the_licence_scan_allows() -> None:
@@ -391,22 +518,32 @@ def test_published_facts_beside_the_gates(report: dict[str, Any]) -> None:
         == (found["extra_cases"][sim.extra_cases(S, RULE)[-1].key]["shares"]["ship"])
     )
     text = " ".join(found["stated_limits"])
-    for words in ("assume correct grades", "three empty mornings", "employers vary", "harm found"):
+    for words in (
+        "also lose good jobs",
+        "alone is met",
+        "assume correct grades",
+        "three empty mornings",
+        "employers vary",
+        "harm found",
+    ):
         assert words in text
 
 
 def test_h2_coverage_when_employers_vary_is_published(
-    report: dict[str, Any], capsys: pytest.CaptureFixture[str]
+    made: tuple[sim.Settings, dict[str, Any]], capsys: pytest.CaptureFixture[str]
 ) -> None:
     """A quality target: it prints PASS or MISSED and does not fail the build (EVAL_PLAN 2.4)."""
+    settings, report = made
+    variances = "assumed" if settings == S else "measured"
     for name in ("h2_harmless", "h2_bad_at_margin"):
         found = report["assumptions"]["human_label_coverage"][f"{name}_employers_vary"]
-        assert found["datasets"] >= 0.99 * S.label_sets
+        assert found["datasets"] >= 0.99 * settings.label_sets
         assert found["target"] == 0.95
         for row in ("humans_alone", "combined"):
             assert found["result"][row] == ("PASS" if found[row] >= 0.95 else "MISSED")
             with capsys.disabled():
-                print(f"\n{name}, employers vary, {row}: {found[row]:.1%}, target 95%: "
+                print(f"\n{name}, employers vary, {variances} variances, {row}: "
+                      f"{found[row]:.1%}, target 95%: "
                       f"{found['result'][row]}")  # fmt: skip
 
 
