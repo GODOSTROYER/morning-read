@@ -95,10 +95,21 @@ def packs_export(task: TaskOption, prompt: PromptOption = None) -> None:
 
 
 @packs_app.command("import")
-def packs_import(task: TaskOption) -> None:
+def packs_import(
+    task: TaskOption,
+    close: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--close",
+            metavar="PACK_ID",
+            help="Close a pack whose agent is done but whose answer file is broken or missing. "
+            "Its items go back out. May be given more than once.",
+        ),
+    ] = None,
+) -> None:
     """Check finished answers and store the ones that pass."""
     with explained():
-        report = packs.import_answers(load_settings(), task, today())
+        report = packs.import_answers(load_settings(), task, today(), close or ())
     for rejection in report.rejected:
         typer.echo(f"rejected {rejection.pack_id} {rejection.item_id or '-'}: {rejection.reason}")
     typer.echo(
@@ -117,6 +128,19 @@ def packs_status(
     for row in rows:
         typer.echo(
             f"{row.task:16}{row.done:>8}{row.waiting:>8}{row.to_retry:>8}{row.unlabelled:>12}"
+        )
+
+
+@packs_app.command("short-quotes")
+def packs_short_quotes() -> None:
+    """Count stored answers whose quote is shorter than import allows now. Changes nothing."""
+    with explained():
+        rows = packs.short_quotes(load_settings())
+    typer.echo(f"{'task':16}{'answers':>9}{'quotes':>9}{'short':>7}{'answers':>9}{'no text':>9}")
+    for row in rows:
+        typer.echo(
+            f"{row.task:16}{row.answers:>9}{row.quotes:>9}{row.short:>7}"
+            f"{row.short_answers:>9}{row.unread:>9}"
         )
 
 

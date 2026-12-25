@@ -1,7 +1,10 @@
 """Work packs: what goes in, what is let back in, and what is never sent."""
 
+import errno
 import hashlib
 import json
+import sys
+import types
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -70,7 +73,8 @@ def load_pack(config: Settings, pack_id: str) -> Pack:
     return Pack.model_validate_json((config.packs / f"{pack_id}.json").read_text())
 
 
-GOOD = {"grade": 2, "cannot_tell": False, "quote": "Hybrid, Bengaluru", "why": "The city suits."}
+QUOTE = "end. Hybrid, Bengaluru"
+GOOD = {"grade": 2, "cannot_tell": False, "quote": QUOTE, "why": "The city suits."}
 
 
 def answer(config: Settings, pack_id: str, **changed: Any) -> None:
@@ -154,8 +158,16 @@ def test_judge_packs_hold_one_person_and_at_most_fifteen_postings(config: Settin
     assert sorted(len(pack.items) for pack in loaded) == [5, 5, 15, 15]
     for pack in loaded:
         assert set(pack.shared_blocks) == {"person_text", "fit_policy"}
-    first = [item.blocks["posting_text"] for item in loaded[0].items]
-    assert first == [POSTINGS[f"job{n}"] for n in range(15)]  # the builder's order is kept
+    for person in PEOPLE.values():  # the builder's order is kept inside a pack
+        sent = [
+            [item.blocks["posting_text"] for item in pack.items]
+            for pack in loaded
+            if pack.shared_blocks["person_text"] == person
+        ]
+        jobs = [POSTINGS[f"job{n}"] for n in range(20)]
+        assert sorted(sent, key=len) == (
+            [] if person == PEOPLE["person2"] else [jobs[15:], jobs[:15]]
+        )
 
 
 def test_repeats_never_share_a_pack(config: Settings) -> None:
@@ -168,12 +180,55 @@ def test_judge_packs_mix_groups_in_the_order_given(config: Settings) -> None:
     groups = [5, 1, 6, 1, 5]
     items = [pair("person0", f"job{n}", group=g) for n, g in enumerate(groups)]
     items.insert(0, pair("person1", "job0", group=4))
-    first, second = packs.export(config, "judge_fit", items, "judge_fit@1")
-    assert [i.blocks["posting_text"] for i in load_pack(config, first).items] == [
+    ids = packs.export(config, "judge_fit", items, "judge_fit@1")
+    mixed, single = sorted(ids, key=lambda x: -len(load_pack(config, x).items))
+    assert [i.blocks["posting_text"] for i in load_pack(config, mixed).items] == [
         POSTINGS[f"job{n}"] for n in range(5)
     ]
-    maps = [json.loads((config.packs / f"{x}.map.json").read_text()) for x in (first, second)]
-    assert [m["group"] for m in maps] == [1, 4]  # the lowest group of a pack, lowest first
+    maps = [json.loads((config.packs / f"{x}.map.json").read_text()) for x in (mixed, single)]
+    assert [m["group"] for m in maps] == [1, 4]  # the lowest group of a pack
+
+
+def test_judge_pack_numbers_do_not_show_which_packs_are_planted(tmp_path: Path) -> None:
+    """Planted pairs are group 1. In group order they would always be judge-0001 onwards."""
+    people = [f"Person {n} wants hybrid work." for n in range(20)]
+    items = [
+        changed(pair("person0", "job0", group=1 if n < 5 else 5), person_text=text)
+        for n, text in enumerate(people)
+    ]
+    orders = []
+    for name in ("a", "b"):
+        prompts = tmp_path / name / "prompts"
+        prompts.mkdir(parents=True)
+        (prompts / "judge_fit@1.md").write_text("Grade.")
+        lock_prompt(prompts, "judge_fit@1")
+        settings = load_settings({"MR_ROOT": str(tmp_path / name)})
+        ids = packs.export(settings, "judge_fit", items, "judge_fit@1")
+        assert ids == [f"judge-{n:04d}" for n in range(1, 21)]
+        maps = [json.loads((settings.packs / f"{x}.map.json").read_text()) for x in ids]
+        orders.append([m["group"] for m in maps])
+    assert orders[0] == orders[1]  # seeded
+    assert orders[0] != sorted(orders[0]) and orders[0].count(1) == 5
+
+
+def test_the_cap_is_applied_before_the_packs_are_shuffled(config: Settings) -> None:
+    items = [
+        changed(pair("person0", "job0", group=g), person_text=f"Person {g}.") for g in range(1, 13)
+    ]
+    ids = packs.export(config, "judge_fit", items, "judge_fit@1", cap=8)
+    maps = [json.loads((config.packs / f"{x}.map.json").read_text()) for x in ids]
+    assert sorted(m["group"] for m in maps) == list(range(1, 9))
+
+
+def test_packs_of_other_tasks_are_still_numbered_in_the_order_given(config: Settings) -> None:
+    """Their packs are out and imported under these numbers."""
+    base = generic("read_posting")
+    texts = [f"posting {n}" for n in range(60)]
+    items = [changed(base, posting_text=text) for text in texts]
+    ids = packs.export(config, "read_posting", items, "read_posting@1")
+    assert ids == [f"system-reader-{n:04d}" for n in range(1, 7)]
+    sent = [i.blocks["posting_text"] for x in ids for i in load_pack(config, x).items]
+    assert sent == texts
 
 
 def test_other_tasks_keep_groups_apart(config: Settings) -> None:
@@ -298,8 +353,8 @@ def test_good_answers_become_fixtures_that_replay(exported: tuple[Settings, str]
     result = make_client(config).complete("judge_fit", "judge_fit@1", refs, JudgeGrade, str)
     row = result.fixture.row()
     start, end = row["response"]["quote_ref"]["start"], row["response"]["quote_ref"]["end"]
-    assert POSTINGS["job1"][start:end] == "Hybrid, Bengaluru"
-    assert row["response"]["quote_ref"]["span_hash"] == hash_text("Hybrid, Bengaluru")
+    assert POSTINGS["job1"][start:end] == QUOTE
+    assert row["response"]["quote_ref"]["span_hash"] == hash_text(QUOTE)
     assert (row["recorded_by"], row["recorded_at"]) == ("claude-code-subagent", "2026-12-26")
     assert (row["pack_id"], row["usage"]) == (pack_id, None)
     stored = "".join(path.read_text() for path in config.fixtures.rglob("*.jsonl"))
@@ -345,6 +400,8 @@ BAD_ANSWERS: dict[str, tuple[Any, str]] = {
     "extra key": ({**GOOD, "score": 1}, "schema"),
     "not an object": ("2", "schema"),
     "quote not there": ({**GOOD, "quote": "Fully remote"}, "quote is not in the text"),
+    "a quote of two words": ({**GOOD, "quote": "Hybrid, Bengaluru"}, "too short"),
+    "a quote of one word": ({**GOOD, "quote": "Hybrid"}, "too short"),
     "why copies the posting": (
         {**GOOD, "why": "Good: will own the payments ledger from day one."},
         "repeats the posting",
@@ -622,3 +679,188 @@ def test_a_condition_may_not_copy_the_posting(config: Settings, condition: str, 
     report = packs.import_answers(config, "read_posting", "2026-12-26")
     assert report.accepted == int(ok)
     assert ok or "condition repeats the posting" in report.rejected[0].reason
+
+
+# --- the shortest quote ---------------------------------------------------------------
+
+YEARS = {"alternatives": [{"min": 5, "max": None, "condition": None}], "scope": "overall"}
+
+
+def read_one(config: Settings, text: str, *fields: dict[str, Any], task: str = "read_posting"):  # type: ignore[no-untyped-def]
+    """Import one posting read that holds these fields."""
+    item = changed(generic(task), posting_text=text)
+    [pack_id] = packs.export(config, task, [item], f"{task}@1")
+    run = pack_id.replace("-0", "-run-0", 1)
+    write_answers(config, pack_id, run, {"i01": {"task": task, "fields": list(fields)}})
+    return packs.import_answers(config, task, "2026-12-26")
+
+
+def stated(quote: str | None, state: str = "stated") -> dict[str, Any]:
+    value = YEARS if state == "stated" else None
+    return {"name": "experience_years", "value": value, "state": state, "quote": quote}
+
+
+@pytest.mark.parametrize(
+    ("quote", "ok"), [("5+", True), ("years", True), ("経", True), ("+", False), ("(-)", False)]
+)
+def test_a_quote_holds_at_least_one_whole_word(config: Settings, quote: str, ok: bool) -> None:
+    text = "You have 5+ years of work (-) in Pune. 経験者"
+    report = read_one(config, text, stated(quote))
+    assert report.accepted == int(ok)
+    assert ok or "too short" in report.rejected[0].reason
+
+
+def test_a_field_that_carries_no_quote_needs_no_word(config: Settings) -> None:
+    skills = {"name": "skills", "value": ["python"], "state": "stated", "quote": None}
+    assert read_one(config, "Pune.", stated(None, "not_stated"), skills).accepted == 1
+
+
+def test_a_judge_that_cannot_tell_may_leave_the_quote_out(exported: tuple[Settings, str]) -> None:
+    config, pack_id = exported
+    unsure = {"grade": None, "cannot_tell": True, "quote": None, "why": "It does not say."}
+    answer(config, pack_id, i01=unsure, i02={**unsure, "quote": "Hybrid"})
+    report = packs.import_answers(config, "judge_fit", "2026-12-26")
+    assert report.accepted == 2
+    assert [r.item_id for r in report.rejected] == ["i02"]
+
+
+def test_stored_answers_with_a_short_quote_are_counted_and_left_alone(config: Settings) -> None:
+    text = "You have 5+ years of work."
+    assert read_one(config, text, stated("5+ years")).accepted == 1
+    [path] = (config.fixtures / "read_posting").iterdir()
+    [row] = read_jsonl(path)
+    ref = row["response"]["fields"][0]["quote_ref"]
+    at = text.index("+")
+    ref |= {"start": at, "end": at + 1, "span_hash": hash_text("+")}  # as recorded before the rule
+    path.write_text(canonical_json(row) + "\n")
+    before = path.read_bytes()
+
+    def counted() -> tuple[int, int, int, int, int]:
+        [c] = [c for c in packs.short_quotes(config) if c.task == "read_posting"]
+        return c.answers, c.quotes, c.short, c.short_answers, c.unread
+
+    assert counted() == (1, 0, 0, 0, 1)  # the text is not there to count in
+    packs.write_items(config, "read_posting", [changed(generic("read_posting"), posting_text=text)])
+    assert counted() == (1, 1, 1, 1, 0)
+    assert path.read_bytes() == before
+
+
+# --- skills, broken files and Windows -------------------------------------------------
+
+
+@pytest.mark.parametrize("task", ["read_posting", "reference_read"])
+@pytest.mark.parametrize(
+    ("skill", "reason"),
+    [
+        ("google cloud platform networking", None),
+        ("hands-on work with ledgers", None),
+        ("deep knowledge of payment systems", "more than 4 words"),
+        ("python/go/sql/kafka/spark/aws", "skill repeats the posting"),
+    ],
+)
+def test_a_skill_is_a_name_and_not_a_phrase_of_the_posting(
+    config: Settings, task: str, skill: str, reason: str | None
+) -> None:
+    text = "Pune office. You bring python/go/sql/kafka/spark/aws and deep knowledge of ledgers."
+    field = {"name": "skills", "value": ["sql", skill], "state": "stated", "quote": None}
+    report = read_one(config, text, field, task=task)
+    assert report.accepted == int(reason is None)
+    assert reason is None or reason in report.rejected[0].reason
+
+
+@pytest.mark.parametrize(
+    "left", [None, '{"pack_id": "judge-0001", "answers": {"i01": {"why": "a "b""']
+)
+def test_a_broken_or_missing_file_can_be_closed_and_its_items_go_back_out(
+    exported: tuple[Settings, str], left: str | None
+) -> None:
+    config, pack_id = exported
+    if left is not None:
+        config.answers.mkdir(parents=True)
+        (config.answers / f"{pack_id}.json").write_text(left)
+    assert packs.import_answers(config, "judge_fit", "2026-12-26").packs == []
+
+    report = packs.import_answers(config, "judge_fit", "2026-12-26", close=[pack_id])
+    assert (report.packs, report.accepted) == ([pack_id], 0)
+    assert [r.item_id for r in report.rejected] == ["i01", "i02", "i03"]
+    assert {r.reason for r in report.rejected} == {"closed without a readable answer file"}
+    [row] = packs.status(config, "judge_fit")
+    assert (row.done, row.waiting, row.to_retry) == (0, 0, 3)
+    items = [pair("person0", f"job{n}") for n in range(3)]
+    assert packs.export(config, "judge_fit", items, "judge_fit@1") == ["judge-0002"]
+
+
+def test_closing_a_pack_with_a_readable_file_imports_it(exported: tuple[Settings, str]) -> None:
+    config, pack_id = exported
+    answer(config, pack_id)
+    assert packs.import_answers(config, "judge_fit", "2026-12-26", close=[pack_id]).accepted == 3
+    with pytest.raises(ValueError, match="closed already"):
+        packs.import_answers(config, "judge_fit", "2026-12-26", close=[pack_id])
+
+
+def test_only_a_pack_of_the_task_can_be_closed(exported: tuple[Settings, str]) -> None:
+    config, pack_id = exported
+    for task, name in (("judge_fit", "judge-0009"), ("read_person", pack_id)):
+        with pytest.raises(ValueError, match="to close"):
+            packs.import_answers(config, task, "2026-12-26", close=[name])
+    assert not config.pack_state.exists()
+
+
+def test_a_byte_order_mark_does_no_harm(exported: tuple[Settings, str]) -> None:
+    config, pack_id = exported
+    answer(config, pack_id)
+    path = config.answers / f"{pack_id}.json"
+    path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
+    assert packs.import_answers(config, "judge_fit", "2026-12-26").accepted == 3
+
+
+@pytest.mark.parametrize("where", ["item id", "inside an answer"])
+def test_a_name_given_twice_refuses_the_whole_file(
+    exported: tuple[Settings, str], where: str
+) -> None:
+    config, pack_id = exported
+    answer(config, pack_id)
+    path = config.answers / f"{pack_id}.json"
+    old, new = (
+        ('"i02"', '"i01"') if where == "item id" else ('"grade": 2', '"grade": 0, "grade": 2')
+    )
+    path.write_text(path.read_text().replace(old, new, 1))
+    report = packs.import_answers(config, "judge_fit", "2026-12-26")
+    assert report.accepted == 0 and len(report.rejected) == 3
+    name = "i01" if where == "item id" else "grade"
+    assert {r.reason for r in report.rejected} == {f"given twice in {pack_id}: {name}"}
+
+
+def test_an_item_that_the_pack_does_not_hold_refuses_the_whole_file(
+    exported: tuple[Settings, str],
+) -> None:
+    config, pack_id = exported
+    answers = dict.fromkeys(("i00", "i01", "i02", "i03"), GOOD)
+    write_answers(config, pack_id, "judge-run-0001", answers)
+    report = packs.import_answers(config, "judge_fit", "2026-12-26")
+    assert report.accepted == 0
+    assert {r.reason for r in report.rejected} == {f"not an item of {pack_id}: i00"}
+
+
+def test_windows_uses_its_own_lock_and_waits_for_it(
+    config: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = []
+
+    def locking(handle: int, mode: str, size: int) -> None:
+        calls.append((mode, size))
+        if calls == [("lock", 1)]:  # what Windows says after ten seconds of waiting
+            raise OSError(errno.EDEADLK, "Resource deadlock avoided")
+
+    fake = types.SimpleNamespace(locking=locking, LK_LOCK="lock", LK_UNLCK="unlock")
+    monkeypatch.setitem(sys.modules, "msvcrt", fake)
+    monkeypatch.setitem(sys.modules, "fcntl", None)  # importing it fails, as it does there
+    monkeypatch.setattr(sys, "platform", "win32")
+    with pytest.raises(ZeroDivisionError), packs.only_one(config):
+        assert calls == [("lock", 1), ("lock", 1)]
+        raise ZeroDivisionError
+    assert calls[2:] == [("unlock", 1)]
+
+    fake.locking = lambda *args: (_ for _ in ()).throw(OSError(errno.EBADF, "bad file"))
+    with pytest.raises(OSError, match="bad file"), packs.only_one(config):
+        pass

@@ -10,16 +10,21 @@ and one manifest row per pack, saying which blocks and hashes the pack held.
 
 from __future__ import annotations
 
+import errno
 import json
+import random
 import re
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+import sys
+from collections import Counter
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Final, cast
+from typing import IO, Any, Final, cast
 
 from morning_read.model_client import (
     CANARY_PATTERN,
+    SEED,
     TASKS,
     AnswerFile,
     DuplicateKey,
@@ -33,16 +38,21 @@ from morning_read.model_client import (
     Task,
     TaskSpec,
     canonical_json,
+    check_blocks,
     fixture_key,
     hash_text,
     load_prompt,
     read_jsonl,
     write_file,
 )
-from morning_read.text import find_quote, person_turn, repeats_words, span_problem
+from morning_read.model_client import WrongBlocks as WrongBlocks
+from morning_read.model_client import WrongRefs as WrongRefs
+from morning_read.text import count_words, find_quote, person_turn, repeats_words, span_problem
 
 MAX_TRIES: Final = 3
 """The first pack and at most two more. After that an item counts as unlabelled."""
+MAX_SKILL_WORDS: Final = 4
+"""A skill read from a posting is a name. A longer text is a phrase of the posting."""
 
 # The same for every pack. Prompt versions do not cover it, so a test pins its hash.
 FRAME: Final = """
@@ -64,14 +74,6 @@ Write one JSON file to the answer path you were given:
 with one ANSWER for every "item_id", each matching "answer_schema".
 """
 FRAME_SHA256: Final = "bc095f1a0d1d15ccd756791cf999c213c472605d34524e4adcd86d32f53e25ad"
-
-
-class WrongBlocks(ValueError):
-    """An item does not hold exactly the blocks its task may see."""
-
-
-class WrongRefs(ValueError):
-    """A block's text matches none of the item's hashes, so an old answer could replay for it."""
 
 
 class CanaryLeak(ValueError):
@@ -208,13 +210,7 @@ def _group_order(group: int | None) -> tuple[bool, int]:
 
 
 def _check_item(task: str, item: WorkItem) -> None:
-    spec = TASKS[task]
-    if set(item.blocks) != set(spec.blocks):
-        raise WrongBlocks(f"{task} takes {sorted(spec.blocks)}, got {sorted(item.blocks)}")
-    refs = set(item.input_refs.values())
-    for name, text in sorted(item.blocks.items()):
-        if hash_text(text) not in refs:
-            raise WrongRefs(f"{task}: input_refs has no hash of the block {name}")
+    check_blocks(task, item.blocks, item.input_refs)
     if item.group is not None and item.group < 1:
         raise ValueError(f"group must be 1 or more, not {item.group}")
     if item.replicate < 0:
@@ -251,7 +247,8 @@ def _sort_work(
     # Items share a pack only if they share the common blocks and the repeat number. That gives
     # one person per judge pack, and keeps two reads of the same item with different agents.
     # Where a task mixes groups, a pack keeps the builder's order, because a group standing first
-    # or alone would show which pairs are planted. Bundles go out by their lowest group.
+    # or alone would show which pairs are planted. Its packs are numbered in a random order; those
+    # of other tasks go out by their lowest group.
     bundles: dict[tuple[Any, ...], list[str]] = {}
     for key in eligible:
         item = everything[key]
@@ -265,6 +262,10 @@ def _sort_work(
             keys.sort(key=given.__getitem__)
     size = spec.items_per_pack
     packs = [keys[i : i + size] for keys in bundles.values() for i in range(0, len(keys), size)]
+    if spec.mix_groups:
+        # The cap has been applied, so the order no longer decides what is judged. In group order
+        # the lowest numbers would be the planted packs (EVAL_PLAN 2.3).
+        random.Random(SEED).shuffle(packs)
     return _Work(everything, eligible, done, waiting, spent, packs)
 
 
@@ -351,10 +352,33 @@ def only_one(settings: Settings) -> Iterator[None]:
 
     The system drops the lock when the process ends, so a crash never leaves it behind.
     """
-    import fcntl  # not on Windows; imported here so that the other commands still run there
-
     settings.work.mkdir(parents=True, exist_ok=True)
-    with (settings.work / "packs.lock").open("w") as file:
+    with (settings.work / "packs.lock").open("a") as file, _locked(file):
+        yield
+
+
+@contextmanager
+def _locked(file: IO[str]) -> Iterator[None]:
+    """Wait for the lock of an open file. Windows and the other systems have a module each."""
+    if sys.platform == "win32":
+        import msvcrt
+
+        file.seek(0)
+        while True:
+            try:
+                msvcrt.locking(file.fileno(), msvcrt.LK_LOCK, 1)
+                break
+            except OSError as error:  # it gives up after ten seconds; the other may need longer
+                if error.errno != errno.EDEADLK:
+                    raise
+        try:
+            yield
+        finally:
+            file.seek(0)
+            msvcrt.locking(file.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+
         fcntl.flock(file, fcntl.LOCK_EX)
         yield
 
@@ -437,23 +461,33 @@ class ImportReport:
     rejected: list[Rejection] = field(default_factory=list)
 
 
-def import_answers(settings: Settings, task: str, today: str) -> ImportReport:
+def import_answers(
+    settings: Settings, task: str, today: str, close: Collection[str] = ()
+) -> ImportReport:
     """Check every finished answer file of a task and store what passes.
 
     Work is saved pack by pack, so an interruption loses at most the pack in hand. A file that is
-    not JSON yet is reported and left alone: its agent may still be writing it.
+    not JSON yet is reported and left alone: its agent may still be writing it. The packs named in
+    `close` have no agent any more: if their file is missing or not JSON, every item is rejected
+    and goes back out under the usual retry rule. A readable file is imported as always.
     """
     _spec_name(task)
     with only_one(settings):
-        return _import(settings, task, today)
+        return _import(settings, task, today, set(close))
 
 
-def _import(settings: Settings, task: str, today: str) -> ImportReport:
+def _import(settings: Settings, task: str, today: str, close: set[str]) -> ImportReport:
     spec = TASKS[_spec_name(task)]
     report, state = ImportReport(task), _State.load(settings)
     store = FixtureStore(settings.fixtures)
     known = {m["pack_id"]: m for m in _maps(settings)}
-    for path in sorted(settings.answers.glob("*.json")):
+    for pack_id in sorted(close):
+        if pack_id not in known or known[pack_id]["task"] != task:
+            raise ValueError(f"{task} has no pack {pack_id} to close")
+        if pack_id in state.imported:
+            raise ValueError(f"{pack_id} is closed already")
+    paths = {*settings.answers.glob("*.json"), *(settings.answers / f"{x}.json" for x in close)}
+    for path in sorted(paths):
         mapping = known.get(path.stem)
         if mapping is None:
             report.rejected.append(Rejection(path.stem, None, "unknown pack id"))
@@ -461,14 +495,18 @@ def _import(settings: Settings, task: str, today: str) -> ImportReport:
         if mapping["task"] != task or path.stem in state.imported:
             continue
         pack = Pack.model_validate_json((settings.packs / path.name).read_text("utf-8"))
+        answers: dict[str, Any] = {}
         try:
-            content = json.loads(path.read_text("utf-8"))
-        except ValueError:
-            reason = "the answer file is not complete JSON; the pack is still open"
-            report.rejected.append(Rejection(pack.pack_id, None, reason))
-            continue
+            content, twice = _read_answers(path)
+        except (ValueError, FileNotFoundError):
+            if pack.pack_id not in close:
+                reason = "the answer file is not complete JSON; the pack is still open"
+                report.rejected.append(Rejection(pack.pack_id, None, reason))
+                continue
+            problem: str | None = "closed without a readable answer file"
+        else:
+            problem, answers = _open_answers(content, twice, pack, mapping)
         row = _manifest_row(settings, spec, pack, mapping)  # may refuse, so before any storing
-        problem, answers = _open_answers(content, pack, mapping)
         for item in pack.items:
             place = mapping["items"].get(item.item_id)
             if place is None:
@@ -491,8 +529,21 @@ def _import(settings: Settings, task: str, today: str) -> ImportReport:
     return report
 
 
+def _read_answers(path: Path) -> tuple[Any, list[str]]:
+    """The content of an answer file, and every name that stands twice in one of its objects."""
+    twice: list[str] = []
+
+    def once(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        twice.extend(name for name, n in Counter(name for name, _ in pairs).items() if n > 1)
+        return dict(pairs)
+
+    # Some Windows tools put an invisible mark at the start of a file; "utf-8-sig" drops it.
+    content = json.loads(path.read_text("utf-8-sig"), object_pairs_hook=once)
+    return content, sorted(set(twice))
+
+
 def _open_answers(
-    content: Any, pack: Pack, mapping: Mapping[str, Any]
+    content: Any, twice: list[str], pack: Pack, mapping: Mapping[str, Any]
 ) -> tuple[str | None, dict[str, Any]]:
     """The answers in a file, or the reason none of them can be used."""
     if _request_hash(pack) != mapping["request_hash"]:
@@ -505,7 +556,17 @@ def _open_answers(
         return f"pack_id is not {pack.pack_id}", {}
     if file.agent_run_id != mapping["agent_run_id"]:
         return f"agent_run_id is not {mapping['agent_run_id']}", {}
+    # In both cases an answer may stand under the wrong item, so none of the file is used.
+    if twice:
+        return f"given twice in {pack.pack_id}: {_names(twice)}", {}
+    unknown = sorted(file.answers.keys() - {item.item_id for item in pack.items})
+    if unknown:
+        return f"not an item of {pack.pack_id}: {_names(unknown)}", {}
     return None, file.answers
+
+
+def _names(names: list[str]) -> str:
+    return ", ".join(name[:20] for name in names[:5])
 
 
 def _first_line(error: Exception) -> str:
@@ -541,10 +602,15 @@ def to_stored(task: str, answer: Record, quote_text: str | None) -> Record:
         if not isinstance(value, dict):
             return value
         own_words(value, "condition")
+        if value.get("name") == "skills" and TASKS[task].quote_block == "posting_text":
+            for skill in value["value"] or ():
+                if len(skill.split()) > MAX_SKILL_WORDS:
+                    raise AnswerRejected(f"a skill has more than {MAX_SKILL_WORDS} words")
+                own_words({"skill": skill}, "skill")
         row = {name: convert(entry) for name, entry in value.items() if name != "quote"}
         if "quote" in value:
             turn = value.get("turn") if task == "read_person" else None
-            row["quote_ref"] = _locate(value["quote"], quote_text, turn)
+            row["quote_ref"] = _locate(value["quote"], quote_text, TASKS[task].quote_words, turn)
         return row
 
     row = answer.row()
@@ -552,8 +618,10 @@ def to_stored(task: str, answer: Record, quote_text: str | None) -> Record:
     return TASKS[task].stored_model.model_validate(convert(row))
 
 
-def _locate(quote: str | None, text: str | None, turn: int | None = None) -> dict[str, Any] | None:
-    """Where a quote stands. With `turn`, it must stand in that turn, said by the person."""
+def _locate(
+    quote: str | None, text: str | None, least: int, turn: int | None = None
+) -> dict[str, Any] | None:
+    """Where a quote stands. It holds at least `least` whole words. With `turn`, it must stand in that turn, said by the person."""
     if quote is None:
         return None
     ref = find_quote(text or "", quote)
@@ -562,6 +630,8 @@ def _locate(quote: str | None, text: str | None, turn: int | None = None) -> dic
     problem = span_problem(text[ref.start : ref.end])
     if problem:
         raise AnswerRejected(f"quote is too long: {problem}")
+    if count_words(text[ref.start : ref.end]) < least:
+        raise AnswerRejected(f"quote is too short: fewer whole words than {least}")
     if turn is not None:
         said = person_turn(text, turn)
         own = find_quote(text[said[0] : said[1]], quote) if said else None
@@ -620,6 +690,68 @@ def _add_to_manifest(settings: Settings, row: dict[str, Any]) -> None:
     rows = {old["pack_id"]: old for old in read_jsonl(settings.manifest)}
     rows[row["pack_id"]] = row
     write_file(settings.manifest, "".join(canonical_json(rows[k]) + "\n" for k in sorted(rows)))
+
+
+# --------------------------------------------------------------------------------------
+# Stored quotes that are shorter than import allows now
+# --------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class QuoteCount:
+    task: str
+    answers: int
+    quotes: int
+    """Quotes whose text could be read."""
+    short: int
+    """Quotes with too few whole words."""
+    short_answers: int
+    """Answers that hold one, and would be rejected today."""
+    unread: int
+    """Answers whose text is not in the work folder, so their quotes could not be counted."""
+
+
+def short_quotes(settings: Settings) -> list[QuoteCount]:
+    """Count stored answers that the shortest-quote rule would refuse. Changes nothing.
+
+    The rule came on 25 December 2026 and binds from then on (docs/DATA.md section 7). A stored
+    quote is only a place in the text, so the text must still be in `work/items/`.
+    """
+    store, counts = FixtureStore(settings.fixtures), []
+    for task, spec in sorted(TASKS.items()):
+        if spec.quote_block is None:
+            continue
+        items = read_jsonl(settings.work_items / f"{task}.jsonl")
+        texts = {
+            hash_text(row["blocks"][spec.quote_block]): row["blocks"][spec.quote_block]
+            for row in items
+        }
+        words, unread, rows = [], 0, store.rows(task)
+        for row in rows:
+            text = next((texts[ref] for ref in row.input_refs.values() if ref in texts), None)
+            if text is None:
+                unread += 1
+            else:
+                refs = _quote_refs(row.response)
+                words.append([count_words(text[ref["start"] : ref["end"]]) for ref in refs])
+        short = [sum(n < spec.quote_words for n in found) for found in words]
+        quotes = sum(map(len, words))
+        counts.append(
+            QuoteCount(task, len(rows), quotes, sum(short), sum(n > 0 for n in short), unread)
+        )
+    return counts
+
+
+def _quote_refs(value: Any) -> Iterator[dict[str, Any]]:
+    """Every quote reference in a stored answer."""
+    if isinstance(value, dict):
+        if isinstance(value.get("quote_ref"), dict):
+            yield value["quote_ref"]
+        for child in value.values():
+            yield from _quote_refs(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from _quote_refs(child)
 
 
 # --------------------------------------------------------------------------------------

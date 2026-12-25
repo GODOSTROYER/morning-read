@@ -30,6 +30,7 @@ __all__ = [
     "PlaceMention",
     "TitleFamilies",
     "canonical_text",
+    "count_words",
     "find_quote",
     "load_colleges",
     "person_text",
@@ -105,6 +106,14 @@ def _cuts(text: str, at: int) -> bool:
     if after in ".,":  # "4|.5", "12|,000"
         return before.isdigit() and text[at + 1 : at + 2].isdigit()
     return before in ".," and after.isdigit() and text[max(0, at - 2) : at - 1].isdigit()
+
+
+def count_words(text: str) -> int:
+    """How many whole words and numbers a text holds, by the same rule as `find_quote`.
+
+    A letter of a script written without spaces counts as a word of its own.
+    """
+    return sum(char.isalnum() and not _cuts(text, at) for at, char in enumerate(text))
 
 
 def _whole(text: str, wanted: str) -> Iterator[int]:

@@ -104,3 +104,17 @@ def test_the_newest_locked_version_is_the_default(root: Path) -> None:
         (root / "prompts" / f"judge_fit@{version}.md").write_text(f"Grade {version}.")
         run("prompts", "lock", f"judge_fit@{version}")
     assert cli.newest_prompt(load_settings(), "judge_fit") == "judge_fit@10"
+
+
+def test_a_pack_is_closed_from_the_command_line(root: Path) -> None:
+    (root / "prompts" / "read_person@1.md").write_text("Read the person.")
+    run("prompts", "lock", "read_person@1")
+    text = "I will not work onsite."
+    item = packs.WorkItem({"person_text": text}, {"person": hash_text(text)})
+    packs.write_items(load_settings(), "read_person", [item])
+    run("packs", "export", "--task", "read_person")
+    command = ("packs", "import", "--task", "read_person", "--close")
+    assert "rejected: 1" in run(*command, "system-reader-0001")
+    assert "closed already" in run(*command, "system-reader-0001", code=2)
+    assert "system-reader-0002" in run("packs", "export", "--task", "read_person")
+    assert "read_person" in run("packs", "short-quotes")

@@ -18,7 +18,7 @@ from typing import Any, Final, Protocol, cast
 
 from pydantic import BaseModel, ValidationError
 
-from morning_read.config import Settings, load_settings
+from morning_read.config import SEED, Settings, load_settings
 from morning_read.schemas import (
     CANARY_PATTERN,
     AdjudicateAnswer,
@@ -27,6 +27,7 @@ from morning_read.schemas import (
     Fixture,
     JudgeGrade,
     JudgeGradeStored,
+    LiveFixture,
     ManifestRow,
     MessageEventStored,
     Pack,
@@ -55,6 +56,7 @@ from morning_read.schemas import (
 # `packs` may import only this module and `text`, so the shared names it needs are listed here.
 __all__ = [
     "CANARY_PATTERN",
+    "SEED",
     "TASKS",
     "AnswerFile",
     "DuplicateKey",
@@ -82,7 +84,10 @@ __all__ = [
     "Settings",
     "Task",
     "TaskSpec",
+    "WrongBlocks",
+    "WrongRefs",
     "canonical_json",
+    "check_blocks",
     "fixture_key",
     "hash_text",
     "load_prompt",
@@ -123,6 +128,8 @@ class TaskSpec:
     mix_groups: bool = False
     """Whether items of different priority groups may share a pack."""
     schema_version: int = 1
+    quote_words: int = 1
+    """The fewest whole words a quote may have (docs/DATA.md section 7)."""
 
     @property
     def model_role(self) -> str:
@@ -227,8 +234,28 @@ TASKS: Final[Mapping[str, TaskSpec]] = {
         effort="medium",
         cap=4000,
         mix_groups=True,
+        quote_words=3,
     ),
 }
+
+
+class WrongBlocks(ValueError):
+    """A request does not hold exactly the blocks its task may see."""
+
+
+class WrongRefs(ValueError):
+    """A block's text matches none of the request's hashes, so an old answer could replay for it."""
+
+
+def check_blocks(task: str, blocks: Mapping[str, str], input_refs: Mapping[str, str]) -> None:
+    """Refuse a request unless it holds its task's blocks and each one is part of its key."""
+    allowed = TASKS[task].blocks
+    if set(blocks) != set(allowed):
+        raise WrongBlocks(f"{task} takes {sorted(allowed)}, got {sorted(blocks)}")
+    refs = set(input_refs.values())
+    for name, text in sorted(blocks.items()):
+        if hash_text(text) not in refs:
+            raise WrongRefs(f"{task}: input_refs has no hash of the block {name}")
 
 
 # --------------------------------------------------------------------------------------
@@ -255,9 +282,20 @@ def fixture_key(
     """The key of one request. It is built from hashes, so it needs no raw text.
 
     Every block of the request needs a hash in `input_refs`, or an old answer would replay for a
-    new question. `packs` checks this for each item.
+    new question. `check_blocks` sees to that when an answer is recorded or asked for live.
     """
     spec = TASKS[task]
+    return _key(task, prompt_version, spec.schema_version, spec.model_role, input_refs, replicate)
+
+
+def _key(
+    task: str,
+    prompt_version: str,
+    schema_version: int,
+    model_role: str,
+    input_refs: Mapping[str, str],
+    replicate: int,
+) -> str:
     for name, ref in input_refs.items():
         if not _HASH.fullmatch(ref):
             raise ValueError(f"input_refs[{name!r}] must be a sha256: hash, never raw text")
@@ -266,8 +304,8 @@ def fixture_key(
     request = {
         "task": task,
         "prompt_version": prompt_version,
-        "schema_version": spec.schema_version,
-        "model_role": spec.model_role,
+        "schema_version": schema_version,
+        "model_role": model_role,
         "input_refs": dict(input_refs),
         "replicate": replicate,
     }
@@ -305,7 +343,15 @@ class DuplicateKey(ValueError):
 
 
 def _check_key(row: Fixture) -> None:
-    expected = fixture_key(row.task, row.prompt_version, row.input_refs, row.replicate)
+    # From the version and role in the row: a task's version may have moved on since.
+    expected = _key(
+        row.task,
+        row.prompt_version,
+        row.schema_version,
+        row.model_role,
+        row.input_refs,
+        row.replicate,
+    )
     if row.key != expected:
         raise ValueError(f"key {row.key} does not match its inputs ({expected})")
 
@@ -313,8 +359,9 @@ def _check_key(row: Fixture) -> None:
 class FixtureStore:
     """Recorded answers under one folder: `{task}/{first hex digit of the key}.jsonl`."""
 
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, kind: type[Fixture] = Fixture) -> None:
         self.root = root
+        self._kind = kind
         self._files: dict[Path, dict[str, Fixture]] = {}
 
     def _path(self, task: str, key: str) -> Path:
@@ -325,7 +372,7 @@ class FixtureStore:
         if path not in self._files:
             found: dict[str, Fixture] = {}
             for line in read_jsonl(path):
-                row = Fixture.model_validate(line)
+                row = self._kind.model_validate(line)
                 _check_key(row)
                 if self._path(row.task, row.key) != path:
                     raise ValueError(f"key {row.key} of {row.task} is in the wrong file: {path}")
@@ -368,6 +415,13 @@ class FixtureStore:
                 lines = [canonical_json(merged[key].row()) + "\n" for key in sorted(merged)]
                 write_file(path, "".join(lines))
                 self._files[path] = merged
+
+    def drop(self, task: str, key: str) -> None:
+        """Take one answer out. Only live mode does this, never a committed fixture."""
+        path = self._path(task, key)
+        kept = {k: row for k, row in self._load(path).items() if k != key}
+        write_file(path, "".join(canonical_json(kept[k].row()) + "\n" for k in sorted(kept)))
+        self._files[path] = kept
 
 
 # --------------------------------------------------------------------------------------
@@ -507,6 +561,8 @@ class ReplayClient:
 class LiveInputs:
     """What live mode needs to know about the raw text behind a request."""
 
+    blocks: Mapping[str, str]
+    """The exact text of every block of the request, by name. Each must be part of the key."""
     hashes: Mapping[str, str]
     """Hashes recomputed now from the raw text, under the names used in `input_refs`."""
     quote_text: str | None
@@ -531,7 +587,7 @@ class LiveClient:
         self._load_inputs = load_inputs
         self._to_stored = to_stored
         self._today = today
-        self._store = FixtureStore(settings.live)
+        self._store = FixtureStore(settings.live, LiveFixture)
 
     def complete(
         self,
@@ -547,20 +603,23 @@ class LiveClient:
             raise ModeError(f"{task} runs only when fixtures are recorded")
         load_prompt(self._settings.prompts, prompt_version)
         key = fixture_key(task, prompt_version, input_refs, replicate)
-        done = self._store.find(task, key)
-        if done is not None:
-            return _result(spec, done)
-
         inputs = self._load_inputs(task, input_refs)
         for name, ref in input_refs.items():
             if inputs.hashes.get(name) != ref:
                 raise InputChanged(f"raw text for {name} does not match {ref}")
+        check_blocks(task, inputs.blocks, input_refs)
+        done = self._store.find(task, key)
+        if done is not None:
+            asked = (done.target_model, cast(LiveFixture, done).effort)
+            if asked == (spec.target_model, spec.effort):
+                return _result(spec, done)
+
         answer, usage = self._ask(spec, schema, render(), task, key)
         try:
             stored = self._to_stored(task, answer, inputs.quote_text)
         except ValueError as error:
-            raise self._failure(task, key, "invalid_answer") from error
-        fixture = Fixture(
+            raise self._failure(spec, task, key, "invalid_answer", usage) from error
+        fixture = LiveFixture(
             key=key,
             task=cast(Task, task),
             prompt_version=prompt_version,
@@ -574,7 +633,11 @@ class LiveClient:
             pack_id=None,
             response=stored.row(),
             usage=usage,
+            effort=spec.effort,
         )
+        if done is not None:  # by another model or effort; it was paid for, so it is kept aside
+            self._append("replaced.jsonl", done.row())
+            self._store.drop(task, key)
         self._store.add([fixture])
         return _result(spec, fixture)
 
@@ -603,25 +666,50 @@ class LiveClient:
                 output_format=schema,
             )
         except ValidationError as error:
-            stop = arrived[-1].json().get("stop_reason") if arrived else None
+            body = arrived[-1].json() if arrived else {}
+            stop = body.get("stop_reason")
             reason = "invalid_answer" if stop in (None, "end_turn") else str(stop)
-            raise self._failure(task, key, reason) from error
-        if reply.stop_reason != "end_turn":
-            raise self._failure(task, key, str(reply.stop_reason))
-        if reply.parsed_output is None:
-            raise self._failure(task, key, "empty_answer")
+            raise self._failure(spec, task, key, reason, _usage(body.get("usage"))) from error
         usage = Usage(
             input_tokens=reply.usage.input_tokens, output_tokens=reply.usage.output_tokens
         )
+        if reply.stop_reason != "end_turn":
+            raise self._failure(spec, task, key, str(reply.stop_reason), usage)
+        if reply.parsed_output is None:
+            raise self._failure(spec, task, key, "empty_answer", usage)
         return reply.parsed_output, usage
 
-    def _failure(self, task: str, key: str, reason: str) -> LiveFailure:
-        path = self._settings.live / "failures.jsonl"
-        row = {"at": self._today, "key": key, "reason": reason, "task": task}
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as file:
-            file.write(canonical_json(row) + "\n")
+    def _failure(
+        self, spec: TaskSpec, task: str, key: str, reason: str, usage: Usage | None
+    ) -> LiveFailure:
+        """Record a call that gave no usable answer. It is paid for all the same."""
+        row = {
+            "at": self._today,
+            "effort": spec.effort,
+            "key": key,
+            "reason": reason,
+            "target_model": spec.target_model,
+            "task": task,
+            "usage": usage.row() if usage else None,
+        }
+        self._append("failures.jsonl", row)
         return LiveFailure(f"{task} {key}: {reason}")
+
+    def _append(self, name: str, row: Mapping[str, Any]) -> None:
+        path = self._settings.live / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8", newline="\n") as file:
+            file.write(canonical_json(row) + "\n")
+
+
+def _usage(raw: Any) -> Usage | None:
+    """The token counts of a raw reply, or None if it holds none."""
+    if not isinstance(raw, Mapping):
+        return None
+    try:
+        return Usage(input_tokens=raw["input_tokens"], output_tokens=raw["output_tokens"])
+    except (KeyError, ValidationError):
+        return None
 
 
 def make_client(

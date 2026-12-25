@@ -18,8 +18,13 @@ import pytest
 SRC = Path(__file__).resolve().parents[3] / "src"
 PACKAGE = "morning_read"
 WEB_MAY_NOT_REACH = ("model_client", "packs", "capture", "fields.read", "prefs.read")
-# Names of the sealed answers. No file of the package may hold one, not even in a comment.
-SEALED = ("truth", "cards.jsonl", "wide.jsonl", "tables.yaml")
+# Names of the sealed answers. No file of the package may hold one, not even in a comment. The one
+# exception is the English phrase "the truth", which pages need to say what an interval holds.
+SEALED = {
+    "truth": re.compile(r"(?<!\bthe )truth", re.I),
+    **{name: re.compile(re.escape(name), re.I) for name in ("cards.jsonl", "wide.jsonl")},
+    "tables.yaml": re.compile(r"tables\.yaml", re.I),
+}
 Graph = dict[str, set[str]]
 
 
@@ -150,7 +155,9 @@ def breaches(src: Path) -> list[str]:
             if re.search(r"evals\W{1,6}truth", text):
                 problems.append(f"{path.relative_to(src)} contains the path evals/truth")
             problems += [
-                f"{path.relative_to(src)} names {word}" for word in SEALED if word in text.lower()
+                f"{path.relative_to(src)} names {name}"
+                for name, pattern in SEALED.items()
+                if pattern.search(text)
             ]
     return problems
 
@@ -180,6 +187,7 @@ def plant(tmp_path: Path, files: dict[str, str]) -> Path:
 
 def test_plain_words_about_evals_pass(tmp_path: Path) -> None:
     text = '"""Nothing here imports evals. The evals score it."""\nHELP = "see evals"\nRULE = "evals/verdict_rule.yaml"\n'
+    text += 'NOTE = "intervals that hold the truth"\n'
     assert breaches(plant(tmp_path, {"risk.py": text})) == []
 
 
@@ -195,6 +203,7 @@ def test_a_clean_tree_passes(tmp_path: Path) -> None:
         ({"risk.py": "P = 'evals/truth/cards.jsonl'\n"}, "contains the path evals/truth"),
         ({"risk.py": "P = root / 'evals' / 'truth'\n"}, "contains the path evals/truth"),
         ({"risk.py": "P = root / 'evals'\nQ = P / ('tr' 'uth')\nR = P / 'Truth'\n"}, "names truth"),
+        ({"risk.py": "for path in root.glob('*/truth/*'): pass\n"}, "names truth"),
         ({"risk.py": "FOUND = root.rglob('cards.jsonl')\n"}, "names cards.jsonl"),
         ({"risk.py": "FOUND = root.rglob('wide.jsonl')\n"}, "names wide.jsonl"),
         ({"web/page.html": "<a href='tables.yaml'>"}, "names tables.yaml"),

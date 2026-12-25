@@ -1,5 +1,6 @@
 """Fixture keys, replay, the prompt lock, modes, and live mode without any network."""
 
+import dataclasses
 import json
 import sys
 import types
@@ -15,11 +16,23 @@ from hypothesis import strategies as st
 from morning_read import model_client as mc
 from morning_read import packs
 from morning_read.config import Settings, load_settings
-from morning_read.schemas import Fixture, JudgeGrade, JudgeGradeStored, ReadPostingAnswer
+from morning_read.schemas import (
+    RECORDED_FAMILY,
+    Fixture,
+    JudgeGrade,
+    JudgeGradeStored,
+    ReadPostingAnswer,
+)
 
 REPO = Path(__file__).resolve().parents[3]
 PERSON, POSTING = "I want hybrid work in Bengaluru.", "A hybrid role in Bengaluru."
-REFS = {"person": mc.hash_text(PERSON), "posting": mc.hash_text(POSTING)}
+POLICY = "Grade as a careful friend would."
+BLOCKS = {"person_text": PERSON, "posting_text": POSTING, "fit_policy": POLICY}
+REFS = {
+    "person": mc.hash_text(PERSON),
+    "posting": mc.hash_text(POSTING),
+    "fit_policy": mc.hash_text(POLICY),
+}
 
 
 def never() -> str:
@@ -208,6 +221,58 @@ def test_a_committed_row_edited_by_hand_is_refused(tmp_path: Path) -> None:
         store.get("judge_fit", fixture().key)
 
 
+def test_old_answers_stay_readable_after_the_schema_version_moves_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old = fixture()
+    mc.FixtureStore(tmp_path).add([old])
+    newer = dataclasses.replace(mc.TASKS["judge_fit"], schema_version=2)
+    monkeypatch.setitem(mc.TASKS, "judge_fit", newer)  # type: ignore[arg-type]
+    store = mc.FixtureStore(tmp_path)
+    assert store.rows("judge_fit") == [old]
+    now = mc.fixture_key("judge_fit", "judge_fit@1", REFS)
+    assert now != old.key and store.find("judge_fit", now) is None
+    store.add([fixture(key=now, schema_version=2, why="The new form.")])
+    assert len(mc.FixtureStore(tmp_path).rows("judge_fit")) == 2
+
+
+@pytest.mark.parametrize("change", [{"schema_version": 2}, {"model_role": "adjudicator"}])
+def test_a_row_with_another_version_or_role_is_refused(
+    tmp_path: Path, change: dict[str, Any]
+) -> None:
+    store = damaged(tmp_path, {**fixture().row(), **change})
+    with pytest.raises(ValueError, match="does not match its inputs"):
+        store.get("judge_fit", fixture().key)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"usage": {"input_tokens": 1, "output_tokens": 1}},
+        {"target_model": "claude-haiku-5-5"},
+        {"target_model": None},
+    ],
+)
+def test_a_subagents_answer_claims_no_usage_and_no_other_model(change: dict[str, Any]) -> None:
+    with pytest.raises(ValueError, match=r"usage is null|not the model|needs its target_model"):
+        fixture(**change)
+
+
+def test_a_writers_answer_names_no_model() -> None:
+    row = {**fixture().row(), "task": "write_person", "model_role": "writer"}
+    with pytest.raises(ValueError, match="not the model"):
+        Fixture.model_validate(row)
+    Fixture.model_validate({**row, "target_model": None})
+
+
+def test_the_recorded_model_families_are_those_of_the_registry() -> None:
+    assert RECORDED_FAMILY.keys() == mc.TASKS.keys()
+    for task, spec in mc.TASKS.items():
+        family = RECORDED_FAMILY[task]  # type: ignore[index]
+        assert (spec.target_model or "").startswith(f"claude-{family}-" if family else "")
+        assert (family is None) == (spec.target_model is None)
+
+
 def test_a_committed_row_in_the_wrong_file_is_refused(tmp_path: Path) -> None:
     path = tmp_path / "judge_fit" / ("0.jsonl" if fixture().key[0] != "0" else "1.jsonl")
     path.parent.mkdir(parents=True)
@@ -346,7 +411,8 @@ class FakeSdk:
         def client(http_client: Any) -> Any:
             def parse(**request: Any) -> Any:
                 self.calls.append(request)
-                body = json.dumps({"stop_reason": self.stop_reason})
+                usage = {"input_tokens": 900, "output_tokens": 60}
+                body = json.dumps({"stop_reason": self.stop_reason, "usage": usage})
                 text = body if self.body_is_json else "<html>"
                 reply = types.SimpleNamespace(read=lambda: b"", json=lambda: json.loads(text))
                 for hook in http_client.event_hooks["response"]:
@@ -354,9 +420,10 @@ class FakeSdk:
                 parsed = None
                 if self.text is not None:
                     parsed = request["output_format"].model_validate_json(self.text)
-                usage = types.SimpleNamespace(input_tokens=900, output_tokens=60)
                 return types.SimpleNamespace(
-                    stop_reason=self.stop_reason, parsed_output=parsed, usage=usage
+                    stop_reason=self.stop_reason,
+                    parsed_output=parsed,
+                    usage=types.SimpleNamespace(**usage),
                 )
 
             return types.SimpleNamespace(messages=types.SimpleNamespace(parse=parse))
@@ -366,10 +433,17 @@ class FakeSdk:
         monkeypatch.setitem(sys.modules, "anthropic", module)
 
 
-GOOD = JudgeGrade(grade=2, cannot_tell=False, quote="hybrid", why="It suits.").model_dump_json()
+GOOD = JudgeGrade(
+    grade=2, cannot_tell=False, quote="A hybrid role", why="It suits."
+).model_dump_json()
 
 
-def live(root: Path, key: bool = True, hashes: Mapping[str, str] = REFS) -> mc.ModelClient:
+def live(
+    root: Path,
+    key: bool = True,
+    hashes: Mapping[str, str] = REFS,
+    blocks: Mapping[str, str] = BLOCKS,
+) -> mc.ModelClient:
     write_prompt(root / "prompts", "judge_fit@1", "Grade.")
     mc.lock_prompt(root / "prompts", "judge_fit@1")
     write_prompt(root / "prompts", "write_person@1", "Write.")
@@ -378,7 +452,9 @@ def live(root: Path, key: bool = True, hashes: Mapping[str, str] = REFS) -> mc.M
 
     return mc.make_client(
         settings(root, **env),
-        load_inputs=lambda task, refs: mc.LiveInputs(hashes=hashes, quote_text=POSTING),
+        load_inputs=lambda task, refs: mc.LiveInputs(
+            blocks=blocks, hashes=hashes, quote_text=POSTING
+        ),
         to_stored=packs.to_stored,
         today="2026-12-26",
     )
@@ -432,6 +508,76 @@ def test_an_unusable_reply_is_recorded_once_under_its_real_reason(
     assert failures(tmp_path) == [(fixture().key, reason)]
 
 
+@pytest.mark.parametrize(
+    ("text", "stop"),
+    [
+        (GOOD[:12], "max_tokens"),
+        (GOOD, "max_tokens"),
+        (None, "end_turn"),
+        (GOOD.replace("A hybrid role", "not in the text"), "end_turn"),
+    ],
+)
+def test_a_failed_call_keeps_what_it_cost(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str | None, stop: str
+) -> None:
+    FakeSdk(text, stop).install(monkeypatch)
+    with pytest.raises(mc.LiveFailure):
+        live(tmp_path).complete("judge_fit", "judge_fit@1", REFS, JudgeGrade, lambda: "PROMPT")
+    [row] = mc.read_jsonl(settings(tmp_path).live / "failures.jsonl")
+    assert row["usage"] == {"input_tokens": 900, "output_tokens": 60}
+    assert (row["target_model"], row["effort"]) == ("claude-opus-5-6", "medium")
+
+
+@pytest.mark.parametrize("change", [{"target_model": "claude-opus-6"}, {"effort": "high"}, {}])
+def test_a_stored_answer_is_reused_only_for_the_same_model_and_effort(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: dict[str, str]
+) -> None:
+    sdk = FakeSdk(GOOD)
+    sdk.install(monkeypatch)
+
+    def ask() -> mc.ModelResult:
+        client = live(tmp_path)
+        return client.complete("judge_fit", "judge_fit@1", REFS, JudgeGrade, lambda: "PROMPT")
+
+    first = ask()
+    monkeypatch.setitem(
+        mc.TASKS,  # type: ignore[arg-type]
+        "judge_fit",
+        dataclasses.replace(mc.TASKS["judge_fit"], **change),  # type: ignore[arg-type]
+    )
+    sdk.text = GOOD.replace("It suits.", "Another answer.")
+    second = ask()
+    assert second.key == first.key
+    assert len(sdk.calls) == (2 if change else 1)
+    assert (second.response != first.response) is bool(change)
+    assert ask().response == second.response  # the newer answer is the stored one now
+    assert len(sdk.calls) == (2 if change else 1)
+    kept = mc.read_jsonl(settings(tmp_path).live / "replaced.jsonl")
+    assert kept == ([first.fixture.row()] if change else [])
+
+
+def test_live_mode_refuses_a_request_whose_policy_is_not_in_its_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Otherwise the old answer would come back after the policy changed."""
+    sdk = FakeSdk(GOOD)
+    sdk.install(monkeypatch)
+    live(tmp_path).complete("judge_fit", "judge_fit@1", REFS, JudgeGrade, lambda: "PROMPT")
+    without = {name: ref for name, ref in REFS.items() if name != "fit_policy"}
+    changed = {**BLOCKS, "fit_policy": "Grade harder."}
+    for refs in (REFS, without):
+        with pytest.raises(mc.WrongRefs, match="fit_policy"):
+            live(tmp_path, blocks=changed).complete(
+                "judge_fit", "judge_fit@1", refs, JudgeGrade, lambda: "PROMPT"
+            )
+    missing = {name: text for name, text in BLOCKS.items() if name != "fit_policy"}
+    with pytest.raises(mc.WrongBlocks, match="fit_policy"):
+        live(tmp_path, blocks=missing).complete(
+            "judge_fit", "judge_fit@1", REFS, JudgeGrade, lambda: "PROMPT"
+        )
+    assert len(sdk.calls) == 1
+
+
 def failures(root: Path) -> list[tuple[str, str]]:
     rows = mc.read_jsonl(settings(root).live / "failures.jsonl")
     return [(row["key"], row["reason"]) for row in rows]
@@ -450,7 +596,7 @@ def test_a_reply_that_is_not_json_is_left_for_the_sdk_to_report(
 def test_an_answer_that_may_not_be_stored_is_a_recorded_failure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    FakeSdk(GOOD.replace("hybrid", "not in the text")).install(monkeypatch)
+    FakeSdk(GOOD.replace("A hybrid role", "not in the text")).install(monkeypatch)
     client = live(tmp_path)
     with pytest.raises(mc.LiveFailure, match="invalid_answer"):
         client.complete("judge_fit", "judge_fit@1", REFS, JudgeGrade, lambda: "PROMPT")
