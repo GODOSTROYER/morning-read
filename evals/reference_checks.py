@@ -60,7 +60,8 @@ PER_YEAR: Final[Mapping[str, int]] = {"year": 1, "month": 12}
 class Area:
     """Where a person could work on site, in the names of `data/cities.yaml`."""
 
-    cities: frozenset[str]
+    cities: frozenset[str] | None
+    """None when they only ruled cities out. Empty when no city is left."""
     ruled_out: frozenset[str]
     anywhere_at_home: bool
     """They would move and named no city: any place in the home country will do."""
@@ -170,11 +171,16 @@ def _area(state: PrefState, cities: Cities) -> Area | None:
     """The places the "what I know" panel shows, so a check cannot contradict it."""
     allowed = cities_allowed(state)
     if allowed is None:
-        return None
+        fact = state.facts.get("cities_ok")
+        if fact is None or not fact.ruled_out:
+            return None
+        return Area(None, _city_set(fact.ruled_out, cities), False, None)
     home = cities.resolve(state.get("home_city") or "")
+    ruled_out = _city_set(allowed.ruled_out, cities)
     return Area(
-        cities=frozenset(_city(name, cities) for name in allowed.cities),
-        ruled_out=frozenset(_city(name, cities) for name in allowed.ruled_out),
+        # Taken away again here, because the two lists may spell one city differently.
+        cities=_city_set(allowed.cities, cities) - ruled_out,
+        ruled_out=ruled_out,
         anywhere_at_home=allowed.any_in_country,
         home_country=home.country if home else None,
     )
@@ -215,12 +221,15 @@ def _judge_place(area: Area, place: Place, remote: bool, cities: Cities) -> Resu
     at_home = None if country is None or area.home_country is None else country == area.home_country
     if remote and at_home:
         return "pass"
-    if place.city:
-        city, listed = _city(place.city, cities), cities.resolve(place.city) is not None
-        if listed and city in area.cities:
-            return "pass"
-        if city in area.ruled_out or (listed and not area.anywhere_at_home):
-            return "fail"
+    city = _city(place.city, cities) if place.city else None
+    if area.cities is None:
+        return "fail" if city in area.ruled_out else "pass"
+    if city in area.cities:
+        return "pass"
+    if city in area.ruled_out or not (area.cities or area.anywhere_at_home):
+        return "fail"
+    if place.city and cities.resolve(place.city) and not area.anywhere_at_home:
+        return "fail"
     if at_home is False:
         return "fail"
     # A country alone, or a city that is not in the table and may be next to the person's own.
@@ -276,6 +285,10 @@ def check_company(excluded: frozenset[str], company: str | None) -> Result:
 # --------------------------------------------------------------------------------------
 # Names
 # --------------------------------------------------------------------------------------
+
+
+def _city_set(names: Iterable[str], cities: Cities) -> frozenset[str]:
+    return frozenset(_city(name, cities) for name in names)
 
 
 def _city(name: str, cities: Cities) -> str:

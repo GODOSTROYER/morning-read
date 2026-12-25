@@ -166,6 +166,12 @@ def test_a_card_is_read_through_the_same_places_as_a_conversation() -> None:
         assert score.card_limits(one, CITIES) == rc.state_limits(card_state(one, AT), CITIES)
 
 
+def test_a_card_city_outside_the_table_matches_itself() -> None:
+    who = card(home_city="Smallville", cities_ok=["Smallville"])
+    assert not label(who, posting(location=[place(None, "smallville")])).bad
+    assert label(who, posting(location=[place("India", "Pune")])).reasons == ("location",)
+
+
 def test_all_reasons_are_listed_in_a_fixed_order() -> None:
     job = posting("Paytm", work_mode="onsite", skills=SKILLS[2:6], experience_years=years((6, None)))  # fmt: skip
     assert label(card(), job) == score.CodeLabel(

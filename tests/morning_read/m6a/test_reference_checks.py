@@ -122,10 +122,9 @@ def test_an_ambiguous_remote_mode_is_not_remote() -> None:
 
 
 def test_the_persons_places_may_be_aliases_or_unlisted() -> None:
-    """A name that is not in the table never matches, even one written the same way."""
     assert checked(person(home_city="Bangalore"), location=[place("India", "Bengaluru")])["location"] == "pass"  # fmt: skip
     away = person(home_city="Smallville")
-    assert checked(away, location=[place(None, "smallville")])["location"] == "unknown"
+    assert checked(away, location=[place(None, " smallville ")])["location"] == "pass"
     # Without a known home country, no country can be called a different one.
     assert checked(away, location=[place("India", None)])["location"] == "unknown"
     assert checked(away, location=[place("India", None)], work_mode="remote")["location"] == "unknown"  # fmt: skip
@@ -198,6 +197,48 @@ def test_amendment_7_remote_beats_a_ruled_out_city() -> None:
     chennai = [place("India", "Chennai")]
     assert checked(someone, location=chennai, work_mode="remote")["location"] == "pass"
     assert checked(someone, location=chennai, work_mode="hybrid")["location"] == "fail"
+
+
+def test_amendment_8_names_are_compared_after_resolving_both_sides() -> None:
+    bengaluru = [place("India", "Bengaluru")]
+    blr = without("cities_ok", ["Bangalore"], cities_ok=["Bengaluru", "Pune"], home_city="Pune")
+    assert checked(blr, location=bengaluru)["location"] == "fail"
+    assert checked(blr, location=[place(None, "Poona")])["location"] == "pass"
+    town = without("cities_ok", ["Smallville"], home_city="Pune", relocation=True)
+    assert checked(town, location=[place("India", "SMALLVILLE")])["location"] == "fail"
+
+
+def test_amendment_9_only_ruled_out_cities_on_record() -> None:
+    someone = without("cities_ok", ["Bangalore"])
+    bengaluru, chennai = place("India", "Bengaluru"), place("India", "Chennai")
+    for places, expected in (
+        ([bengaluru], "fail"),
+        ([bengaluru, place(None, "blr")], "fail"),
+        ([bengaluru, chennai], "pass"),
+        ([chennai], "pass"),
+        ([place("India", None)], "pass"),
+        ([place(None, "Nowhereville")], "pass"),
+    ):
+        assert checked(someone, location=places)["location"] == expected
+    assert checked(someone)["location"] == "unknown"  # the city could be the one ruled out
+
+
+def test_amendment_10_an_empty_list_accepts_nothing() -> None:
+    for name, field, value in (
+        ("work_modes_ok", "work_mode", "remote"),
+        ("employment_types_ok", "employment_type", "full_time"),
+        ("role_families", "role_family", "software"),
+        ("cities_ok", "location", [place("India", "Pune")]),
+        ("cities_ok", "location", [place("India", None)]),
+        ("cities_ok", "location", [place(None, "Nowhereville")]),
+    ):
+        someone = person(**{name: []})
+        assert checked(someone, **{field: value})[field] == "fail"  # type: ignore[index]
+        assert checked(someone)[field] == "unknown"  # type: ignore[index]
+    # The one city they live in is also the one they ruled out, under another name.
+    nowhere = without("cities_ok", ["Poona"], home_city="Pune", relocation=False)
+    assert checked(nowhere, location=[place("India", None)])["location"] == "fail"
+    assert checked(nowhere, location=[place("India", None)], work_mode="remote")["location"] == "pass"  # fmt: skip
 
 
 # --------------------------------------------------------------------------------------

@@ -486,9 +486,10 @@ where they differ, and both implementations follow them.
   language models" are one skill, for both the minimum of 3 and the 30%.
 - **2026-12-25. When the person's home city is not in `data/cities.yaml`,** their home country is
   not known. A posting that names only a country is then `unknown`, and the remote rule cannot apply.
-  A posting city that is not in the table never matches, even when it is written the same way.
+- **2026-12-25. Only ruled-out cities on record and no stated location** gives `unknown`, as for the
+  other lists in amendment 2: the job could be in the city that was ruled out.
 - **2026-12-25. An empty accepted list is a list,** so nothing is in it and a stated value fails
-  (amendments 1 and 2). This replaces an earlier choice to let it pass. A person who excluded no
+  (amendment 10). This replaces an earlier choice to let it pass. A person who excluded no
   company passes that check even when the opening has no company name.
 - **2026-12-25. `score.py` reuses the rules of `reference_checks.py` on purpose,** so that a field
   has one meaning. The test that compares the two checks the wiring, not a second reading; the
