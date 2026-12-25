@@ -1,0 +1,40 @@
+name: r1
+
+# Builds the image, runs it with no network, and opens its pages in a real browser that sits in
+# the container's own network namespace, so neither of them can reach anything else.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r1-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - run: uv run playwright install --with-deps chromium
+      - run: docker build --build-arg MR_COMMIT=${{ github.sha }} -t morning-read .
+      - run: docker run --detach --name demo --network none morning-read
+      - name: Run the R1 tests against the container
+        run: |
+          pid=$(docker inspect --format '{{.State.Pid}}' demo)
+          for try in $(seq 60); do
+            sudo nsenter --target "$pid" --net curl -fsS http://127.0.0.1:8000/healthz && break
+            sleep 1
+          done
+          sudo nsenter --target "$pid" --net sudo --user "$USER" env "PATH=$PATH" "HOME=$HOME" \
+            MR_R1_URL=http://127.0.0.1:8000 MR_OFFLINE_CHECK=1 UV_OFFLINE=1 make r1
+      - if: always()
+        run: docker logs demo
