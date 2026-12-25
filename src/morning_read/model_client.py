@@ -1,0 +1,598 @@
+"""The only path to a model.
+
+`make_client(settings).complete(...)` answers from committed fixtures by default. A missing
+fixture is an error and never becomes a live call. Live mode is for the owner's machine: it
+writes to `work/live/` and leaves the committed fixtures alone.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Final, Protocol, cast
+
+from pydantic import BaseModel, ValidationError
+
+from morning_read.config import Settings, load_settings
+from morning_read.schemas import (
+    CANARY_PATTERN,
+    AdjudicateAnswer,
+    AdjudicateStored,
+    AnswerFile,
+    Fixture,
+    JudgeGrade,
+    JudgeGradeStored,
+    ManifestRow,
+    Pack,
+    PackItem,
+    PromptLockFile,
+    ReadMessageAnswer,
+    ReadMessageStored,
+    ReadPersonAnswer,
+    ReadPersonStored,
+    ReadPostingAnswer,
+    ReadPostingStored,
+    Record,
+    ReferenceReadAnswer,
+    ReferenceReadStored,
+    Role,
+    Task,
+    Usage,
+    WriteMessageAnswer,
+    WritePersonAnswer,
+    WritePlantedAnswer,
+)
+
+# `packs` may import only this module and `text`, so the shared names it needs are listed here.
+__all__ = [
+    "CANARY_PATTERN",
+    "TASKS",
+    "AnswerFile",
+    "DuplicateKey",
+    "Fixture",
+    "FixtureMissing",
+    "FixtureStore",
+    "InputChanged",
+    "LiveFailure",
+    "LiveInputs",
+    "ManifestRow",
+    "ModeError",
+    "ModelClient",
+    "ModelResult",
+    "Pack",
+    "PackItem",
+    "PromptChanged",
+    "Record",
+    "Role",
+    "Settings",
+    "Task",
+    "TaskSpec",
+    "canonical_json",
+    "fixture_key",
+    "hash_text",
+    "load_prompt",
+    "load_settings",
+    "lock_prompt",
+    "make_client",
+    "prompt_problems",
+    "read_jsonl",
+    "render_prompt",
+    "write_file",
+]
+
+
+# --------------------------------------------------------------------------------------
+# Tasks
+# --------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class TaskSpec:
+    """What one task may see, who answers it, and in what shape."""
+
+    role: Role
+    blocks: tuple[str, ...]
+    """Exactly these named blocks go into a request."""
+    shared: tuple[str, ...]
+    """Blocks that every item in a pack has in common."""
+    quote_block: str | None
+    """The block that quotes must come from."""
+    answer_model: type[Record]
+    """What the model returns for one item, with quotes."""
+    stored_model: type[Record]
+    """What a fixture holds, with quote references."""
+    items_per_pack: int
+    target_model: str | None = None
+    effort: str | None = None
+    cap: int | None = None
+    schema_version: int = 1
+
+    @property
+    def model_role(self) -> str:
+        return self.role
+
+
+_HAIKU, _SONNET, _OPUS = "claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"
+
+TASKS: Final[Mapping[str, TaskSpec]] = {
+    "write_person": TaskSpec(
+        role="writer",
+        blocks=("card", "style"),
+        shared=("style",),
+        quote_block=None,
+        answer_model=WritePersonAnswer,
+        stored_model=WritePersonAnswer,
+        items_per_pack=10,
+    ),
+    "read_person": TaskSpec(
+        role="system-reader",
+        blocks=("person_text",),
+        shared=(),
+        quote_block="person_text",
+        answer_model=ReadPersonAnswer,
+        stored_model=ReadPersonStored,
+        items_per_pack=20,
+        target_model=_SONNET,
+        effort="low",
+    ),
+    "write_message": TaskSpec(
+        role="writer",
+        blocks=("message_brief",),
+        shared=(),
+        quote_block=None,
+        answer_model=WriteMessageAnswer,
+        stored_model=WriteMessageAnswer,
+        items_per_pack=20,
+    ),
+    "read_message": TaskSpec(
+        role="system-reader",
+        blocks=("current_prefs", "message_text"),
+        shared=(),
+        quote_block="message_text",
+        answer_model=ReadMessageAnswer,
+        stored_model=ReadMessageStored,
+        items_per_pack=20,
+        target_model=_SONNET,
+        effort="low",
+    ),
+    "read_posting": TaskSpec(
+        role="system-reader",
+        blocks=("field_guide", "posting_text"),
+        shared=("field_guide",),
+        quote_block="posting_text",
+        answer_model=ReadPostingAnswer,
+        stored_model=ReadPostingStored,
+        items_per_pack=10,
+        target_model=_HAIKU,
+        effort="low",
+    ),
+    "reference_read": TaskSpec(
+        role="reference-reader",
+        blocks=("field_guide", "posting_text"),
+        shared=("field_guide",),
+        quote_block="posting_text",
+        answer_model=ReferenceReadAnswer,
+        stored_model=ReferenceReadStored,
+        items_per_pack=10,
+        target_model=_OPUS,
+        effort="medium",
+    ),
+    "adjudicate": TaskSpec(
+        role="adjudicator",
+        blocks=("field_guide", "posting_text", "read_a", "read_b"),
+        shared=("field_guide",),
+        quote_block="posting_text",
+        answer_model=AdjudicateAnswer,
+        stored_model=AdjudicateStored,
+        items_per_pack=20,
+        target_model=_OPUS,
+        effort="medium",
+    ),
+    "write_planted": TaskSpec(
+        role="planted-writer",
+        blocks=("planted_brief",),
+        shared=(),
+        quote_block=None,
+        answer_model=WritePlantedAnswer,
+        stored_model=WritePlantedAnswer,
+        items_per_pack=20,
+    ),
+    "judge_fit": TaskSpec(
+        role="judge",
+        blocks=("fit_policy", "person_text", "posting_text"),
+        shared=("fit_policy", "person_text"),
+        quote_block="posting_text",
+        answer_model=JudgeGrade,
+        stored_model=JudgeGradeStored,
+        items_per_pack=15,
+        target_model=_OPUS,
+        effort="medium",
+        cap=4000,
+    ),
+}
+
+
+# --------------------------------------------------------------------------------------
+# Hashes, keys and files
+# --------------------------------------------------------------------------------------
+
+_HASH: Final = re.compile(r"sha256:[0-9a-f]{64}")
+
+
+def canonical_json(value: Any) -> str:
+    """Sorted keys, no spaces, no escaping of non-ASCII text."""
+    return json.dumps(
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False
+    )
+
+
+def hash_text(text: str) -> str:
+    return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def fixture_key(
+    task: str, prompt_version: str, input_refs: Mapping[str, str], replicate: int = 0
+) -> str:
+    """The key of one request. It is built from hashes, so it needs no raw text.
+
+    Anything that changes the request but is not in the prompt template (a field guide, a fit
+    policy) needs its own hash in `input_refs`, or an old answer would replay for a new question.
+    """
+    spec = TASKS[task]
+    for name, ref in input_refs.items():
+        if not _HASH.fullmatch(ref):
+            raise ValueError(f"input_refs[{name!r}] must be a sha256: hash, never raw text")
+    if not input_refs:
+        raise ValueError("input_refs is empty")
+    request = {
+        "task": task,
+        "prompt_version": prompt_version,
+        "schema_version": spec.schema_version,
+        "model_role": spec.model_role,
+        "input_refs": dict(input_refs),
+        "replicate": replicate,
+    }
+    return hash_text(canonical_json(request)).removeprefix("sha256:")
+
+
+def read_jsonl(path: Path) -> list[Any]:
+    if not path.exists():
+        return []
+    # Not splitlines(): it also breaks on characters that JSON leaves unescaped inside strings.
+    return [json.loads(line) for line in path.read_text("utf-8").split("\n") if line]
+
+
+def write_file(path: Path, text: str) -> None:
+    """Replace a file in one step, so an interrupted run never leaves half of one."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(path.name + ".part")
+    part.write_text(text, encoding="utf-8", newline="\n")
+    os.replace(part, path)
+
+
+# --------------------------------------------------------------------------------------
+# Fixtures
+# --------------------------------------------------------------------------------------
+
+
+class FixtureMissing(LookupError):
+    def __init__(self, task: str, key: str) -> None:
+        super().__init__(f"no recorded answer for task {task}, key {key}")
+        self.task, self.key = task, key
+
+
+class DuplicateKey(ValueError):
+    """The same request already has a different answer."""
+
+
+class FixtureStore:
+    """Recorded answers under one folder: `{task}/{first hex digit of the key}.jsonl`."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self._files: dict[Path, dict[str, Fixture]] = {}
+
+    def _path(self, task: str, key: str) -> Path:
+        return self.root / task / f"{key[0]}.jsonl"
+
+    def _load(self, path: Path) -> dict[str, Fixture]:
+        if path not in self._files:
+            rows = [Fixture.model_validate(row) for row in read_jsonl(path)]
+            self._files[path] = {row.key: row for row in rows}
+        return self._files[path]
+
+    def find(self, task: str, key: str) -> Fixture | None:
+        return self._load(self._path(task, key)).get(key)
+
+    def get(self, task: str, key: str) -> Fixture:
+        found = self.find(task, key)
+        if found is None:
+            raise FixtureMissing(task, key)
+        return found
+
+    def add(self, fixtures: Iterable[Fixture]) -> None:
+        """Add answers. Nothing is written if any key already has a different response."""
+        new: dict[Path, dict[str, Fixture]] = {}
+        for row in fixtures:
+            expected = fixture_key(row.task, row.prompt_version, row.input_refs, row.replicate)
+            if row.key != expected:
+                raise ValueError(f"key {row.key} does not match its inputs ({expected})")
+            path = self._path(row.task, row.key)
+            batch = new.setdefault(path, {})
+            existing = batch.get(row.key) or self._load(path).get(row.key)
+            if existing is None:
+                batch[row.key] = row
+            elif canonical_json(existing.response) != canonical_json(row.response):
+                raise DuplicateKey(f"key {row.key} already has a different response")
+        for path, batch in new.items():
+            if batch:
+                merged = {**self._load(path), **batch}
+                lines = [canonical_json(merged[key].row()) + "\n" for key in sorted(merged)]
+                write_file(path, "".join(lines))
+                self._files[path] = merged
+
+
+# --------------------------------------------------------------------------------------
+# Prompts
+# --------------------------------------------------------------------------------------
+
+
+class PromptChanged(ValueError):
+    """A template differs from the hash recorded for its version."""
+
+
+def _read_lock(prompts: Path) -> dict[str, str]:
+    path = prompts / "LOCK.json"
+    versions = json.loads(path.read_text("utf-8")) if path.exists() else {}
+    return dict(PromptLockFile(versions=versions).versions)
+
+
+def prompt_problems(prompts: Path) -> list[str]:
+    """Every way the templates and `LOCK.json` disagree. Empty when all is well."""
+    lock = _read_lock(prompts)
+    templates = {path.stem: path for path in prompts.glob("*@*.md")}
+    problems = []
+    for version in sorted(lock.keys() | templates.keys()):
+        if version not in templates:
+            problems.append(f"{version}: template is missing")
+        elif version not in lock:
+            problems.append(f"{version}: not in LOCK.json")
+        elif hash_text(templates[version].read_text("utf-8")) != lock[version]:
+            problems.append(f"{version}: template changed; add a new version")
+    return problems
+
+
+def lock_prompt(prompts: Path, version: str) -> None:
+    """Record a new template. The hash of a version already in the lock never changes."""
+    if version.partition("@")[0] not in TASKS:
+        raise ValueError(f"no task called {version.partition('@')[0]!r}")
+    lock = _read_lock(prompts)
+    digest = hash_text((prompts / f"{version}.md").read_text("utf-8"))
+    if lock.get(version, digest) != digest:
+        raise PromptChanged(f"{version} is locked; save the new text as a new version")
+    lock = PromptLockFile(versions={**lock, version: digest}).versions
+    write_file(prompts / "LOCK.json", json.dumps(lock, indent=2, sort_keys=True) + "\n")
+
+
+def load_prompt(prompts: Path, version: str) -> str:
+    """The template of a locked version, or an error if it changed since."""
+    locked = _read_lock(prompts).get(version)
+    path = prompts / f"{version}.md"
+    if locked is None or not path.exists():
+        raise PromptChanged(f"{version} is not a locked prompt")
+    text = path.read_text("utf-8")
+    if hash_text(text) != locked:
+        raise PromptChanged(f"{version}: template changed; add a new version")
+    return text
+
+
+def render_prompt(template: str, blocks: Mapping[str, str]) -> str:
+    """One prompt for the API: the template, then each named block in tags."""
+    parts = [f"<{name}>\n{blocks[name]}\n</{name}>" for name in sorted(blocks)]
+    return "\n\n".join([template.strip(), *parts])
+
+
+# --------------------------------------------------------------------------------------
+# Clients
+# --------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ModelResult:
+    key: str
+    response: BaseModel
+    """An instance of the task's `stored_model`, the same in every mode."""
+    fixture: Fixture
+
+
+class ModelClient(Protocol):
+    def complete(
+        self,
+        task: str,
+        prompt_version: str,
+        input_refs: Mapping[str, str],
+        schema: type[BaseModel],
+        render: Callable[[], str],
+        replicate: int = 0,
+    ) -> ModelResult:
+        """Answer one request. `schema` is the task's `answer_model`; `render` builds the
+        prompt and is called only when a model is really asked."""
+        ...
+
+
+class ModeError(RuntimeError):
+    """The request is not allowed in this mode."""
+
+
+class InputChanged(ValueError):
+    """Raw text no longer matches the hash it was frozen under."""
+
+
+class LiveFailure(RuntimeError):
+    """A live call gave no usable answer. It is recorded and not retried."""
+
+
+def _spec(task: str, prompt_version: str, schema: type[BaseModel]) -> TaskSpec:
+    spec = TASKS[task]
+    if prompt_version.partition("@")[0] != task:
+        raise ValueError(f"{prompt_version} is not a prompt for {task}")
+    if schema is not spec.answer_model:
+        raise ValueError(f"{task} answers with {spec.answer_model.__name__}, not {schema.__name__}")
+    return spec
+
+
+def _result(spec: TaskSpec, fixture: Fixture) -> ModelResult:
+    return ModelResult(fixture.key, spec.stored_model.model_validate(fixture.response), fixture)
+
+
+class ReplayClient:
+    """Reads recorded answers. Needs no key, no network and no raw text."""
+
+    def __init__(self, store: FixtureStore) -> None:
+        self._store = store
+
+    def complete(
+        self,
+        task: str,
+        prompt_version: str,
+        input_refs: Mapping[str, str],
+        schema: type[BaseModel],
+        render: Callable[[], str],
+        replicate: int = 0,
+    ) -> ModelResult:
+        spec = _spec(task, prompt_version, schema)
+        key = fixture_key(task, prompt_version, input_refs, replicate)
+        return _result(spec, self._store.get(task, key))
+
+
+@dataclass(frozen=True)
+class LiveInputs:
+    """What live mode needs to know about the raw text behind a request."""
+
+    hashes: Mapping[str, str]
+    """Hashes recomputed now from the raw text, under the names used in `input_refs`."""
+    quote_text: str | None
+    """The text that quotes must be found in."""
+
+
+LoadInputs = Callable[[str, Mapping[str, str]], LiveInputs]
+ToStored = Callable[[str, Any, str | None], Record]
+
+
+class LiveClient:
+    """Calls the API. Never used in the build, in tests or by the web pages."""
+
+    MAX_TOKENS: Final = 16000
+
+    def __init__(
+        self, settings: Settings, load_inputs: LoadInputs, to_stored: ToStored, today: str
+    ) -> None:
+        if not settings.has_api_key:
+            raise ModeError("live mode needs ANTHROPIC_API_KEY")
+        self._settings = settings
+        self._load_inputs = load_inputs
+        self._to_stored = to_stored
+        self._today = today
+        self._store = FixtureStore(settings.live)
+
+    def complete(
+        self,
+        task: str,
+        prompt_version: str,
+        input_refs: Mapping[str, str],
+        schema: type[BaseModel],
+        render: Callable[[], str],
+        replicate: int = 0,
+    ) -> ModelResult:
+        spec = _spec(task, prompt_version, schema)
+        if spec.target_model is None or spec.effort is None:
+            raise ModeError(f"{task} runs only when fixtures are recorded")
+        load_prompt(self._settings.prompts, prompt_version)
+        key = fixture_key(task, prompt_version, input_refs, replicate)
+        done = self._store.find(task, key)
+        if done is not None:
+            return _result(spec, done)
+
+        inputs = self._load_inputs(task, input_refs)
+        for name, ref in input_refs.items():
+            if inputs.hashes.get(name) != ref:
+                raise InputChanged(f"raw text for {name} does not match {ref}")
+        answer, usage = self._ask(spec, schema, render(), task, key)
+        try:
+            stored = self._to_stored(task, answer, inputs.quote_text)
+        except ValueError as error:
+            raise self._failure(task, key, "invalid_answer") from error
+        fixture = Fixture(
+            key=key,
+            task=cast(Task, task),
+            prompt_version=prompt_version,
+            schema_version=spec.schema_version,
+            model_role=spec.role,
+            replicate=replicate,
+            input_refs=dict(input_refs),
+            target_model=spec.target_model,
+            recorded_by="anthropic-api",
+            recorded_at=self._today,
+            pack_id=None,
+            response=stored.row(),
+            usage=usage,
+        )
+        self._store.add([fixture])
+        return _result(spec, fixture)
+
+    def _ask(
+        self, spec: TaskSpec, schema: type[BaseModel], prompt: str, task: str, key: str
+    ) -> tuple[BaseModel, Usage]:
+        # Optional extra, imported here so that nothing else ever needs it.
+        import anthropic
+
+        # No temperature, no prefill, no `thinking` setting: effort is the only control.
+        try:
+            reply = anthropic.Anthropic().messages.parse(
+                model=cast(Any, spec.target_model),
+                max_tokens=self.MAX_TOKENS,
+                messages=[{"role": "user", "content": prompt}],
+                output_config={"effort": cast(Any, spec.effort)},
+                output_format=schema,
+            )
+        except ValidationError as error:  # the SDK parses first, so cut-short JSON lands here
+            raise self._failure(task, key, "invalid_answer") from error
+        if reply.stop_reason != "end_turn":
+            raise self._failure(task, key, str(reply.stop_reason))
+        if reply.parsed_output is None:
+            raise self._failure(task, key, "empty_answer")
+        usage = Usage(
+            input_tokens=reply.usage.input_tokens, output_tokens=reply.usage.output_tokens
+        )
+        return reply.parsed_output, usage
+
+    def _failure(self, task: str, key: str, reason: str) -> LiveFailure:
+        path = self._settings.live / "failures.jsonl"
+        row = {"at": self._today, "key": key, "reason": reason, "task": task}
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as file:
+            file.write(canonical_json(row) + "\n")
+        return LiveFailure(f"{task} {key}: {reason}")
+
+
+def make_client(
+    settings: Settings,
+    *,
+    load_inputs: LoadInputs | None = None,
+    to_stored: ToStored | None = None,
+    today: str | None = None,
+) -> ModelClient:
+    """The client for the current mode. Live mode also needs the three keyword arguments;
+    `packs.to_stored` is the converter to pass."""
+    if settings.mode == "replay":
+        return ReplayClient(FixtureStore(settings.fixtures))
+    if settings.mode == "record":
+        raise ModeError("record mode is used only by `mr packs`; it has no client")
+    if load_inputs is None or to_stored is None or today is None:
+        raise ModeError("live mode needs load_inputs, to_stored and today")
+    return LiveClient(settings, load_inputs, to_stored, today)

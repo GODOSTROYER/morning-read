@@ -19,7 +19,7 @@ __all__ = ["canonical_text", "find_quote", "redact", "repeats_words", "span_prob
 _TAG: Final = re.compile(r"</?([a-zA-Z][a-zA-Z0-9]*)[^<>]*>")
 _COMMENT: Final = re.compile(r"<!--.*?-->", re.S)
 _HIDDEN: Final = re.compile(r"<(script|style)\b[^<>]*>.*?</\1\s*>", re.S | re.I)
-_INVISIBLE: Final = re.compile("[\u200b\u2060\ufeff\u00ad]")
+_INVISIBLE: Final = re.compile("[\u200b\u2060\ufeff\u00ad\ud800-\udfff]")
 _BLOCKS: Final = frozenset(
     "address article aside blockquote br dd div dl dt figcaption figure footer form h1 h2 h3 h4 "
     "h5 h6 header hr li main nav ol p pre section table tbody td tfoot th thead tr ul".split()

@@ -54,6 +54,10 @@ def test_output_is_always_collapsed_and_nfc(raw: str) -> None:
     assert out == out.strip()
 
 
+def test_broken_unicode_cannot_reach_a_hash() -> None:
+    assert canonical_text("Pune\ud83d office").encode() == b"Pune office"
+
+
 @pytest.mark.parametrize("unit", ["<", "<a", "<!--", "<script>", "&lt;", "<a '"])
 def test_hostile_input_is_handled_quickly(unit: str) -> None:
     started = time.perf_counter()

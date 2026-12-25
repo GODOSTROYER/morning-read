@@ -1,0 +1,27 @@
+# Model ids and list prices for live mode. Live mode was never run in the build.
+# Answers recorded by build subagents are not answers from these models, so nothing here
+# says anything about their quality, speed or cost.
+read_on: "2026-12-25"
+rechecked: "not rechecked online in the build session: host not allowed; recheck before any live run"
+sources:
+  - https://platform.claude.com/docs/en/models/overview
+  - https://platform.claude.com/docs/en/about-claude/pricing
+models:
+  claude-haiku-5-5:
+    tasks: [read_posting]
+    effort: low
+    usd_per_million_tokens: {in: 0.10, out: 0.50}
+    batch_usd_per_million_tokens: {in: 0.05, out: 0.25}
+    note: prices for prompts up to 100K tokens
+  claude-sonnet-5-6:
+    tasks: [read_person, read_message]
+    effort: low
+    usd_per_million_tokens: {in: 2.00, out: 10.00}
+    batch_usd_per_million_tokens: {in: 1.00, out: 5.00}
+    note: null
+  claude-opus-5-6:
+    tasks: [judge_fit, reference_read, adjudicate]
+    effort: medium
+    usd_per_million_tokens: {in: 4.00, out: 20.00}
+    batch_usd_per_million_tokens: {in: 2.00, out: 10.00}
+    note: null
