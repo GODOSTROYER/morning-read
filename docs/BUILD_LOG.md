@@ -234,6 +234,71 @@ order they happened. Each milestone writes under its own heading. Entries are da
 
 ## M6
 
+### Check rulebook: what the spec left open, fixed before either implementation was written
+
+`checks.py` and `evals/reference_checks.py` are written by different agents that do not read
+each other's code. Both implement this rulebook, written on 2026-12-25 before either existed
+and before any posting field or result was seen. `evals/score.py` uses the same per-field
+meanings against the sealed card and the reference fields. A difference between the two
+implementations is therefore a bug, not a difference of opinion.
+
+Inputs: one posting's fields (each `stated`, `not_stated` or `ambiguous`), the opening's company
+name, and the person's **confirmed** preferences (active events only; pending changes are the
+both-ways rule's business). Numbers are compared with a tolerance of 1e-9.
+
+- **General.** A field that is `not_stated` or `ambiguous` gives `unknown`, except where a rule
+  below says otherwise. A check whose preference the person never gave is `pass` (SPEC: no pay
+  floor means the pay check passes). `unknown` is never `pass`.
+- **location.** The person's places are `home_city` plus `cities_ok`, as canonical city names
+  from `data/cities.yaml` (aliases resolved). With no places at all: `pass`. Each listed
+  posting location `{country, city}` is judged: a city among the person's places is a match;
+  a named city not among them is a miss, whether or not its country is known; with no city,
+  a known country other than the person's home country is a miss, and anything else is
+  unresolved. **Remote rule:** if the posting's `work_mode` is stated `remote`, a location in
+  the person's home country is a match whatever its city. Any match gives `pass`; otherwise any
+  unresolved location gives `unknown`; otherwise `fail`. An unknown place is never "anywhere".
+- **work_mode.** No accepted modes on record: `pass`. Otherwise `pass` if the stated mode is one
+  the person accepts, else `fail`.
+- **experience.** If the person's years are not known, or the field's `scope` is `skill` (no
+  overall requirement is stated): `unknown`. For each alternative, `shortfall = max(0, min -
+  years)` and `excess = max(0, years - max)`, a null bound counting as 0. An alternative is
+  within limits if `shortfall <= short tolerance` and, when `over_rule` is `stated`, `excess <=
+  over_tolerance_years`. The short tolerance is the policy's `short_tolerance_years`, applied to
+  everyone when `short_tolerance_who` is `all`, and only to people whose `stretch_ok` is true
+  when it is `opted_in` (0 for everyone else). An alternative within limits and without a
+  condition is `pass`; within limits with a condition is `unknown` (the condition cannot be
+  checked); outside limits is `fail`. Any `pass` gives `pass`; otherwise any `unknown` gives
+  `unknown`; otherwise `fail`. **The reference checker** uses a short tolerance of exactly 1.0
+  for everyone and ignores every upper limit (EVAL_PLAN 3.1).
+- **pay.** No pay floor: `pass`. A stated pay in a currency other than INR, or with a period
+  other than year or month: `unknown`. Otherwise convert to INR lakh per year (month times 12)
+  and take the top of the stated range (`max`, or `min` when `max` is null): at or above the
+  floor is `pass`, below it is `fail`. A posting fails only when even the top of its stated
+  range is under the floor.
+- **employment_type.** No accepted types on record: `pass`. Otherwise `pass` if the stated type
+  is accepted, else `fail`.
+- **role_family.** No families on record: `pass`. Otherwise `pass` if the stated family is one
+  of the person's, else `fail` (a stated `other` therefore fails for anyone with a family).
+- **excluded_company.** `fail` if the opening's company equals an excluded company, compared
+  case-insensitively after trimming; `unknown` only if the opening has no company name;
+  otherwise `pass`.
+- **What `on_unknown` does.** `flag`: the opening stays in play and, if sent, carries one
+  "check this" line. `hold`: it is set aside outside the slate with stage `unknown_hold`.
+- **ASK.** A slate item held by the gate becomes the morning's question when exactly one of its
+  checks is `unknown` and its risk, recomputed with that check as `pass`, is at or below λ. An
+  `unknown_hold` item qualifies on the same test and keeps its stage. One question per person
+  per morning: the candidate with the lowest recomputed risk, ties broken by the tie hash. A
+  question is the triple (person, opening, check) and is not asked again within 7 days.
+- **Code labels (`evals/score.py`).** A stated reference field contradicts the card exactly
+  when the rule above gives `fail` for that field with the card's values (location, work mode,
+  pay floor, employment type, role family, excluded company): the pair is plainly bad. For
+  experience, take the alternative most favourable to the person (smallest shortfall, then
+  smallest excess), ignoring conditions and ignoring a `skill` scope: shortfall above 1.0 is
+  plainly bad; shortfall above 0 and up to 1.0 is bad when the card says `steady`; excess above
+  3.0 is bad. Skills: with 3 or more reference skills, fewer than 30% of them on the card is
+  bad; names are compared after the alias table in `data/skills.yaml`. A `not_stated` or
+  `ambiguous` reference field never makes a pair bad.
+
 ## R1
 
 ## M7
