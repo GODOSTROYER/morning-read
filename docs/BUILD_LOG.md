@@ -259,11 +259,22 @@ threshold, target or person.
 - **2026-12-25. Shortest quotes (owner's decision, DATA section 7).** Import refuses a judge's quote
   of fewer than three whole words and any other quote without one. "Whole word" is the rule of
   `find_quote`; a letter of a script without spaces counts as a word. `mr packs short-quotes` counts
-  stored answers that would fail today: none of 2,513. The locked judge prompt states no minimum.
+  stored answers that would fail today. Run at commit 2eb99a9, where the texts exist, it prints no
+  short quote for any task. Its `answers` column reads: `adjudicate` 48, `read_message` 45,
+  `read_person` 420, `read_posting` 700, `reference_read` 1400, and `judge_fit` 0 because no judge
+  has answered yet. This entry first said "none of 2,513", which left out the 100 answers of the
+  second recording of the cue texts (second audit, finding 173). The locked judge prompt states no
+  minimum.
+- **2026-12-25. Answers committed in larger batches than the rule allows (second audit, finding
+  175).** The rule is to import, commit and push after every 10 packs. Four commits held more:
+  df055da (20 packs), a657171 (14), 1b4dfa9 (36) and f80e96b (174), counted as the lines each
+  added to `fixtures/packs_manifest.jsonl`. The audit found no answer lost. The rule stands for
+  the judge packs.
 - **2026-12-25. Live answers keep their effort.** A row under `work/live/` has an `effort` key that
   recorded rows do not have. It is reused only for the same model and effort; a replaced row moves
   to `work/live/replaced.jsonl`. A failure row holds usage, model and effort. The fixture example in
-  DATA section 7 leaves the `fit_policy` hash out of `input_refs`; the code requires it.
+  DATA section 7 left the `fit_policy` hash out of `input_refs`, which the code requires; the
+  owner allowed that correction on 25 December 2026 (decision 5 on the second audit).
 - **2026-12-25. What a stored row proves.** Its key is recomputed from the version and role in the
   row, so old rows stay readable after a version change. A subagent's row may claim no token usage
   and no model of another family. An edited `response` is not detected; only git shows it.
@@ -340,7 +351,14 @@ threshold, target or person.
 - **2026-12-25. What rests on the builder's word (audit finding 13).** Git cannot show that the first
   coverage test stood unchanged while the code was corrected (it was committed after the fix), nor
   the 60-panel trial, nor that the model was written before any verdict, nor the 4,500 extra
-  datasets. From the audit on, a failing test is committed before its fix.
+  datasets. An earlier version of this entry said that from the audit on a failing test is
+  committed before its fix. Git shows that only for M3: 1d4e855, 3dede41 and d6bb2c3 before
+  7979ee5, and 2363389 before 41e9742. Other fixes of that audit, such as 83a33a2, 107620d,
+  e8916be, fb12dcb, 4bb3d02, f0cbfef and b6aad40, hold code and tests in one commit, so git
+  cannot show the order. For 83a33a2, fb12dcb, 4bb3d02 (finding 41 included), f0cbfef and b6aad40
+  it rests on the commit message, which says that tests failed against the old code. The
+  messages of 107620d and e8916be do not say so (second audit, finding 169). For the second
+  audit, builders commit the failing test on its own first.
 - **2026-12-25. The worse of two verdicts.** EVAL_PLAN 5.3 says an earlier draft blocked a harmless
   change in "roughly a third" of runs in a design-phase review. The committed simulation gives
   11.2%, 12.2% and 12.4% for its three harmless cases (`worse_of_two_block`).
