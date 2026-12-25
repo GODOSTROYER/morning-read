@@ -53,7 +53,7 @@ Everything else is good. A `not_stated` reference field never makes a pair bad.
 ### 2.2 The judge
 
 - **Input blocks, and nothing else:** `person_text` (redacted exactly as for `read_person`), `posting_text`, `fit_policy`. The exporter builds a request only from its task's allowlist of named blocks, and canary tokens prove that no card, field, risk or decision record leaked in (ARCHITECTURE section 5).
-- **Output:** `grade` 0–3, `cannot_tell`, `quote` (at most 25 words), `why` (at most 20 words, never quoting the posting).
+- **Output:** `grade` 0–3, `cannot_tell`, `quote` (at least three whole words and at most 25 words), `why` (at most 20 words, never quoting the posting).
 - **Scale:** 0 breaks something the person ruled out; 1 a careful friend would not send it; 2 worth a look; 3 clearly worth sending.
 - **`fit_policy.md` must contain this sentence:** "This policy takes no position on small experience shortfalls; judge from the person's words and the posting." It is committed and hashed before the freeze and is a closed file.
 - Packs hold one person and up to 15 postings in seeded random order.
@@ -115,9 +115,9 @@ A pair drawn in both samples is labelled once and fills both slots. The packet s
 - **`cannot_tell`** from a human is treated exactly like the judge's.
 - **Blindness:** raters see the person's words, the full cleaned posting text and the grading policy. They do not see the judge's grade, policy or decision. The text comes from the owner's local raw snapshot, in an offline packet under `work/`, never committed. Each label stores `saw_full_text`; rows where it is false are left out of the comparison with the judge.
 - **Consent:** the packet opens with a one-page sheet: the purpose (a job application), expected time, whether it is paid, that grades are published under a code, and how to withdraw before publication. The importer rejects a file without `consent: true` and a date. No personal data is collected beyond the code.
-- **Missing grades:** a slot that was drawn but has no grade is never counted as good, and `stats` refuses it. Human rows are published only when every drawn slot has a grade. If a rater withdraws, the owner gives that rater's slots to a replacement rater; until then the rows read "human labels N of 240 returned; not combined".
+- **Grades that never come back:** when a drawn grade is never returned (for example a rater withdraws), the estimates use only the returned grades. Their sampling weights are rescaled so that the returned grades stand for all the drawn ones, within each sampling stratum where the design has strata. A lost grade is never counted as good: `stats` raises an error on a drawn row with no grade unless the caller names this rule. The numbers drawn, returned and lost are printed beside every result that uses human grades. `/limits` says that this treats a lost grade as missing at random within its stratum.
 - **Combination:** power-tuned prediction-powered inference ([PPI++](https://arxiv.org/abs/2311.01453)) with the weights above and a person-clustered bootstrap, separately for H1 and H2. Report three rows each: judge only, humans only, combined.
-- **What the H2 interval covers:** it redraws people, not employers, so it holds for the employers in this panel. If employers varied as well it would contain the truth less often (about 88% to 92% instead of 95% in the audit of 25 December 2026). The method stays; the page says this beside H2 and on `/limits`.
+- **What the H2 interval covers:** it allows for differences between people but not between employers, so it holds less often than 95% when employers also vary. The method does not change. The page and the report say this beside H2. A coverage figure is quoted only from a test in the repository, which prints it as a quality target that does not fail the build.
 - **If they conflict:** when the combined 95% interval for the bad-morning rate (H1) lies above 10%, the page says "stated risk not supported by human labels".
 - **Until labels arrive:** affected numbers read "model-judged; human labels 0 of 240 planned".
 
@@ -213,7 +213,7 @@ stopping at the first failure. If none qualifies, hold everything. The method is
 
 **Suffix, always:** ", while sending [coverage]% of slots and keeping [x]% of good slate jobs. Same postings and same five mornings; new postings or new days are not covered."
 
-The guarantee is an average, so a correct procedure still lands above 10% on some panels. In simulation this happened in roughly 1 panel in 4. The page says so.
+The guarantee is an average, so a correct procedure still lands above 10% on some panels. In simulation this happened in roughly 1 panel in 4. The threshold itself can be the cause: it is chosen from one draw of the 80 calibration people, and some draws give a threshold whose true rate is above 10% (the share is in `reports/sim.json`). The page says so.
 
 **Stress test, no guarantee wording.** Split companies into two random halves by seed. Choose λ on calibration people using mornings 1–3 and sends from half one. Test on evaluation people using mornings 4–5 and half two. Reuse the stored slates; jobs from the other half are ignored, not replaced. Losses are shares of the mornings used. Publish as "on days and employers it had not seen".
 
