@@ -18,7 +18,7 @@ Four numbers test the claim. All are published whichever way they fall.
 | # | Number | Target | What it depends on |
 |---|---|---|---|
 | 1 | Verdicts on 18 planted changes: 12 harmful and 6 harmless or helpful. Six harmful and three harmless ones are written by a separate agent after the check is frozen | Harmful: at least 9 of 12 BLOCK and 0 SHIP, with at least 3 of the later faults that break no rule caught by statistics alone. Harmless: 0 of 6 BLOCK | Invented people and rules in code, plus posting fields read by a model. No model grades fit |
-| 2 | False verdicts of the complete check on at least 1,000 simulated panels | At most 7% BLOCK when a change is harmless. At most 5% SHIP when true harm sits exactly at a margin | Simulation assumptions, printed beside it. No model |
+| 2 | False verdicts of the complete check on at least 1,000 simulated panels | At most 7% BLOCK when a change is harmless. At most 5% SHIP when true harm sits exactly at the bad-jobs margin (+0.25) or the good-jobs margin (−0.50) per person-week. The third SHIP condition, at most 5 in 100 more people with three empty mornings in a row, uses the plain estimate with no allowance for chance, so its false-SHIP rate is not controlled; the simulation prints it and `/limits` says so | Simulation assumptions, printed beside it. No model |
 | 3 | Mornings containing a bad job, against the risk stated beforehand, on 120 people not used for tuning | Stated: 10%. Published with its interval and coverage | A model judge, until humans label |
 | 4 | Effect of one debatable rule change, `stretch-1y`, on those 120 people | None. The direction is unknown and must not be predicted in code or copy | A model judge, until humans label |
 
@@ -88,7 +88,7 @@ No model is called while a visitor uses these pages. All decisions run in determ
 
 - **On screen:** "No more than 1 morning in 10 should contain a bad job." This is α = 0.10 on the share of a person's five mornings with at least one bad send.
 - λ is chosen by conformal risk control on 80 calibration people and tested on 120 different people.
-- **What it promises, in these words:** "On average over new people drawn from the same generator, on these same postings and these same five mornings, for this label source, not counting closed jobs."
+- **What it promises, in these words:** "On average over repeated draws of the 80 calibration people and over new people drawn from the same generator, on these same postings and these same five mornings, for this label source, not counting closed jobs." The published threshold comes from one such draw, and one draw can give a threshold whose true rate is above 10%: about 1 threshold in 5 in the audit of 25 December 2026, usually by about one point. `make sim` measures this share, and the page prints it beside the promise.
 - **What it does not promise:** new postings or new days, any one person, any subgroup, a changed policy that was not recalibrated, or truth when the labels came from a model. "New postings or new days" is printed beside number 3, with the stress test in EVAL_PLAN section 4.
 - The bad share *of jobs sent* is a different number. It must appear next to the risk in type at least as large.
 - Sending almost nothing is not a pass. EVAL_PLAN section 4 fixes the wording.

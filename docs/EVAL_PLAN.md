@@ -115,7 +115,9 @@ A pair drawn in both samples is labelled once and fills both slots. The packet s
 - **`cannot_tell`** from a human is treated exactly like the judge's.
 - **Blindness:** raters see the person's words, the full cleaned posting text and the grading policy. They do not see the judge's grade, policy or decision. The text comes from the owner's local raw snapshot, in an offline packet under `work/`, never committed. Each label stores `saw_full_text`; rows where it is false are left out of the comparison with the judge.
 - **Consent:** the packet opens with a one-page sheet: the purpose (a job application), expected time, whether it is paid, that grades are published under a code, and how to withdraw before publication. The importer rejects a file without `consent: true` and a date. No personal data is collected beyond the code.
+- **Missing grades:** a slot that was drawn but has no grade is never counted as good, and `stats` refuses it. Human rows are published only when every drawn slot has a grade. If a rater withdraws, the owner gives that rater's slots to a replacement rater; until then the rows read "human labels N of 240 returned; not combined".
 - **Combination:** power-tuned prediction-powered inference ([PPI++](https://arxiv.org/abs/2311.01453)) with the weights above and a person-clustered bootstrap, separately for H1 and H2. Report three rows each: judge only, humans only, combined.
+- **What the H2 interval covers:** it redraws people, not employers, so it holds for the employers in this panel. If employers varied as well it would contain the truth less often (about 88% to 92% instead of 95% in the audit of 25 December 2026). The method stays; the page says this beside H2 and on `/limits`.
 - **If they conflict:** when the combined 95% interval for the bad-morning rate (H1) lies above 10%, the page says "stated risk not supported by human labels".
 - **Until labels arrive:** affected numbers read "model-judged; human labels 0 of 240 planned".
 
@@ -262,7 +264,7 @@ A policy can gain good jobs and add bad ones. B2 still blocks it. The page shows
 
 ### 5.5 Secondary policies
 
-For each of the three, compute two p-values from the same bootstraps: **harm** = twice the smallest one-sided p among `d_bad` > 0, `d_good` < 0 and the B4 change; **within** = the largest one-sided p among the two margin tests. Apply Holm at 0.05 across the three policies, separately for harm and within. A rule break is always "harm found". Harm wins over within. The label-uncertainty rule in 5.4 applies.
+For each of the three, compute two p-values from the same bootstraps: **harm** = three times the smallest one-sided p among `d_bad` > 0, `d_good` < 0 and the B4 change (three, because the smallest of three is taken); **within** = the largest one-sided p among the two margin tests. Apply Holm at 0.05 across the three policies, separately for harm and within. A rule break is always "harm found". Harm wins over within. The label-uncertainty rule in 5.4 applies.
 
 ### 5.6 Margins and power
 

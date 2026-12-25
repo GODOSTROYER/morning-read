@@ -169,7 +169,7 @@ mr packs import --task judge_fit          # validates, then writes fixtures
 mr packs status                           # done, missing and rejected, per task
 ```
 
-Import rejects an answer if the schema fails, a quote is not in the canonical text, a span is too long, a judge's `why` repeats six or more consecutive words of the posting, the key already exists with a different response, or the pack id is unknown. A rejected item goes back in a new pack, at most twice, then counts as unlabelled. Agents answer by reading. They must not write a script that generates answers.
+Import rejects an answer if the schema fails, a quote is not in the canonical text, a quote holds no whole word (a judge's quote: fewer than two whole words), a span is too long, a judge's `why` repeats six or more consecutive words of the posting, the key already exists with a different response, or the pack id is unknown. The shortest-quote rule applies to answers imported after it was added on 25 December 2026; earlier answers that would fail it are counted and reported, not rejected. `/limits` says that import checks that a quote is in the text, not that it supports the answer. A rejected item goes back in a new pack, at most twice, then counts as unlabelled. Agents answer by reading. They must not write a script that generates answers.
 
 **Save often.** Packs, answers and raw text exist only on the session's disk, which can be reclaimed. After every 10 packs: import, commit, push. Because export skips finished keys, work resumes where it stopped. Do all posting reads straight after the freeze of the corpus, while the raw text still matches.
 

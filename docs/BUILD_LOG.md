@@ -17,6 +17,25 @@ order they happened. Each milestone writes under its own heading. Entries are da
 - **2026-12-25. A browser is already installed** (Chromium under `/opt/pw-browsers`), so the
   blocked `cdn.playwright.dev` does not stop browser tests in this session.
 
+## Changes to the specification made on the owner's instruction
+
+The specification files are never edited by the build on its own. On 25 December 2026 the owner
+had commit e1f2dca audited independently (pull request comment 8058959055), marked six findings
+as owner decisions, and then told the build session to apply its recommended answers. These are
+the only edits, all made before the freeze and before any result on evaluation people:
+
+| Finding | File | Change |
+|---|---|---|
+| 3 | `docs/SPEC.md` section 5 | The promise is "on average over repeated draws of the 80 calibration people and over new people"; one draw can give a threshold whose true rate is above 10%; `make sim` measures how often and the page prints it. |
+| 16 | `docs/SPEC.md` section 1, number 2 | The 5% false-SHIP target names the two margins it covers. The third SHIP condition (empty mornings) has no controlled false-SHIP rate; the simulation prints it and `/limits` says so. |
+| 20 | `docs/EVAL_PLAN.md` 5.5 and `evals/verdict_rule.yaml` | The secondary "harm" p-value is three times the smallest of three, not twice. |
+| 2 | `docs/EVAL_PLAN.md` 2.4 | A slot drawn for a human grade that has none is never counted as good; human rows appear only when every drawn slot has a grade; a withdrawn rater's slots go to a replacement. |
+| 11 | `docs/EVAL_PLAN.md` 2.4 | The H2 interval redraws people, not employers. The method stays; the page says so beside H2 and on `/limits`. |
+| 41 | `docs/DATA.md` section 7 | A quote needs one whole word, a judge's quote two; for imports from now on. Earlier answers are counted, not rejected. |
+
+The audit's figures quoted in those sentences ("about 1 threshold in 5", "about 88% to 92%")
+are the auditors' own and are marked as such. Pages print only figures from `reports/`.
+
 ## Layout and conventions the spec left open
 
 - **Top-level layout.** `src/morning_read/` (the package), `evals/` (a top-level importable
@@ -479,7 +498,7 @@ order they happened. Each milestone writes under its own heading. Entries are da
 
   The remaining misses are wordings the rules do not cover. They were left, because adding them
   would be tuning to the 160. **The held-out figures are those of run 1: 33 of 40 and 117 of 160.
-  The present 40 of 40 and 133 of 160 are not held out, because the fixes were made on this set,
+  The later 40 of 40 and 133 of 160 are not held out, because the fixes were made on this set,
   and 133 is MISSED against 152.** `evals/sentence_runs.jsonl` logs the runs; a test scores each
   again with the reader of its commit, and `reports/fields.json` states both.
 - **2026-12-25. Accuracy is split by source.** Rules alone beat the merged fields on `work_mode`
@@ -491,6 +510,49 @@ order they happened. Each milestone writes under its own heading. Entries are da
   and from the text. No rule was changed after seeing the reference.
 - **2026-12-25. Hand check.** `mr refcheck export` draws 50 fields by seed. No row has been filled:
   0 of 50.
+- **2026-12-25. Rules reader corrected after a review, and the fields frozen again.** The review had
+  compared the first frozen files with the reference, so the new scores of the rules and of the
+  merged fields are not held out. While fixing, the rules' own quotes were read beside the system
+  read's values, and no single reference value was looked up. The changes are general: a work
+  mode or employment type counts only in words about this job, not about a benefit, a product or
+  staff in general; a length of time counts only if it is asked of the candidate; scope follows what
+  the years are of; a currency code after an amount wins over its sign; an amount on its own line
+  takes its meaning from the line above; a whole country listed beside one of its cities is kept.
+  `data/cities.yaml` gained Croatia and the spelling "Hyderbad". Merged values changed: 42 years, 25
+  employment types, 10 work modes, 7 locations, 3 pay. `ambiguous` years went from 61 to 27. The 35
+  values that only the rules had read into a silent text are gone. Nothing had been scored on the
+  fields. The two files were taken out of `LOCK.json` by hand and locked again with
+  `mr corpus-lock`, which by itself refuses a changed file.
+- **2026-12-25. Sentence run 4** (c95b407), after those changes: gate 40 (PASS), others 134 (MISSED).
+  Not held out, like runs 2 and 3.
+- **2026-12-25. `/limits`: listing fields that contradict the text.** In 15 jobs `workplaceType` says
+  one work mode and the text states another; in 12 the field says onsite and the text hybrid. The
+  merge keeps the listing field, as specified, so these jobs can be wrongly rejected for people who
+  accept only hybrid or remote. In some more the text itself is unclear.
+- **2026-12-25. `/limits`: agreement is not correctness.** The system read agrees with one reference
+  read on 4,829 of 4,900 fields, and the two reference reads agree on 4,851. The readers are alike
+  and can share a mistake. Of the skill lists of the two reference reads, only 128 of 700 hold
+  the same names (42 also in the same order); the rest count as agreeing if half of the names are shared.
+- **2026-12-25. What a clone without posting text can check.** Model and reference rows are made
+  again from the fixtures, offsets, hashes and listing fields included (`posting_refs.jsonl` now
+  holds each text's length). Merged rows are made again from the readings. Rows of the rules reader
+  need the text, so there only the lock shows a change.
+- **2026-12-25. Hand-check draw.** About 7 fields of each kind, mostly stated values, so the share that
+  agrees is no rate over all fields. `/limits`: the import refuses synthetic rows and agent names,
+  but it cannot prove that a person filled in the sheet.
+- **2026-12-25. Quotes that cut a word or a number** (audit finding 4). The quote check was a plain
+  search, and its second pass removed all spaces, so "5+ years" was found in "15+ years". Now a quote
+  may not start or end between two letters or digits, at a decimal point or at a thousands comma, and
+  a run of spaces counts as one space. **Departure from the audit's wording:** letters of scripts
+  written without spaces (Japanese, Chinese, Thai, Lao, Khmer, Burmese) are not held to it, because
+  there a letter always touches the next one. Digits are, in every script. Measured before the
+  change, on every quote as its agent wrote it: 10,440 quotes. The literal rule would have rejected
+  two, both on one Japanese posting and both with the right value; none started inside a number, and
+  no value was wrong. With the rule as built all 10,440 keep their place, and all 3,981 stored
+  offsets and hashes hold. In 6 `read_person` quotes `multiple` would now be false, because the other
+  match was inside a longer word. No code reads that flag, so the stored answers stay as they are.
+- **2026-12-25. Sources of stored fields** (audit finding 43). A stated merged or reader field needs a
+  quote or a listing field, and one that is not stated has neither. No committed row broke this.
 
 ## M6
 
