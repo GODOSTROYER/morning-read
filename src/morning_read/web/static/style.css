@@ -33,8 +33,9 @@ footer .wide { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
 
 .kicker { color: var(--soft); margin-bottom: .4rem; }
 .quiet { color: var(--soft); font-size: .92rem; }
+.why { display: block; } .why::first-letter { text-transform: uppercase; }
 .source { color: var(--soft); font-size: .85rem; margin: .35rem 0 0; }
-.note { background: var(--open-soft); color: var(--open); padding: .7rem 1rem; border-radius: 6px; }
+.note { margin-top: 1rem; background: var(--open-soft); color: var(--open); padding: .7rem 1rem; border-radius: 6px; }
 .none { font-weight: 600; }
 .num { font-variant-numeric: tabular-nums; }
 .range { color: var(--soft); font-weight: 400; white-space: nowrap; }
@@ -103,6 +104,7 @@ main ul.text li, .how li, .missed li { margin: 0 0 .5rem 1.1rem; list-style: dis
 .changed li { margin: .3rem 0; }
 .figures { display: grid; gap: .75rem 2rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
 .figures dd { font-size: 1.15rem; font-weight: 600; }
+.figures dd.quiet { font-size: .85rem; font-weight: 400; }
 .four { margin-top: 3rem; }
 .four > ol { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); }
 .four > ol > li { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 1.1rem 1.25rem; }

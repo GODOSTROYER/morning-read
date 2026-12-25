@@ -49,7 +49,7 @@ SECTIONS: Final[tuple[tuple[str, tuple[str, ...]], ...]] = (
     (
         "Grades from people",
         (
-            "None has come back yet. A grade that never comes back is treated as missing at "
+            "A grade that never comes back is treated as missing at "
             "random among jobs of its kind, which nobody can check. How many were drawn, returned "
             "and lost will stand beside every result that uses them.",
         ),
@@ -60,8 +60,8 @@ SECTIONS: Final[tuple[tuple[str, tuple[str, ...]], ...]] = (
         (
             "The set was frozen once and is not changed. A few jobs are listed more than once "
             "with nearly the same text, so one person can be sent the same job twice.",
-            "One posting has almost no text, two are partly in another language, and one says "
-            "it is always open, so it may not be one real position.",
+            "Some postings have almost no text, are partly in another language, or say that they "
+            "are always open and so may not be one real position.",
             "Every quote was checked to be in the text of its posting. That does not show that it "
             "supports what was read from it.",
             "Few postings state pay. A job that does not is shown with a line that says so.",
@@ -84,8 +84,8 @@ SECTIONS: Final[tuple[tuple[str, tuple[str, ...]], ...]] = (
             "By fixed rules in code, from a sealed description of each invented person. The code "
             "knows limits and facts. It cannot tell whether someone would like a job.",
             "A skill in a posting counts only if it is a name that the invented people could "
-            "have. The plan reads more broadly. Taken at its word, nearly every job would have "
-            "counted as bad, and the test would have measured two word lists, not a person.",
+            "have. The plan reads more broadly. The table above has the count under each "
+            "reading. The broad one measures how far two word lists differ, not a person.",
             "The test pairs for the coming model judge state their limits more firmly than "
             "ordinary conversations, so the judge may look a little better on them than it is.",
             "The agents that wrote the people and those that read them were kept apart by "
