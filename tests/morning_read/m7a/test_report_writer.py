@@ -43,7 +43,8 @@ def test_the_file_has_the_schema_and_the_pages_can_read_it(written: Path, data: 
     assert set(data) <= {"metrics", "comparisons", "selftest", "opening_example", "synthetic"}
     for row in data["metrics"]:
         MetricRow.model_validate(row)
-    assert [Comparison.model_validate(row).new for row in data["comparisons"]] == [NEW, NEW]
+    stored = [Comparison.model_validate(row) for row in data["comparisons"]]
+    assert [one.new for one in stored if one.role == "primary"] == [NEW, NEW]
     shown = load_report(written / "report.json")
     assert shown is not None and shown.opening_example is not None
 

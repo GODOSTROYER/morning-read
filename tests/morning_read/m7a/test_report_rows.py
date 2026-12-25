@@ -95,7 +95,7 @@ def test_the_full_rows_are_those_of_the_code_rows() -> None:
 
 def test_only_code_has_a_comparison_and_each_baseline_is_a_row() -> None:
     contents = code_only()
-    assert [c.label_source for c in contents.comparisons] == ["code"]
+    assert [c.label_source for c in contents.comparisons if c.role == "primary"] == ["code"]
     names = {r.id for r in contents.metrics}
     scores = {r.id for r in components.preference_rows(components.load(SETTINGS, "prefs.json"))}
     for found in contents.metrics:  # the rows of prefs.json are copied as they are
@@ -109,7 +109,7 @@ def test_invented_postings_give_no_number_3_or_4_even_with_a_judge() -> None:
     for name in ("bad_morning_rate", f"d_bad:{NEW}"):
         found = row(contents, name, "full")
         assert found.status == "not_run" and "invented" in str(found.reason)
-    assert [c.label_source for c in contents.comparisons] == ["code"]
+    assert [c.label_source for c in contents.comparisons if c.role == "primary"] == ["code"]
 
 
 def test_one_id_and_source_is_never_there_twice() -> None:

@@ -41,7 +41,10 @@ def row(contents: Contents, name: str, source: str = "full") -> MetricRow:
 
 
 def comparison(contents: Contents, source: str) -> Any:
-    return next((c for c in contents.comparisons if c.label_source == source), None)
+    return next(
+        (c for c in contents.comparisons if (c.role, c.label_source) == ("primary", source)),
+        None,
+    )
 
 
 def test_the_rehearsal_has_changes_to_look_at() -> None:
@@ -132,7 +135,7 @@ def test_a_judge_that_fails_the_planted_pairs_withholds_everything(
     specificity: int, sensitivity: int
 ) -> None:
     contents = build(made.judge(specificity=specificity, sensitivity=sensitivity))
-    assert [c.label_source for c in contents.comparisons] == ["code"]
+    assert [c.label_source for c in contents.comparisons if c.role == "primary"] == ["code"]
     for name in ("bad_morning_rate", "coverage", f"d_bad:{NEW}", "bad_morning_rate.if_judge_errs"):
         found = row(contents, name)
         assert (found.status, found.value) == ("withheld", None)
@@ -148,7 +151,7 @@ def test_a_borderline_judge_gives_a_rate_and_no_verdict() -> None:
     assert rate.value is not None and "dominated by judge error" in str(rate.reason)
     assert "supported" not in str(rate.reason) and rate.status == "ok"
     assert row(contents, f"d_bad:{NEW}").status == "withheld"
-    assert [c.label_source for c in contents.comparisons] == ["code"]
+    assert [c.label_source for c in contents.comparisons if c.role == "primary"] == ["code"]
 
 
 def test_the_judge_rows_come_from_its_own_groups() -> None:
@@ -337,7 +340,8 @@ def test_the_report_is_written_to_a_temporary_folder_and_marked(tmp_path: Path) 
     assert contents.synthetic
     report.write(SETTINGS, contents, tmp_path)
     data = json.loads((tmp_path / "report.json").read_text("utf-8"))
-    assert data["synthetic"] is True and len(data["comparisons"]) == 2
+    assert data["synthetic"] is True
+    assert [c["role"] for c in data["comparisons"]].count("primary") == 2
     text = (tmp_path / "report.md").read_text("utf-8")
     assert "A rehearsal on made-up people and labels. No number here is a result." in text
 

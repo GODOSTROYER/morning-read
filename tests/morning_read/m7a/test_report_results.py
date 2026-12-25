@@ -43,8 +43,8 @@ def page(data: Any) -> str:
 
 def test_the_four_numbers_come_first_then_misses_then_what_was_not_run(data: Any) -> None:
     heads = re.findall(r"^## (.*)$", page(data), re.M)
-    assert [head[:2] for head in heads[:4]] == ["1.", "2.", "3.", "4."]
-    assert heads[4:] == ["Missed targets", "Not run or withheld"]
+    assert [head[:2] for head in heads[:5]] == ["1.", "2.", "3.", "4.", "5."]
+    assert heads[5:] == ["Missed targets", "Not run or withheld"]
 
 
 def test_the_same_report_gives_the_same_bytes_as_the_written_page(
@@ -118,6 +118,11 @@ def test_the_sample_is_stored_once_and_not_after_a_packet_exists(
     assert "sample.json" in run.keep_sample(settings, real)
     path = packet.sample_path(settings)
     first = path.read_bytes()
+    assert real.sample is not None
+    another = replace(real, sample=real.sample.model_copy(update={"seed": 1}))
+    said = run.keep_sample(settings, another)
+    assert "another draw and was not replaced" in said and "delete the file" in said
+    assert path.read_bytes() == first
     packet.key_path(settings).parent.mkdir(parents=True)
     packet.key_path(settings).write_text("{}", "utf-8")
     assert "already in use" in run.keep_sample(settings, real)

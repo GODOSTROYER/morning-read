@@ -1,4 +1,4 @@
-"""The primary comparison scored with one label source: what every row of the report rests on."""
+"""One comparison with `base`, scored with one label source: what the rows of the report rest on."""
 
 from __future__ import annotations
 
@@ -18,14 +18,12 @@ from morning_read.schemas import LabelSource
 
 OLD: Final = "base"
 NEW: Final = "stretch-1y"
-"""The one primary comparison. The secondary policies join in M7b: compare each as `compared`
-does, pass all their `secondary_inputs()` to `stats.secondary_results` at once for the Holm
-correction, and hand each label to `evals.run.comparison_record` with the role `secondary`."""
+"""The one primary comparison. `evals.secondary` compares the other policies."""
 
 
 @dataclass(frozen=True, eq=False)
 class Scored:
-    """The primary comparison with one label source, on some people."""
+    """One comparison with `base`, with one label source, on some people."""
 
     source: LabelSource
     ids: tuple[str, ...]
@@ -35,6 +33,7 @@ class Scored:
     again: replay.Recalibrated
     cutoff: float
     """The similarity cut-off, chosen on calibration people."""
+    policy: str = NEW
 
 
 @dataclass(frozen=True)
@@ -62,9 +61,11 @@ def missing(found: replay.Comparison) -> bool:
     )
 
 
-def compared(world: World, ids: tuple[str, ...], source: LabelSource, draws: Draws) -> Scored:
+def compared(
+    world: World, ids: tuple[str, ...], source: LabelSource, draws: Draws, policy: str = NEW
+) -> Scored:
     lam = pipeline.calibrate(world, OLD, label_source=source)
-    old, new = (pipeline.run_policy(world, p, lam=lam, seed=draws.seed) for p in (OLD, NEW))
+    old, new = (pipeline.run_policy(world, p, lam=lam, seed=draws.seed) for p in (OLD, policy))
     who = world.scene.panel.indices(world.ids("calibrate"))
     calibration = m.of_run(old).only(who)
     bad = calibration.of(bad_table(world, source)[who])
@@ -84,13 +85,14 @@ def compared(world: World, ids: tuple[str, ...], source: LabelSource, draws: Dra
         new,
         found,
         pipeline.recalibrate_policies(
-            world, OLD, NEW, people=ids, label_source=source, seed=draws.seed,
+            world, OLD, policy, people=ids, label_source=source, seed=draws.seed,
             draws=draws.recalibrated,
         ),
         m.similarity_cutoff(
             old.slates.feature("bm25_percentile")[who], calibration, bad,
             m.bad_morning_rate(calibration, bad),
         ),
+        policy,
     )  # fmt: skip
 
 

@@ -20,13 +20,14 @@ import datetime as dt
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from functools import partial
 from typing import Any, Final, cast
 
 import numpy as np
 
-from evals import judge_quality, labels_sample, pipeline
+from evals import judge_quality, labels_sample, pipeline, secondary
 from evals import metrics as m
+from evals.effects import DESCRIPTIVE, comparison_record, effect_rows, empty
+from evals.freeze import FROZEN
 from evals.judge_labels import Judge, SyntheticRefused, judged_world
 from evals.judge_plan import PlanProblem as PlanProblem
 from evals.judge_plan import load_judge
@@ -45,17 +46,23 @@ from evals.panel_use import Uncommitted, add_line, scored_commit
 from evals.pipeline import World
 from evals.reference_checks import rule_breaks
 from evals.scored import NEW, OLD, PUBLISHED, Draws, Scored, bad_table, compared
-from morning_read import engine, gate, replay, stats
+from morning_read import engine, gate, replay
 from morning_read.checks import FIELD_OF
 from morning_read.config import Settings, load_settings
 from morning_read.corpus import read_lock
 from morning_read.hashing import hash_text
 from morning_read.labels import grades
-from morning_read.labels.packet import PLANNED, Sample, key_path, write_sample
+from morning_read.labels.packet import (
+    PLANNED,
+    Sample,
+    key_path,
+    read_sample,
+    sample_path,
+    write_sample,
+)
 from morning_read.schemas import (
     Comparison,
     HumanGrade,
-    LabelSource,
     MetricRow,
     PanelUse,
     PrefEvent,
@@ -70,8 +77,6 @@ INVENTED: Final = "the postings are invented, so nothing can be said about real 
 ALPHAS: Final = (0.05, 0.10, 0.15, 0.20, 0.30)
 BANDS: Final = (("0-2", 0.0, 3.0), ("3-6", 3.0, 7.0), ("7-12", 7.0, 13.0), ("13+", 13.0, 99.0))
 FAMILIES: Final = ("software", "data_ml", "product", "gtm")
-APPETITES: Final = ("stated_stretch", "stated_steady", "not_stated")
-DESCRIPTIVE: Final = "descriptive only: the group is small and no rule rests on it"
 Variants = Mapping[str, Mapping[str, Sequence[PrefEvent]]]
 """By cue, then by person: what was read from their words with that cue added."""
 
@@ -234,7 +239,7 @@ def _group_rows(
         inside = np.flatnonzero(members)
         for metric in ("bad_morning_rate", "coverage"):
             if not len(inside):
-                rows.append(_empty(f"{name}.{metric}", m.MORNINGS, scored.source))
+                rows.append(empty(f"{name}.{metric}", m.MORNINGS, scored.source))
                 continue
             part = sends.only(inside)
             weights = m.resamples(len(inside), draws.rates, draws.seed)
@@ -244,159 +249,6 @@ def _group_rows(
             )  # fmt: skip
             rows += [one for one in found if one.id == f"{name}.{metric}"]
     return rows
-
-
-def _empty(name: str, unit: str, source: LabelSource) -> MetricRow:
-    return m.row(
-        name, None, n=0, unit=unit, source=source, status="not_run", reason="nobody is in it"
-    )
-
-
-# --------------------------------------------------------------------------------------
-# The comparison
-# --------------------------------------------------------------------------------------
-
-
-def effect_rows(world: World, scored: Scored, draws: Draws) -> Rows:
-    """Number 4: both effects, how they hold up, and the same with a threshold of its own.
-
-    With uncertain labels the first coding is shown (`cannot_tell` bad, unlabelled at their worst
-    for the new policy), and the reason gives the range over all of them.
-    """
-    source, found = scored.source, scored.found
-    first, people = found.versions[0], len(scored.ids)
-    put = partial(m.effect, people=people, source=source)
-
-    def spread(name: str) -> str | None:
-        if len(found.versions) == 1:
-            return None
-        values = [getattr(version, name).estimate for version in found.versions]
-        return (
-            "uncertain labels count against the new policy; read other ways the estimate runs "
-            f"from {min(values):+.3f} to {max(values):+.3f}"
-        )
-
-    names = {
-        "d_bad": m.JOBS, "d_good": m.JOBS, "d_empty3": m.PEOPLE,
-        "bad_morning_new": m.MORNINGS, "bad_morning_old": m.MORNINGS,
-    }  # fmt: skip
-    rows = [
-        put(f"{name}:{NEW}", getattr(first, name), unit=unit, reason=spread(name))
-        for name, unit in names.items()
-        if name != "d_empty3"
-    ]
-    # A difference of shares can be zero without being a share of zero.
-    streaks = first.d_empty3
-    rows.append(
-        m.row(f"d_empty3:{NEW}", streaks.estimate, n=people, unit=names["d_empty3"], source=source,
-              interval=streaks.interval(), method=streaks.method)
-    )  # fmt: skip
-    for name, ranges in (
-        ("d_bad", (first.d_bad_without_one_company, first.d_bad_without_one_morning)),
-        ("d_good", (first.d_good_without_one_company, first.d_good_without_one_morning)),
-    ):
-        estimate = getattr(first, name).estimate
-        for left_out, between in zip(("company", "morning"), ranges, strict=True):
-            rows.append(
-                m.row(f"{name}.without_one_{left_out}:{NEW}", estimate, n=people, unit=m.JOBS,
-                      source=source, interval=between, method=f"leave_one_{left_out}_out",
-                      reason=f"the range when any one {left_out} is left out")
-            )  # fmt: skip
-    own = "each policy with its own threshold; this row has no verdict"
-    rows += [
-        put(f"recalibrated.{name}:{NEW}", getattr(scored.again, name), unit=m.JOBS, reason=own)
-        for name in ("d_bad", "d_good")
-    ]
-    floor = world.rule["label_coverage_floor"]
-    enough = found.label_coverage >= floor
-    rows.append(
-        m.count(
-            f"label_coverage:{NEW}", cast(Any, found.label_coverage), n=len(found.changes),
-            unit="share of changed jobs", source=source, status="ok" if enough else "missed",
-            why=f"{found.unlabelled_changes} of {len(found.changes)} changed jobs have no label; "
-            f"a verdict needs {floor:.0%}",
-        )
-    )  # fmt: skip
-    bad, good = _base_per_week(world, scored)
-    for name, value in (("bad", bad), ("good", good)):
-        rows.append(m.count(f"{OLD}.{name}_sends_per_week", cast(Any, value), n=people, unit=m.JOBS,
-                            source=source, why="the scale for the margins"))  # fmt: skip
-    return rows + _appetite_rows(world, scored, draws)
-
-
-def _base_per_week(world: World, scored: Scored) -> tuple[float, float]:
-    who = world.scene.panel.indices(scored.ids)
-    sends = m.of_run(scored.old).only(who)
-    bad = sends.of(bad_table(world, scored.source)[who])
-    return (
-        float((sends.sent & bad).sum()) / len(who),
-        float((sends.sent & ~bad).sum()) / len(who),
-    )
-
-
-def _appetite_rows(world: World, scored: Scored, draws: Draws) -> Rows:
-    first = scored.found.versions[0]
-    cards = [world.cards[person_id] for person_id in scored.ids]
-    said = ["not_stated" if not c.mentions_stretch else f"stated_{c.stretch}" for c in cards]
-    rows: Rows = []
-    for appetite in APPETITES:
-        inside = np.flatnonzero([one == appetite for one in said])
-        for name, by_company in (("d_bad", first.bad_by_company), ("d_good", first.good_by_company)):  # fmt: skip
-            full = f"by_appetite.{appetite}.{name}:{NEW}"
-            if not len(inside):
-                rows.append(_empty(full, m.JOBS, scored.source))
-                continue
-            found = stats.bootstrap_people(
-                by_company[inside].sum(axis=1), m.resamples(len(inside), draws.rates, draws.seed)
-            )
-            rows.append(m.effect(full, found, people=len(inside), unit=m.JOBS,
-                                 source=scored.source, reason=DESCRIPTIVE))  # fmt: skip
-    return rows
-
-
-def comparison_record(
-    world: World, scored: Scored, rows: Iterable[MetricRow], role: str = "primary"
-) -> Comparison:
-    """The comparison in the shape that the pages read. `rows` are those of `effect_rows`."""
-    found, by_id = scored.found, {r.id.removesuffix(f":{NEW}"): r for r in rows}
-    verdict, first = found.verdict, found.versions[0]
-    if verdict is None:
-        raise ValueError("an exploratory comparison never goes into the report")
-    bad, good = _base_per_week(world, scored)
-    moved: dict[str, list[str]] = {}
-    for change in found.changes:
-        moved.setdefault(change.person_id, []).append(change.opening_id)
-    ship = world.rule["ship"]
-    return Comparison.model_validate(
-        {
-            "new": NEW, "old": OLD, "role": role, "label_source": scored.source,
-            "result": verdict.result, "result_reason": verdict.reason or None,
-            "rule_fired": verdict.rule_fired, "label_coverage": found.label_coverage,
-            "versions": [
-                {"cannot_tell": v.cannot_tell, "unlabelled": v.unlabelled, "result": v.result}
-                for v in verdict.versions
-            ],
-            "fixed": {
-                name: by_id[name].row()
-                for name in ("d_bad", "d_good", "d_empty3", "bad_morning_new", "bad_morning_old")
-            },
-            "recalibrated": {n: by_id[f"recalibrated.{n}"].row() for n in ("d_bad", "d_good")},
-            "margin_share_of_base": {
-                "bad": stats.margin_share(ship["d_bad"]["at_most"], bad),
-                "good": stats.margin_share(ship["d_good"]["at_least"], good),
-            },
-            "people": [
-                {
-                    "person_id": person_id,
-                    "d_bad": round(float(first.bad_by_company[p].sum())),
-                    "d_good": round(float(first.good_by_company[p].sum())),
-                    "changed": sorted(moved[person_id]),
-                }
-                for p, person_id in enumerate(found.person_ids)
-                if person_id in moved
-            ],
-        }
-    )  # fmt: skip
 
 
 # --------------------------------------------------------------------------------------
@@ -482,11 +334,7 @@ def code_rows(
         m.count("exposure.top_10_share", cast(Any, top / places if places else 0.0), n=places,
                 unit="share of slate places", source="none", why="every slate place was counted")
     )  # fmt: skip
-    rows += [
-        m.row(f"exposure.good_sends_lost.cap_{cap}", None, unit="good jobs", source="code",
-              status="not_run", reason="comes with the secondary policies, after the first release")
-        for cap in ("none", "12", "6", "3")
-    ]  # fmt: skip
+    rows += secondary.cap_rows(world, scored.ids, seed=draws.seed)
     rows.append(m.row("closed_when_sent", None, unit=m.SENDS, source="none", status="not_run",
                       reason="Not measurable here: the mornings are rebuilt from one capture"))  # fmt: skip
     rows.append(_cue_row(world, scored.old, variants))
@@ -589,6 +437,7 @@ def build(
     main = by_code
 
     sample = None
+    judged = world
 
     row = None if judge is None else judge_quality.quality_row(*judge.quality)
     if judge is None or corpus_kind == "invented":
@@ -623,6 +472,16 @@ def build(
     rows.append(m.count("human_labels", labelled, n=PLANNED, unit="labels", source="none",
                         why=f"human labels {labelled} of {PLANNED} planned"))  # fmt: skip
     more, failed = code_rows(world, main, draws, variants)
+    judged_too = judged if judged is not world and row == "allowed" else None
+    others_found = secondary.build(world, judged_too, ids, draws)
+    more += others_found.rows
+    failed += others_found.failed
+    comparisons += others_found.comparisons
+    if judged_too is None:
+        status: Any = "not_run" if judge is None or corpus_kind == "invented" else "withheld"
+        why = NOT_YET if judge is None else str(judge_quality.consequence(*judge.quality)["text"])
+        why = INVENTED if corpus_kind == "invented" else why
+        more += m.blank(others_found.judgeable, "full", status, why)
     synthetic = world.name == "invented" or any(r.synthetic for r in human)
     synthetic = synthetic or (judge is not None and judge.synthetic)
     opens = example.choose(
@@ -652,6 +511,7 @@ SCORED: Final = (
     "evals/GATE_FROZEN.json",
     "evals/build_labels.py",
     "evals/card_prefs.py",
+    "evals/effects.py",
     "evals/fit_policy.md",
     "evals/judge_items.py",
     "evals/judge_quality.py",
@@ -667,6 +527,7 @@ SCORED: Final = (
     "evals/run.py",
     "evals/score.py",
     "evals/scored.py",
+    "evals/secondary.py",
     "evals/truth",
     "evals/verdict_rule.yaml",
     "evals/human",
@@ -734,6 +595,14 @@ def keep_sample(settings: Settings, made: Contents) -> str:
         raise SyntheticRefused("slots of made-up people are never given to a rater")
     if key_path(settings).exists() or grades.load(settings):
         return "the sample for human grades is already in use and stays as it is"
+    path = sample_path(settings)
+    if path.is_file() and read_sample(settings) != made.sample:
+        return (
+            f"WARNING: {path} holds another draw and was not replaced. The jobs sent have changed "
+            "since it was drawn. If pages went to raters, keep it: their grades fit only the old "
+            "draw, and this report cannot use them. If no page was ever sent, delete the file, "
+            "commit that, and run this command again"
+        )
     return f"sample for human grades: {write_sample(settings, made.sample)}"
 
 
@@ -746,8 +615,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     asked = parser.parse_args(argv)
     settings = load_settings()
     try:
-        if not (settings.root / pipeline.FROZEN).is_file():
-            raise pipeline.NotFrozen(f"{pipeline.FROZEN} does not exist yet")
+        if not (settings.root / FROZEN).is_file():
+            raise pipeline.NotFrozen(f"{FROZEN} does not exist yet")
         commit = scored_commit(settings.root, SCORED)
         made = evaluation(settings)
     except (PlanProblem, Uncommitted, pipeline.NotFrozen) as error:
@@ -759,10 +628,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         for found in made.metrics
         if found.id == "bad_morning_rate" and found.value is not None
     }
-    for source in sorted(scored):
+    used = {(source, NEW) for source in scored}
+    used |= {(found.label_source, found.new) for found in made.comparisons}
+    for source, policy in sorted(used):
         add_line(
             settings.root,
-            PanelUse(date=date, commit=commit, policy=NEW, label_source=source,
+            PanelUse(date=date, commit=commit, policy=policy, label_source=source,
                      reason=asked.reason),
         )  # before anything is shown: whoever sees it has used the people  # fmt: skip
     report.write(settings, made)

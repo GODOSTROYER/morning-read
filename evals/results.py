@@ -43,6 +43,7 @@ EFFECTS: Final = (
     ("Bad jobs sent, per person and week", f"d_bad:{NEW}"),
     ("Good jobs sent, per person and week", f"d_good:{NEW}"),
 )
+CAPS: Final = {"none": "no limit", "12": "limit 12", "6": "limit 6", "3": "limit 3"}
 BY: Final = {
     "full": "judged by a model",
     "code": "scored by code, not by a person or a model judge",
@@ -92,10 +93,17 @@ def render(report: Row, simulation: Row | None) -> str | None:
         lines += [*_lines(rows, [(words, name, source) for words, name in MORNINGS]), ""]
     lines += [*_people(rows, MORNINGS[:1]), "", f"## 4. What does `{NEW}` change?", ""]
     for source in ("full", "code"):
-        verdict = next((c for c in report["comparisons"] if c["label_source"] == source), None)
+        verdict = next(
+            (
+                c
+                for c in report["comparisons"]
+                if (c["label_source"], c["role"]) == (source, "primary")
+            ),
+            None,
+        )
         lines += [f"**{_capital(BY[source])}:** {_verdict(verdict)}", ""]
         lines += [*_lines(rows, [(words, name, source) for words, name in EFFECTS]), ""]
-    lines += [*_people(rows, EFFECTS), "", "## Missed targets", ""]
+    lines += [*_people(rows, EFFECTS), "", *_secondary(report), "## Missed targets", ""]
     missed = [row for row in rows if row["status"] == "missed"]
     lines += [f"- `{r['id']}` ({r['label_source']}): {shown(r)}. {r['reason']}" for r in missed]
     lines += [] if missed else ["None among the rows that were run."]
@@ -163,6 +171,29 @@ def _verdict(found: Row | None) -> str:
     reason = f" ({found['result_reason']})" if found["result_reason"] else ""
     fired = f" Rule fired: {found['rule_fired']}." if found["rule_fired"] else ""
     return f"**{found['result']}**{reason}.{fired}"
+
+
+def _secondary(report: Row) -> list[str]:
+    """The secondary policies, each with its own label and never a verdict word."""
+    lines = [
+        "## 5. What do the secondary policies change?",
+        "",
+        "Each is compared with `base` alone. Their labels are corrected for three policies, and "
+        "none of them is a verdict.",
+        "",
+    ]
+    found = [c for c in report["comparisons"] if c["role"] == "secondary"]
+    for one in found:
+        name, source = one["new"], one["label_source"]
+        lines += [f"**`{name}`, {BY[source]}:** {_verdict(one)}", ""]
+        wanted = [(words, f"{row.partition(':')[0]}:{name}", source) for words, row in EFFECTS]
+        wanted += [(words, f"{row}:{name}", source) for words, row in MORNINGS]
+        lines += [*_lines(report["metrics"], wanted), ""]
+    lines += [] if found else ["No result.", ""]
+    caps = [(f"Good jobs lost, {words}", f"exposure.good_sends_lost.cap_{cap}", "code")
+            for cap, words in CAPS.items()]  # fmt: skip
+    return [*lines, "What a limit on people per job costs, scored by code:", "",
+            *_lines(report["metrics"], caps), ""]  # fmt: skip
 
 
 def _assumed(simulation: Row | None) -> list[str]:
