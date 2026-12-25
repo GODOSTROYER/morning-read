@@ -5,7 +5,7 @@ A SEND that fails here is a rule break, whatever policy sent it. It knows no pol
 year short of a minimum is allowed for everyone and stated maximums are ignored, because those
 are the choices a policy may debate (docs/EVAL_PLAN.md 3.1).
 
-The meaning of every rule is the "Check rulebook" in docs/BUILD_LOG.md. The matcher implements
+The meaning of every rule is the "Check rulebook" in docs/BUILD_LOG.md, amendments included. The matcher implements
 the same text separately; neither author reads the other's code, so a difference is a bug.
 The rules take plain limits, so `evals/score.py` can apply them to a sealed card.
 """
@@ -16,8 +16,16 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Final, Literal, NamedTuple
 
-from morning_read.prefs.state import PrefState
-from morning_read.schemas import Experience, MergedField, Opening, Pay, Place, ReaderField
+from morning_read.prefs.state import PrefState, cities_allowed
+from morning_read.schemas import (
+    Experience,
+    MergedField,
+    Opening,
+    Pay,
+    Place,
+    PrefName,
+    ReaderField,
+)
 from morning_read.text import Cities
 
 CheckName = Literal[
@@ -49,16 +57,34 @@ PER_YEAR: Final[Mapping[str, int]] = {"year": 1, "month": 12}
 
 
 @dataclass(frozen=True)
-class Limits:
-    """What one person accepts. None or empty means that they never said."""
+class Area:
+    """Where a person could work on site, in the names of `data/cities.yaml`."""
 
-    places: frozenset[str]
+    cities: frozenset[str]
+    ruled_out: frozenset[str]
+    anywhere_at_home: bool
+    """They would move and named no city: any place in the home country will do."""
     home_country: str | None
-    work_modes: frozenset[str]
+
+
+@dataclass(frozen=True)
+class Choice:
+    """What a person said about a short list of values, such as ways of working."""
+
+    accepted: frozenset[str] | None
+    ruled_out: frozenset[str]
+
+
+@dataclass(frozen=True)
+class Limits:
+    """What one person accepts. None means that they never said."""
+
+    area: Area | None
+    work_modes: Choice | None
     years: float | None
     pay_floor_lpa: float | None
-    employment_types: frozenset[str]
-    role_families: frozenset[str]
+    employment_types: Choice | None
+    role_families: Choice | None
     excluded_companies: frozenset[str]
 
 
@@ -115,7 +141,7 @@ def check_posting(state: PrefState, company: str | None, fields: Fields, cities:
 def check_limits(limits: Limits, company: str | None, fields: Fields, cities: Cities) -> Outcome:
     mode = stated(fields, "work_mode")
     results: dict[CheckName, Result] = {
-        "location": check_location(limits, stated(fields, "location"), mode, cities),
+        "location": check_location(limits.area, stated(fields, "location"), mode, cities),
         "work_mode": check_listed(limits.work_modes, mode),
         "experience": check_experience(limits.years, stated(fields, "experience_years")),
         "pay": check_pay(limits.pay_floor_lpa, stated(fields, "pay")),
@@ -127,43 +153,39 @@ def check_limits(limits: Limits, company: str | None, fields: Fields, cities: Ci
 
 
 def state_limits(state: PrefState, cities: Cities) -> Limits:
-    return make_limits(
-        cities,
-        home_city=state.get("home_city"),
-        cities_ok=state.get("cities_ok"),
-        work_modes=state.get("work_modes_ok"),
+    return Limits(
+        area=_area(state, cities),
+        work_modes=_choice(state, "work_modes_ok"),
         years=state.get("years_experience"),
         pay_floor_lpa=state.get("pay_floor_lpa"),
-        employment_types=state.get("employment_types_ok"),
-        role_families=state.get("role_families"),
-        excluded_companies=state.get("excluded_companies"),
+        employment_types=_choice(state, "employment_types_ok"),
+        role_families=_choice(state, "role_families"),
+        excluded_companies=frozenset(
+            _plain(name) for name in state.get("excluded_companies") or ()
+        ),
     )
 
 
-def make_limits(
-    cities: Cities,
-    *,
-    home_city: str | None,
-    cities_ok: Iterable[str] | None,
-    work_modes: Iterable[str] | None,
-    years: float | None,
-    pay_floor_lpa: float | None,
-    employment_types: Iterable[str] | None,
-    role_families: Iterable[str] | None,
-    excluded_companies: Iterable[str] | None,
-) -> Limits:
-    named = [*([home_city] if home_city else []), *(cities_ok or ())]
-    home = cities.resolve(home_city) if home_city else None
-    return Limits(
-        places=frozenset(_city(name, cities) for name in named),
+def _area(state: PrefState, cities: Cities) -> Area | None:
+    """The places the "what I know" panel shows, so a check cannot contradict it."""
+    allowed = cities_allowed(state)
+    if allowed is None:
+        return None
+    home = cities.resolve(state.get("home_city") or "")
+    return Area(
+        cities=frozenset(_city(name, cities) for name in allowed.cities),
+        ruled_out=frozenset(_city(name, cities) for name in allowed.ruled_out),
+        anywhere_at_home=allowed.any_in_country,
         home_country=home.country if home else None,
-        work_modes=frozenset(work_modes or ()),
-        years=years,
-        pay_floor_lpa=pay_floor_lpa,
-        employment_types=frozenset(employment_types or ()),
-        role_families=frozenset(role_families or ()),
-        excluded_companies=frozenset(_plain(name) for name in excluded_companies or ()),
     )
+
+
+def _choice(state: PrefState, name: PrefName) -> Choice | None:
+    fact = state.facts.get(name)
+    if fact is None:
+        return None
+    accepted = None if fact.value is None else frozenset(state.get(name))
+    return Choice(accepted, frozenset(fact.ruled_out))
 
 
 def stated(fields: Fields, name: str) -> Any:
@@ -178,35 +200,42 @@ def stated(fields: Fields, name: str) -> Any:
 
 
 def check_location(
-    limits: Limits, listed: list[Place] | None, mode: str | None, cities: Cities
+    area: Area | None, listed: list[Place] | None, mode: str | None, cities: Cities
 ) -> Result:
-    if not limits.places:
+    if area is None:
         return "pass"
     if listed is None:
         return "unknown"
-    found = {_judge_place(limits, place, mode == "remote", cities) for place in listed}
+    found = {_judge_place(area, place, mode == "remote", cities) for place in listed}
     return "pass" if "pass" in found else "unknown" if "unknown" in found else "fail"
 
 
-def _judge_place(limits: Limits, place: Place, remote: bool, cities: Cities) -> Result:
+def _judge_place(area: Area, place: Place, remote: bool, cities: Cities) -> Result:
     country = _country(place, cities)
-    home = limits.home_country
-    if place.city and _city(place.city, cities) in limits.places:
-        return "pass"
-    if remote and home is not None and country == home:
+    at_home = None if country is None or area.home_country is None else country == area.home_country
+    if remote and at_home:
         return "pass"
     if place.city:
+        city, listed = _city(place.city, cities), cities.resolve(place.city) is not None
+        if listed and city in area.cities:
+            return "pass"
+        if city in area.ruled_out or (listed and not area.anywhere_at_home):
+            return "fail"
+    if at_home is False:
         return "fail"
-    return "fail" if home is not None and country != home else "unknown"
+    # A country alone, or a city that is not in the table and may be next to the person's own.
+    return "pass" if at_home and area.anywhere_at_home else "unknown"
 
 
-def check_listed(accepted: frozenset[str], value: str | None) -> Result:
-    """Work mode, employment type and role family: is it one of those the person accepts?"""
-    if not accepted:
+def check_listed(choice: Choice | None, value: str | None) -> Result:
+    """Work mode, employment type and role family."""
+    if choice is None:
         return "pass"
     if value is None:
         return "unknown"
-    return "pass" if value in accepted else "fail"
+    if choice.accepted is not None:
+        return "pass" if value in choice.accepted else "fail"
+    return "fail" if value in choice.ruled_out else "pass"
 
 
 def check_experience(years: float | None, wanted: Experience | None) -> Result:
@@ -229,7 +258,10 @@ def check_pay(floor_lpa: float | None, pay: Pay | None) -> Result:
         return "unknown"
     top = pay.max if pay.max is not None else pay.min
     assert top is not None  # the schema requires one of the two
-    return "pass" if top * PER_YEAR[pay.period] / RUPEES_PER_LAKH >= floor_lpa - EPS else "fail"
+    if top * PER_YEAR[pay.period] / RUPEES_PER_LAKH >= floor_lpa - EPS:
+        return "pass"
+    # "From 20 lakh" does not say where the range ends, so it contradicts no floor.
+    return "unknown" if pay.max is None else "fail"
 
 
 def check_company(excluded: frozenset[str], company: str | None) -> Result:
@@ -247,7 +279,7 @@ def check_company(excluded: frozenset[str], company: str | None) -> Result:
 
 
 def _city(name: str, cities: Cities) -> str:
-    """The canonical name of a city. An unlisted one can still equal itself."""
+    """The usual name of a city, or the name as given if the table does not have it."""
     place = cities.resolve(name)
     return _plain(place.city if place and place.city else name)
 

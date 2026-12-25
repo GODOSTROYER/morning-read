@@ -1,4 +1,4 @@
-"""The fixed reference checker, rule by rule (BUILD_LOG, check rulebook)."""
+"""The fixed reference checker, rule by rule (BUILD_LOG, check rulebook and its amendments)."""
 
 import inspect
 from typing import Any
@@ -81,7 +81,7 @@ PUNE = {"home_city": "Pune", "cities_ok": ["Pune", "Mumbai"]}
         ([place(None, "Bombay")], "onsite", "pass"),  # an alias
         ([place("India", "Navi Mumbai")], "onsite", "pass"),
         ([place("India", "Chennai")], "onsite", "fail"),
-        ([place(None, "Nowhereville")], "onsite", "fail"),  # named, not one of the person's
+        ([place(None, "Nowhereville")], "onsite", "unknown"),  # not in the table: could be near
         ([place("India", None)], "onsite", "unknown"),
         ([place("Germany", None)], "onsite", "fail"),
         ([place("Atlantis", None)], "onsite", "fail"),
@@ -96,7 +96,7 @@ PUNE = {"home_city": "Pune", "cities_ok": ["Pune", "Mumbai"]}
         ([place(None, "Chennai")], "remote", "pass"),  # the city gives the country
         ([place("United States", None)], "remote", "fail"),
         ([place("United States", "Austin"), place("India", None)], "remote", "pass"),
-        ([place(None, "Nowhereville")], "remote", "fail"),
+        ([place(None, "Nowhereville")], "remote", "unknown"),
         ([place("India", "Chennai")], "hybrid", "fail"),
         ([place("India", "Chennai")], None, "fail"),  # mode not known: not remote
     ],
@@ -122,12 +122,82 @@ def test_an_ambiguous_remote_mode_is_not_remote() -> None:
 
 
 def test_the_persons_places_may_be_aliases_or_unlisted() -> None:
+    """A name that is not in the table never matches, even one written the same way."""
     assert checked(person(home_city="Bangalore"), location=[place("India", "Bengaluru")])["location"] == "pass"  # fmt: skip
     away = person(home_city="Smallville")
-    assert checked(away, location=[place(None, "smallville")])["location"] == "pass"
+    assert checked(away, location=[place(None, "smallville")])["location"] == "unknown"
     # Without a known home country, no country can be called a different one.
     assert checked(away, location=[place("India", None)])["location"] == "unknown"
     assert checked(away, location=[place("India", None)], work_mode="remote")["location"] == "unknown"  # fmt: skip
+
+
+def test_amendment_1_places_are_those_the_state_allows() -> None:
+    def at(country: str | None, city: str | None, mode: str = "onsite", **prefs: Any) -> str:
+        return checked(person(**prefs), location=[place(country, city)], work_mode=mode)["location"]
+
+    stays = {"home_city": "Pune", "cities_ok": ["Mumbai"], "relocation": False}
+    assert at("India", "Pune", **stays) == "pass"
+    assert at("India", "Mumbai", **stays) == "fail"  # home only, whatever was said before
+
+    moves = {"home_city": "Pune", "relocation": True}
+    assert at("India", "Chennai", **moves) == "pass"
+    assert at(None, "Chennai", **moves) == "pass"
+    assert at("India", None, **moves) == "pass"
+    assert at("India", "Nowhereville", **moves) == "pass"
+    assert at(None, "Nowhereville", **moves) == "unknown"
+    assert at("Germany", None, **moves) == "fail"
+    assert at(None, "Berlin", **moves) == "fail"
+    named = {**moves, "cities_ok": ["Mumbai"]}
+    assert at("India", "Chennai", **named) == "fail"
+
+    # An unlisted name may be a suburb of the person's own city, unless it is abroad.
+    assert at("India", "Nowhereville", **stays) == "unknown"
+    assert at(None, "Nowhereville", **stays) == "unknown"
+    assert at("Germany", "Nowhereville", **stays) == "fail"
+    lost = {"home_city": "Smallville", "relocation": True}
+    assert at("India", "Chennai", **lost) == "unknown"  # is India home? not known
+
+
+def without(name: str, value: list[str], **prefs: Any) -> PrefState:
+    """A person who also ruled some values out."""
+    events = [event(n, v, i) for i, (n, v) in enumerate(prefs.items(), 1)]
+    return current_state([*events, event(name, value, 99, op="remove")], "p0001", AT)
+
+
+def test_amendment_1_a_ruled_out_city_is_a_miss_for_someone_who_would_move() -> None:
+    someone = without("cities_ok", ["Bangalore"], home_city="Pune", relocation=True)
+    assert checked(someone, location=[place("India", "Bengaluru")])["location"] == "fail"
+    assert checked(someone, location=[place("India", "Chennai")])["location"] == "pass"
+
+
+def test_amendment_2_ruled_out_values() -> None:
+    for name, field, out, other in (
+        ("role_families", "role_family", "gtm", "software"),
+        ("work_modes_ok", "work_mode", "onsite", "remote"),
+        ("employment_types_ok", "employment_type", "contract", "full_time"),
+    ):
+        someone = without(name, [out])
+        assert checked(someone, **{field: out})[field] == "fail"  # type: ignore[index]
+        assert checked(someone, **{field: other})[field] == "pass"  # type: ignore[index]
+        assert checked(someone)[field] == "unknown"  # type: ignore[index]
+    assert checked(without("role_families", ["gtm"]), role_family="other")["role_family"] == "pass"
+    both = without("role_families", ["gtm"], role_families=["gtm", "software"])
+    assert checked(both, role_family="product")["role_family"] == "fail"
+
+
+def test_amendment_5_unknown_years_stay_unknown() -> None:
+    assert checked(person(home_city="Pune"), experience_years=years((0, 1)))["experience"] == "unknown"  # fmt: skip
+
+
+def test_amendment_6_an_unstated_mode_is_not_remote() -> None:
+    assert checked(person(**PUNE), location=[place("India", "Chennai")])["location"] == "fail"
+
+
+def test_amendment_7_remote_beats_a_ruled_out_city() -> None:
+    someone = without("cities_ok", ["Chennai"], home_city="Pune", relocation=True)
+    chennai = [place("India", "Chennai")]
+    assert checked(someone, location=chennai, work_mode="remote")["location"] == "pass"
+    assert checked(someone, location=chennai, work_mode="hybrid")["location"] == "fail"
 
 
 # --------------------------------------------------------------------------------------
@@ -217,7 +287,9 @@ def test_an_appetite_for_a_stretch_changes_nothing() -> None:
         (rupees(20 * LAKH, 27.9 * LAKH), "fail"),
         (rupees(None, 27 * LAKH), "fail"),
         (rupees(28 * LAKH, None), "pass"),
-        (rupees(20 * LAKH, None), "fail"),
+        (rupees(20 * LAKH, None), "unknown"),  # amendment 3: the top is not stated
+        (rupees(100_000, None, "month"), "unknown"),
+        (rupees(None, 30 * LAKH), "pass"),
         (rupees(200_000, 250_000, "month"), "pass"),  # 30 lakh a year
         (rupees(100_000, 200_000, "month"), "fail"),  # 24 lakh a year
         (rupees(10_000, 20_000, "week"), "unknown"),
@@ -325,6 +397,7 @@ PEOPLE = st.fixed_dictionaries(
     optional={
         "home_city": st.sampled_from(["Pune", "Bangalore", "Smallville"]),
         "cities_ok": st.lists(st.sampled_from(["Pune", "Mumbai", "Berlin"]), max_size=2),
+        "relocation": st.booleans(),
         "work_modes_ok": st.lists(st.sampled_from(["onsite", "hybrid", "remote"]), min_size=1),
         "years_experience": st.integers(0, 200).map(lambda n: n / 10),
         "pay_floor_lpa": st.integers(1, 60).map(float),
@@ -360,7 +433,7 @@ def test_unknown_never_becomes_pass(prefs: Any, values: Any, how: str) -> None:
             fields[name] = merged(name, None, how)
         elif how == "ambiguous":
             fields[name] = merged(name, values.get(name), how)
-        given_up = check != "experience" and not any(prefs.get(p) for p in PREFS_OF[check])
+        given_up = check != "experience" and not PREFS_OF[check] & set(prefs)
         found = rc.check_posting(state, "Acme", fields, CITIES)
         assert found.results[check] == ("pass" if given_up else "unknown")
 

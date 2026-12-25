@@ -88,6 +88,8 @@ def test_a_contradiction_is_plainly_bad(values: dict[str, Any], reason: str) -> 
         {"location": [place("India", None)]},
         {"pay": rupees(10 * LAKH, 30 * LAKH)},
         {"pay": {"min": 1, "max": 2, "currency": "USD", "period": "year"}},
+        {"location": [place("India", "Nowhereville")]},
+        {"pay": rupees(10 * LAKH, None)},  # amendment 3: an open top contradicts nothing
         {"company": None},
         {"experience_years": years((5, None))},
         {"experience_years": years((None, 2))},  # exactly 3 over
@@ -116,7 +118,7 @@ def test_a_good_pair(values: dict[str, Any]) -> None:
         (9.1, years((4, 6), (5, None)), (), ()),
         # A smaller shortfall comes before a smaller excess.
         (9.0, years((1, 2), (9.5, None)), ("far_over_maximum",), ("far_over_maximum",)),
-        # A minimum for one skill is not the job's minimum.
+        # Amendment 4: a minimum for one skill is not the job's minimum.
         (0.0, years((8, None), scope="skill"), (), ()),
         (20.0, years((1, 2), scope="skill"), (), ()),
     ],
@@ -148,6 +150,20 @@ def test_experience(
 def test_skills(wanted: list[str], has: list[str], bad: bool) -> None:
     found = label(card(skills=has), posting(skills=wanted))
     assert found == score.CodeLabel(False, bad, ("few_skills",) if bad else ())
+
+
+def test_a_card_is_read_through_the_same_places_as_a_conversation() -> None:
+    chennai, mumbai = (posting(location=[place("India", c)]) for c in ("Chennai", "Mumbai"))
+    stays = card(relocation=False, cities_ok=["Pune", "Mumbai"])
+    assert label(stays, mumbai).reasons == ("location",)
+    moves = card(relocation=True, cities_ok=["Pune"])
+    assert not label(moves, chennai).bad
+    assert label(moves, posting(location=[place("Germany", "Berlin")])).reasons == ("location",)
+    named = card(relocation=True, cities_ok=["Pune", "Mumbai"])
+    assert not label(named, mumbai).bad
+    assert label(named, chennai).reasons == ("location",)
+    for one in (stays, moves, named):
+        assert score.card_limits(one, CITIES) == rc.state_limits(card_state(one, AT), CITIES)
 
 
 def test_all_reasons_are_listed_in_a_fixed_order() -> None:
@@ -182,6 +198,7 @@ CARDS = st.builds(
     card,
     years_experience=st.integers(0, 200).map(lambda n: n / 10),
     home_city=st.sampled_from(["Pune", "Bengaluru"]),
+    relocation=st.booleans(),
     cities_ok=st.lists(st.sampled_from(["Pune", "Mumbai", "Chennai"]), max_size=2),
     work_modes_ok=st.lists(st.sampled_from(["onsite", "hybrid", "remote"]), min_size=1),
     pay_floor_lpa=st.none() | st.integers(1, 60).map(float),
