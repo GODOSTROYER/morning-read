@@ -230,6 +230,54 @@ order they happened. Each milestone writes under its own heading. Entries are da
 
 ## M2
 
+- **2026-12-25. The owner opened the network.** `mr preflight` now reads all four hosts as
+  reachable (`reports/preflight.json`). The invented fallback corpus was not needed; its path is
+  tested only.
+- **2026-12-25. Capture.** 48 of 48 boards read completely, none failed or moved, 10,056 openings,
+  110 seconds. 1,303 name an Indian place. By title: software 431, gtm 224, product 82, data_ml
+  77, other 489. After the cap of 56 per company: software 414, gtm 210, product 73, data_ml 73
+  (770). Chosen: software 344, gtm 174, product 61, data_ml 61 (640), and 60 outside India.
+- **2026-12-25. Corpus frozen: 700 openings, target met.** 47 companies, the largest MongoDB with
+  50. Greenhouse 425, Lever 201, Ashby 74. Pools of mornings 1 to 5: 684, 688, 692, 700, 700.
+  The code was written alongside its tests, and the raw payloads were read once before the title
+  rules were final: the rules were written by looking at the titles of the captured India
+  openings, before any posting was read for fields and before any result existed.
+- **2026-12-25. Modules.** `capture` polls and stores; `corpus` chooses, freezes, verifies, locks
+  and removes. `mornings` holds the five mornings and their pools on its own, because `web` may
+  never reach `capture`. `cli_capture` holds the commands and `cli_base` what command modules
+  share. `sources/__init__` holds helpers of the three readers.
+- **2026-12-25. New records in `schemas`:** `RawPosting`, `BoardPoll` and `Snapshot` (the manifest
+  of a day). No existing record changed.
+- **2026-12-25. Extra command `mr corpus-lock`.** It adds files frozen later (`people.jsonl`,
+  `fields.jsonl`, `reader_fields.jsonl`) to `LOCK.json`, and refuses if a listed file changed.
+  `mr corpus-verify` fails on a frozen file that is not in the lock.
+- **2026-12-25. `last_seen_live_at` is not updated by a refetch.** DATA section 3 asks for that,
+  and also says that a removal is the only edit to a frozen file. The second rule wins. A refetch
+  is kept as that day's snapshot under `data/raw/`.
+- **2026-12-25. A short page** holds fewer postings than it says (Greenhouse gives a total), or
+  fewer than half of what the board listed at its last complete poll. Lever is read until an
+  empty page. A board that really loses more than half its openings at once therefore closes
+  none of them; that errs on the side of not calling a job closed.
+- **2026-12-25. Raw text per ATS.** Greenhouse `content`; Lever `description`, each list with its
+  heading, `additional` and `salaryDescription`, using the plain version where there is no HTML;
+  Ashby `descriptionHtml`. Several places are joined with "; ". Dates are UTC days.
+- **2026-12-25. India** means that the location text names an Indian city or the country in
+  `data/cities.yaml`, also as one of several places. Six cities were added. About five openings
+  that give only a state or "multiple" are not counted. "Outside India" means that a listed
+  place is named and none is Indian; "Remote" alone is neither. The 60 openings outside India
+  must also have one of the four families, and count towards the company cap.
+- **2026-12-25. Left out of the corpus:** openings with no text, and all but one of several with
+  the same content hash, since every later record is keyed by that hash.
+- **2026-12-25. Title families** are ordered phrases in `data/title_families.yaml`, read by
+  `text.TitleFamilies`. Solutions and sales engineers, account and customer success roles are
+  `gtm`; support engineers and program managers are `other`; forward deployed engineers are
+  `software`. The family used for choosing is not stored in `openings.jsonl`.
+- **2026-12-25. After a removal** the company cap and the count of 120 invented openings are taken
+  on the size before removals, so that an employer's request cannot turn a valid corpus into an
+  invalid one. The floors of 400 and 600 use the actual count.
+- **2026-12-25. The capture workflow uploads only the manifest** (ids and hashes). Uploading the
+  payloads as an artifact would republish posting text.
+
 ## M4
 
 ## M6
