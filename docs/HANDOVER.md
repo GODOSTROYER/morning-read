@@ -328,7 +328,9 @@ uv run mr capture
 
 **Never edit** `evals/label_sample.json` or `evals/judge_plan.json` to take the id out, even if they are printed. They record what was drawn.
 
-**If the scored run stops with "drawn from other runs" or "holds another draw",** the removal has changed which jobs are sent, so the sample for raters no longer matches. Do not delete grades or the sample to get past it. Ask for a fix in a build session.
+**If the scored run prints that the sample "was drawn from earlier runs and stays as it is",** nothing is wrong. A removal can change which jobs are sent. The stored sample is kept as drawn, and a slot that no longer fits the jobs sent counts as lost, never as good. The numbers drawn, returned and lost are printed beside every result that uses grades from people.
+
+**If the scored run stops with "drawn from other runs",** the grades in `evals/human/` and the sample in `evals/label_sample.json` do not belong together: one of them was edited or replaced. Put both back to their last committed state. Do not delete grades or the sample to get past it.
 
 ## Decisions the owner can overrule
 
