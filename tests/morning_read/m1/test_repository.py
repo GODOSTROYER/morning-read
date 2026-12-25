@@ -1,6 +1,7 @@
 """Facts about the repository itself: locked prompts and pack ids through history, line endings."""
 
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -84,3 +85,11 @@ def test_every_text_file_is_checked_out_with_the_same_line_endings() -> None:
             continue
         assert held in ("i/lf", "i/none"), name
         assert "eol=lf" in rule, name
+
+
+def test_every_setting_that_is_offered_is_read_somewhere() -> None:
+    """A name in .env.example that no code reads would do nothing when the owner sets it."""
+    offered = re.findall(r"^#?\s*([A-Z][A-Z_]+)=", (REPO / ".env.example").read_text("utf-8"), re.M)
+    assert {"MR_MODEL_MODE", "ANTHROPIC_API_KEY"} <= set(offered)
+    code = "".join(p.read_text("utf-8") for p in sorted((REPO / "src").rglob("*.py")))
+    assert [name for name in offered if f'"{name}"' not in code] == []
