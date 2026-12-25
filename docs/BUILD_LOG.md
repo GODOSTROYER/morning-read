@@ -440,7 +440,13 @@ threshold, target or person.
   when what it scores is not committed. Tests that rebuild a report add no line.
 - **2026-12-25. Full run of `python -m evals.score_prefs`** at commit `b3da58f`, one line in
   `evals/panel_use.jsonl`. All numbers are in `reports/prefs.json`; shares as printed there.
-  No prompt, parser rule or scoring rule changed after it.
+  No prompt changed after it. The rules reader did change later, in commit `789e79c` after a review
+  and again after the second audit, and rows were added to the report. No earlier score moved: after
+  each change of the reader, `reports/prefs.json` was rebuilt byte for byte the same. The review
+  behind `789e79c` did look at evaluation people: it read their scored readings and named some of
+  them when it questioned how silent losses, softened limits and cues are counted. The faults it
+  reported in the rules reader came from reading the code and from invented sentences, and those
+  invented sentences are the tests.
   - Recorded reader, 240 people: every field 1.0 except skills 0.8208 (dev 0.775, calibrate 0.825,
     evaluate 0.8333). No limit lost, silently or not: target met.
   - Rules reader, 240 people: cities 0.9375, employment types 0.925, home city 0.9875, pay floor
@@ -508,6 +514,25 @@ threshold, target or person.
 - **2026-12-25. For `/limits`: the reading task was easy.** By the reviewer's figures, on average 22% of
   a person's 6-word runs and 44% of the 4-word runs recur in another conversation, and all 85
   mentions of wanting a steady role contain "already", echoing the writer's prompt.
+- **2026-12-25. Second audit, findings 110, 127, 128, 129, 137 and 170.** Rules were made from the audit's
+  sentences and invented ones. Nobody read an evaluation person's text or reading for it.
+  - Pay: a step ("by 5 lakh"), a ceiling ("won't go above") and a floor given up ("could go lower than")
+    change nothing and are quoted as not understood. So is "raise it from 24 to 30": which figure is
+    meant is clear to a person, but this reader took the lower one.
+  - Two negatives in one clause ("wouldn't say no to", "no job without remote"), and "need", "a must" or
+    "has to be" under a negative, change nothing and are quoted. Set phrases such as "don't mind" and
+    "no problem with" are still read. "No contract, no internships" is still two refusals.
+  - Reasons: more words are known, and what follows "as I", "since I" or "because I" is left out unless
+    it is plainly about work or a place. This last rule holds for typed messages only. On the frozen
+    conversations it would have changed the stored quote of an invented person, and stored readings do
+    not move. The added words hold everywhere and changed no recorded reading of a person.
+  - A recorded message that gives a reason outside the quoted wish now says that a reason was left out.
+  - Redaction: any leading part of a college name, "_" as a word break, and names run together in a
+    handle or link. No frozen text changed, so every `redacted_hash` and recorded key holds.
+- **2026-12-25. For `/limits`: private reasons can be missed.** They are found by a word list and by how a
+  reason usually begins. A reason in other words may be stored in the quote or shown back.
+- **2026-12-25. For `/limits`: what redaction does not catch.** Initials, nicknames and misspelt names, such
+  as the first letter in a handle made of an initial and a surname.
 - **2026-12-25. For `/limits`: separation of roles rests on procedure.** Run ids are built from the role
   and the pack number, so the test that no run id appears under two roles cannot fail on real packs.
 - **2026-12-25. Rules reader and questions.** It never answers "ask" for a condition ("Pune, if the pay
