@@ -2,8 +2,10 @@
   "capture_date": "2026-12-25",
   "corpus_kind": "public",
   "files": {
+    "fields.jsonl": "sha256:8b3fca35903bc544f27b7a589d25a1f62fd29b19e1b2f1b8f6df3b666ac75576",
     "openings.jsonl": "sha256:f82f1b26b15e8472c6531703d7c0448347b65b71eda61a5bf068887a3df2c3e0",
-    "people.jsonl": "sha256:07bf02b59d77e946f996be9b49c40bffe04ab2180973248eed5ae477a74ed8d7"
+    "people.jsonl": "sha256:07bf02b59d77e946f996be9b49c40bffe04ab2180973248eed5ae477a74ed8d7",
+    "reader_fields.jsonl": "sha256:a05e00de525376de9af68a440d3608e18dad24d8e9d8ed1ad06b8f1fb8776c13"
   },
   "n_openings": 700,
   "target_met": true,
