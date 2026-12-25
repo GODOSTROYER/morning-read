@@ -609,6 +609,15 @@ def _only_degree(sentence: str, last: Figure) -> str | None:
     return _DEGREE_WORDS[degree.lastgroup] if degree and degree.lastgroup else None
 
 
+def quote_holds(value: Experience, quote: str) -> bool:
+    """Whether every figure of a value stands in the quote given for it, in years or in months."""
+    said = {_years(number, None) for number in re.findall(r"\d+(?:\.\d+)?", quote)}
+    said |= {float(n) for n, word in enumerate(_WORDS) if re.search(rf"\b{word}\b", quote, re.I)}
+    said |= {round(number / 12, 2) for number in said}
+    asked = {end for one in value.alternatives for end in (one.min, one.max) if end is not None}
+    return asked <= said
+
+
 @dataclass(frozen=True)
 class Asked:
     """One requirement: its alternatives, what they are about, and the words that say so."""

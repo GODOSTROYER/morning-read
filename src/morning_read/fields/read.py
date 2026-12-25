@@ -8,7 +8,7 @@ lines becomes the name of that field of the listing.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final, Protocol
@@ -82,6 +82,7 @@ class Committed:
     title: str
     read_a: str | None = None
     read_b: str | None = None
+    unheld: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -147,16 +148,24 @@ class PostingReader:
         if known.read_a and known.read_b:
             both = adjudicate_refs(refs, known.read_a, known.read_b)
             third = ask("reference", ADJUDICATE, both)
-        return Recorded(ask("model", READ, refs), one, other, self.settle(one, other, third))
+        return Recorded(
+            ask("model", READ, refs), one, other, self.settle(one, other, third, known.unheld)
+        )
 
-    def settle(self, one: Answer, other: Answer, third: Answer | None) -> list[ReaderField]:
-        """The reference rows: what both reads say, or else what the third reader decided."""
+    def settle(
+        self, one: Answer, other: Answer, third: Answer | None, unheld: Collection[str] = ()
+    ) -> list[ReaderField]:
+        """The reference rows: what both reads say, or else what the third reader decided.
+
+        `unheld` names the fields whose value from the third reader is not in the quote given for
+        it (`build.unheld`). Such a reading settles nothing.
+        """
         disputed = set(self.disputed(one, other))
         rows = []
         for name in dict.fromkeys([*one.rows, *other.rows]):
             if name not in disputed:
                 rows.append(self.values.in_both(one.rows[name], other.rows[name]))
-            elif third and name in third.rows:
+            elif third and name in third.rows and name not in unheld:
                 rows.append(third.rows[name])
             else:  # nobody settled it, so it counts as unknown
                 row = (one.rows.get(name) or other.rows[name]).row()

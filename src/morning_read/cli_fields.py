@@ -1,4 +1,4 @@
-"""`mr fields build` and `mr refcheck export|import`."""
+"""`mr fields build|rebuild` and `mr refcheck export|import`."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import typer
 
 from morning_read.cli_base import explained
 from morning_read.config import SEED, Settings, load_settings
-from morning_read.corpus import read_openings
+from morning_read.corpus import lock_problems, read_openings
 from morning_read.fields import build, refcheck
 from morning_read.fields.read import load_guide
 from morning_read.model_client import FixtureMissing, read_jsonl
@@ -41,6 +41,27 @@ def fields_build(
         f"merged: {len(built.merged)} fields  readings: {len(built.readers)}  "
         f"missing answers: {len(built.missing)}"
     )
+    if (settings.frozen / "LOCK.json").is_file() and not lock_problems(settings):
+        typer.echo("the files are as frozen")
+
+
+@fields_app.command("rebuild")
+def fields_rebuild(
+    write: Annotated[
+        bool, typer.Option("--write", help="Replace the frozen files. This works once.")
+    ] = False,
+) -> None:
+    """Rebuild the frozen fields from all raw texts and count what changes. Without --write, only
+    count."""
+    with explained():
+        done = build.rebuild(load_settings(), write)
+    typer.echo(f"merged values changed: {sum(done.changed.values())} of {done.fields}")
+    for title, counts in (("field", done.changed), ("reader", done.reader_rows_changed)):
+        for name, count in counts.items():
+            typer.echo(f"  by {title}: {name} {count}")
+    typer.echo(f"third readings that their quote does not hold: {done.unheld}")
+    typer.echo("missing answers: 0")
+    typer.echo("the frozen files are replaced and locked" if write else "dry run: nothing written")
 
 
 def _drawn(settings: Settings) -> list[ReaderField]:

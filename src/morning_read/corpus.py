@@ -252,6 +252,27 @@ def _write_lock(settings: Settings, kind: Kind, date: str, count: int, names: li
     write_file(settings.frozen / "LOCK.json", text)
 
 
+def lock_problems(settings: Settings) -> list[str]:
+    """Every frozen file that is not the one `LOCK.json` lists."""
+    return _lock_problems(settings, read_lock(settings))
+
+
+def replace_locked(settings: Settings, files: Mapping[str, str]) -> None:
+    """Write new text for files that are listed already, and their new hashes with it.
+
+    Only `mr fields rebuild` calls this. The files must match the lock beforehand.
+    """
+    lock = read_lock(settings)
+    problems = _lock_problems(settings, lock)
+    problems += [f"data/frozen/{name} is not locked" for name in files if name not in lock.files]
+    if problems:
+        raise ValueError("; ".join(problems))
+    for name, text in sorted(files.items()):
+        write_file(settings.frozen / name, text)
+    names = sorted(lock.files)
+    _write_lock(settings, lock.corpus_kind, lock.capture_date, lock.n_openings, names)
+
+
 def _lock_problems(settings: Settings, lock: CorpusLock) -> list[str]:
     problems = []
     for name, digest in sorted(lock.files.items()):
