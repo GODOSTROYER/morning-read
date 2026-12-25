@@ -1933,7 +1933,7 @@
       "value": 0.1
     },
     {
-      "baseline_id": "rules_cues.changed.field.skills",
+      "baseline_id": null,
       "high": 0.1851,
       "id": "recorded_cues.changed.field.skills",
       "interval_method": "wilson",

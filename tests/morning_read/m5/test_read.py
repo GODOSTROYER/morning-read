@@ -1,6 +1,7 @@
 """Recorded readings become events, in replay mode, with the same rules about quotes."""
 
 import ast
+import json
 from pathlib import Path
 
 import pytest
@@ -155,6 +156,13 @@ def test_the_preference_report_is_written_against_sealed_cards() -> None:
         assert f"{reader_name}_cues.changed" in ids
         for kind in ("all", "clear_change", "not_a_change"):
             assert f"{reader_name}_messages.{kind}.action" in ids
+
+
+def test_every_baseline_in_the_preference_report_is_a_row_of_it() -> None:
+    rows = json.loads(score_prefs.output_path(SETTINGS).read_text("utf-8"))["metrics"]
+    ids = {row["id"] for row in rows}
+    named = {row["id"]: row["baseline_id"] for row in rows if row["baseline_id"] is not None}
+    assert named and {name: base for name, base in named.items() if base not in ids} == {}
 
 
 # --- a preference rests on the person's own words ---
