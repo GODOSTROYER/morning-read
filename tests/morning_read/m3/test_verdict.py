@@ -426,6 +426,56 @@ def test_secondary_p_is_the_largest_over_the_codings() -> None:
     assert found.within_p == by_coding[1][1]
 
 
+def at_zero(level: float, estimate: float) -> Effect:
+    """An effect whose bound at ``level`` is exactly zero."""
+    low = np.full(int(2 * level * 1000), 0.0)
+    return Effect(estimate, np.concatenate([low, np.full(1000 - len(low), 2 * estimate)]), "x")
+
+
+def test_b4_needs_a_bound_above_zero_and_not_at_zero() -> None:
+    edge = at_zero(0.025, 7 / 120)
+    assert edge.bound(0.025) == 0.0
+    found = decide(replace(CALM, d_empty3=edge))
+    assert (found.result, found.rule_fired) == (NOT_ENOUGH, None)
+    # From people: 10 of 120 newly without anything for three mornings, and 3 no longer so.
+    change = np.array([1.0] * 10 + [-1.0] * 3 + [0.0] * 107)
+    people = stats.bootstrap_people(change, stats.resample_counts(120, 10_000, 1))
+    assert people.estimate == pytest.approx(7 / 120) and people.bound(0.025) == 0.0
+    assert decide(replace(CALM, d_empty3=people)).result == NOT_ENOUGH
+
+
+def test_secondary_good_jobs_margin_is_the_one_of_the_rule() -> None:
+    """A loss of up to 0.40 is inside -0.50 and outside a margin of -0.30."""
+    inside = secondary(replace(CALM, d_good=bounded(0.05, -0.40, 0.3)))
+    outside = secondary(replace(CALM, d_good=bounded(0.05, -0.51, 0.35)))
+    assert labels(a=inside) == {"a": "within the margins"}
+    assert labels(a=outside) == {"a": "not enough evidence"}
+
+
+def test_secondary_coverage_of_exactly_the_floor_is_enough() -> None:
+    def found(coverage: float, *versions: VersionInputs) -> dict[str, str]:
+        policy = stats.SecondaryInputs(0, "full", coverage, versions)
+        return labels(a=policy)
+
+    codings = [
+        replace(HARM, cannot_tell=coding, unlabelled=case)
+        for coding in ("bad", "good")
+        for case in RULE["label_uncertainty"]["unlabelled"]
+    ]
+    assert found(0.95, *codings) == {"a": "harm found"}
+    assert found(0.949) == {"a": "not enough evidence"}
+    at_floor = {"a": stats.SecondaryInputs(0, "full", 0.95, codings)}
+    assert stats.secondary_results(RULE, at_floor)["a"].reason == "measurable harm"
+    with pytest.raises(ValueError):  # from the floor up, every coding must be there
+        found(0.95)
+
+
+def test_secondary_counts_a_streak_change_of_exactly_5_in_100() -> None:
+    six = stats.secondary_p_values(RULE, replace(CALM, d_empty3=effect(6 / 120, 0.01)))
+    five = stats.secondary_p_values(RULE, replace(CALM, d_empty3=effect(5 / 120, 0.01)))
+    assert six[0] < 0.01 and five[0] > 0.5
+
+
 # --- Harm at very few employers ---
 
 
