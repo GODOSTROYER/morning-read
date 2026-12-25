@@ -1,0 +1,33 @@
+{
+  "changes": [
+    {
+      "d_bad": {
+        "baseline_id": null,
+        "high": 0.2,
+        "id": "d_bad",
+        "interval_method": "bootstrap_person",
+        "label_source": "code",
+        "low": 0.0,
+        "n": 120,
+        "reason": null,
+        "status": "ok",
+        "unit": "jobs per person-week",
+        "value": 0.1
+      },
+      "d_good": {
+        "baseline_id": null,
+        "high": 0.2,
+        "id": "d_good",
+        "interval_method": "bootstrap_person",
+        "label_source": "code",
+        "low": 0.0,
+        "n": 120,
+        "reason": null,
+        "status": "ok",
+        "unit": "jobs per person-week",
+        "value": 0.1
+      },
+      "id": "gate-off"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "events": [
+    {
+      "field": "pay_floor_lpa",
+      "op": "set",
+      "quote": "nothing under 28 lakh",
+      "strength": "never",
+      "turn": 4,
+      "value": 28.0
+    }
+  ],
+  "not_understood": [],
+  "task": "read_person"
+}

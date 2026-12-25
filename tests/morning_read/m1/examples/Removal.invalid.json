@@ -1,0 +1,7 @@
+{
+  "expect": "opening_id",
+  "record": {
+    "opening_id": "ab12",
+    "removed_at": "2027-01-10"
+  }
+}

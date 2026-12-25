@@ -1,0 +1,11 @@
+{
+  "fields": [
+    {
+      "name": "work_mode",
+      "quote": "three days in the office",
+      "state": "stated",
+      "value": "hybrid"
+    }
+  ],
+  "task": "reference_read"
+}

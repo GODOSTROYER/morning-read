@@ -1,0 +1,21 @@
+{
+  "expect": "role",
+  "record": {
+    "agent_run_id": "judge-run-0142",
+    "blocks": [
+      "fit_policy",
+      "person_text",
+      "posting_text"
+    ],
+    "canary_clean": true,
+    "group": 5,
+    "input_hashes": [
+      "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ],
+    "pack_id": "judge-0142",
+    "prompt_version": "judge_fit@1",
+    "request_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "role": "builder",
+    "task": "judge_fit"
+  }
+}

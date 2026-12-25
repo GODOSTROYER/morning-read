@@ -1,0 +1,9 @@
+{
+  "expect": "end must be after start",
+  "record": {
+    "end": 1412,
+    "multiple": false,
+    "span_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "start": 1412
+  }
+}

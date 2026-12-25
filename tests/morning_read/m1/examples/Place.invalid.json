@@ -1,0 +1,7 @@
+{
+  "expect": "a place needs a country or a city",
+  "record": {
+    "city": null,
+    "country": null
+  }
+}

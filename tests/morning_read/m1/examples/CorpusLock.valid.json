@@ -1,0 +1,10 @@
+{
+  "capture_date": "2026-12-26",
+  "corpus_kind": "public",
+  "files": {
+    "openings.jsonl": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "n_openings": 700,
+  "target_met": true,
+  "version": 1
+}

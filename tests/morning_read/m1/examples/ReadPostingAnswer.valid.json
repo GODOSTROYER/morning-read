@@ -1,0 +1,20 @@
+{
+  "fields": [
+    {
+      "name": "experience_years",
+      "quote": "7+ years of experience in risk",
+      "state": "stated",
+      "value": {
+        "alternatives": [
+          {
+            "condition": null,
+            "max": null,
+            "min": 7
+          }
+        ],
+        "scope": "overall"
+      }
+    }
+  ],
+  "task": "read_posting"
+}

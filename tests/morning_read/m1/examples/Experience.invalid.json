@@ -1,0 +1,13 @@
+{
+  "expect": "max is below min",
+  "record": {
+    "alternatives": [
+      {
+        "condition": null,
+        "max": 3,
+        "min": 7
+      }
+    ],
+    "scope": "overall"
+  }
+}

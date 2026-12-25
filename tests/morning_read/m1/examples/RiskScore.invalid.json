@@ -1,0 +1,13 @@
+{
+  "expect": "less_than_equal",
+  "record": {
+    "canary": "MRCANARY-RISK-b04e",
+    "features": {
+      "n_unknown": 1.0
+    },
+    "morning": 1,
+    "opening_id": "lever:meesho:ab12",
+    "person_id": "p0001",
+    "risk": 1.2
+  }
+}

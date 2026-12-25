@@ -1,0 +1,23 @@
+{
+  "expect": "a stated field needs a quote",
+  "record": {
+    "fields": [
+      {
+        "name": "experience_years",
+        "quote": null,
+        "state": "stated",
+        "value": {
+          "alternatives": [
+            {
+              "condition": null,
+              "max": null,
+              "min": 7
+            }
+          ],
+          "scope": "overall"
+        }
+      }
+    ],
+    "task": "read_posting"
+  }
+}

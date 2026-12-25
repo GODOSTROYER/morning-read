@@ -1,0 +1,9 @@
+{
+  "expect": "string_pattern_mismatch",
+  "record": {
+    "currency": "rupees",
+    "max": 40.0,
+    "min": 28.0,
+    "period": "year"
+  }
+}

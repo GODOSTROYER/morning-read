@@ -1,0 +1,8 @@
+{
+  "at": "2026-12-28",
+  "files": {
+    "evals/score.py": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "freeze": 1,
+  "reason": "M6a passed"
+}

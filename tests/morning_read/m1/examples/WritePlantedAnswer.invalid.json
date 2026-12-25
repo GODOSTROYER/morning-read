@@ -1,0 +1,8 @@
+{
+  "expect": "posting_text",
+  "record": {
+    "person_text": "I only want remote work.",
+    "posting_text": null,
+    "why_known": "The person ruled out onsite work."
+  }
+}

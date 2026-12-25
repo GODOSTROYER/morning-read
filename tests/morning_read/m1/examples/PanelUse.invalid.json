@@ -1,0 +1,10 @@
+{
+  "expect": "commit",
+  "record": {
+    "commit": "HEAD",
+    "date": "2026-12-28",
+    "label_source": "code",
+    "policy": "stretch-1y",
+    "reason": "R1"
+  }
+}

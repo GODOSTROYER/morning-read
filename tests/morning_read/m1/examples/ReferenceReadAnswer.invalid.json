@@ -1,0 +1,14 @@
+{
+  "expect": "value has the wrong shape for work_mode",
+  "record": {
+    "fields": [
+      {
+        "name": "work_mode",
+        "quote": "three days in the office",
+        "state": "stated",
+        "value": "software"
+      }
+    ],
+    "task": "reference_read"
+  }
+}

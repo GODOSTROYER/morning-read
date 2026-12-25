@@ -1,0 +1,20 @@
+{
+  "answer_schema": {},
+  "instructions": "Read, then answer.",
+  "items": [
+    {
+      "blocks": {
+        "posting_text": "A hybrid role."
+      },
+      "item_id": "i03"
+    }
+  ],
+  "pack_id": "judge-0142",
+  "prompt_version": "judge_fit@1",
+  "schema_version": 1,
+  "shared_blocks": {
+    "fit_policy": "Be a careful friend.",
+    "person_text": "I want hybrid work."
+  },
+  "task": "judge_fit"
+}

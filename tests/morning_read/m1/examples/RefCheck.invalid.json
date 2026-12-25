@@ -1,0 +1,10 @@
+{
+  "expect": "checked_by",
+  "record": {
+    "agrees": true,
+    "checked_by": "agent",
+    "content_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "name": "pay",
+    "note": null
+  }
+}

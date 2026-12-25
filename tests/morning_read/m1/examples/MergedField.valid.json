@@ -1,0 +1,22 @@
+{
+  "ats_field": null,
+  "canary": "MRCANARY-FIELD-2c91",
+  "content_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "end": 1442,
+  "name": "experience_years",
+  "reader": "merged",
+  "span": "7+ years of experience in risk",
+  "span_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "start": 1412,
+  "state": "stated",
+  "value": {
+    "alternatives": [
+      {
+        "condition": null,
+        "max": null,
+        "min": 7
+      }
+    ],
+    "scope": "overall"
+  }
+}

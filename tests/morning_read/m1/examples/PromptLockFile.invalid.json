@@ -1,0 +1,8 @@
+{
+  "expect": "versions",
+  "record": {
+    "versions": {
+      "judge_fit@1": "changed"
+    }
+  }
+}

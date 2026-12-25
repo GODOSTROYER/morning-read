@@ -1,0 +1,16 @@
+{
+  "expect": "a reason is required unless the status is ok",
+  "record": {
+    "baseline_id": "similarity_cutoff",
+    "high": null,
+    "id": "bad_morning_rate",
+    "interval_method": "bootstrap_person",
+    "label_source": "full",
+    "low": null,
+    "n": 120,
+    "reason": null,
+    "status": "not_run",
+    "unit": "share of mornings",
+    "value": null
+  }
+}
