@@ -9,7 +9,7 @@ import hashlib
 import html
 import re
 import unicodedata
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final, Self
@@ -79,22 +79,69 @@ _QUOTE_MARKS: Final = str.maketrans(
 )
 
 
+# Scripts written without spaces between words. A letter there always touches the next one, so
+# it says nothing about where a word ends. Hangul is not listed: Korean puts spaces.
+_UNSPACED: Final = re.compile(
+    "["
+    "\u0e00-\u0eff"  # Thai, Lao
+    "\u1000-\u109f\ua9e0-\ua9ff\uaa60-\uaa7f"  # Burmese
+    "\u1780-\u17ff\u19e0-\u19ff"  # Khmer
+    "\u3005-\u3007\u3040-\u30ff\u31f0-\u31ff\uff66-\uff9f"  # kana
+    "\u3100-\u312f\u31a0-\u31bf"  # Bopomofo
+    "\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003ffff"  # Chinese characters
+    "]"
+)
+
+
+def _cuts(text: str, at: int) -> bool:
+    """Whether a quote that starts or ends at this place would cut a word or a number in two."""
+    if not 0 < at < len(text):
+        return False
+    before, after = text[at - 1], text[at]
+    if before.isdigit() and after.isdigit():
+        return True
+    if before.isalnum() and after.isalnum():
+        return not (_UNSPACED.match(before) or _UNSPACED.match(after))
+    if after in ".,":  # "4|.5", "12|,000"
+        return before.isdigit() and text[at + 1 : at + 2].isdigit()
+    return before in ".," and after.isdigit() and text[max(0, at - 2) : at - 1].isdigit()
+
+
+def _whole(text: str, wanted: str) -> Iterator[int]:
+    """Where `wanted` stands in the text without cutting a word or a number."""
+    at = text.find(wanted)
+    while at >= 0:
+        if not _cuts(text, at) and not _cuts(text, at + len(wanted)):
+            yield at
+        at = text.find(wanted, at + 1)
+
+
 def find_quote(text: str, quote: str) -> QuoteRef | None:
-    """Locate a verbatim quote. Exact match first, then ignoring whitespace and quote style."""
+    """Locate a verbatim quote of whole words and numbers.
+
+    Exact match first, then taking any run of whitespace as one space and any quote mark for
+    another. Whitespace is never removed, so two words or numbers are never joined.
+    """
     wanted = unicodedata.normalize("NFC", quote).strip()
     if not wanted:
         return None
-    start = text.find(wanted)
-    if start >= 0:
-        return _ref(text, start, start + len(wanted), text.find(wanted, start + 1) >= 0)
-    kept = [index for index, char in enumerate(text) if not char.isspace()]
-    squeezed = "".join(text[index] for index in kept).translate(_QUOTE_MARKS)
-    needle = "".join(wanted.split()).translate(_QUOTE_MARKS)
-    at = squeezed.find(needle)
-    if at < 0:
+    exact = _whole(text, wanted)
+    start = next(exact, None)
+    if start is not None:
+        return _ref(text, start, start + len(wanted), next(exact, None) is not None)
+    places = [
+        index
+        for index, char in enumerate(text)
+        if not (char.isspace() and index and text[index - 1].isspace())
+    ]
+    plain = "".join(" " if text[index].isspace() else text[index] for index in places)
+    needle = " ".join(wanted.split()).translate(_QUOTE_MARKS)
+    loose = _whole(plain.translate(_QUOTE_MARKS), needle)
+    at = next(loose, None)
+    if at is None:
         return None
-    multiple = squeezed.find(needle, at + 1) >= 0
-    return _ref(text, kept[at], kept[at + len(needle) - 1] + 1, multiple)
+    multiple = next(loose, None) is not None
+    return _ref(text, places[at], places[at + len(needle) - 1] + 1, multiple)
 
 
 def _ref(text: str, start: int, end: int, multiple: bool) -> QuoteRef:

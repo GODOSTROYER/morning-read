@@ -2,6 +2,7 @@
 
 import hashlib
 import html
+import re
 import time
 import unicodedata
 
@@ -101,20 +102,104 @@ def test_a_quote_that_is_not_there_is_not_found(quote: str) -> None:
     assert find_quote(POSTING, quote) is None
 
 
+@pytest.mark.parametrize(
+    ("text", "quote"),
+    [
+        ("You need 15+ years of risk work.", "5+ years of risk work"),
+        ("Level 1\n5 years of Java", "15 years of Java"),
+        ("At least 4.5 years", "5 years"),
+        ("At least 4.5 years", ".5 years"),
+        ("At least 4.5 years", "At least 4"),
+        ("Pay: 12,000 a month", "000 a month"),
+        ("Pay: 12,000 a month", "Pay: 12"),
+        ("Pay: 12,000 a month", "Pay: 12,"),
+        ("We build javascript tools", "java"),
+        ("We build javascript tools", "script tools"),
+        ("A sign post", "signpost"),
+        ("経験15年以上の方", "5年以上"),
+        ("経験15年以上の方", "経験1"),
+    ],
+)
+def test_a_quote_never_cuts_or_joins_a_word_or_number(text: str, quote: str) -> None:
+    assert find_quote(text, quote) is None
+
+
+def test_a_later_whole_match_is_found_after_a_cut_one() -> None:
+    text = "15+ years in all, 5+ years in risk"
+    ref = find_quote(text, "5+ years")
+    assert ref is not None and ref.start == text.rindex("5+ years") and ref.multiple is False
+
+
+# A sample word of each script written without spaces, inside a longer run of the same script.
+UNSPACED = {
+    "kana": ("\u3042\u306e\u3072\u3068\u306f", "\u3072\u3068"),
+    "half-width kana": ("\uff71\uff72\uff73\uff74", "\uff72\uff73"),
+    "Chinese characters": ("\u95a2\u9023\u7d4c\u9a13\u8005", "\u7d4c\u9a13"),
+    "Thai": ("\u0e01\u0e02\u0e04\u0e07", "\u0e02\u0e04"),
+    "Lao": ("\u0e81\u0e82\u0e84\u0e87", "\u0e82\u0e84"),
+    "Khmer": ("\u1780\u1781\u1782\u1783", "\u1781\u1782"),
+    "Burmese": ("\u1000\u1001\u1002\u1003", "\u1001\u1002"),
+}
+SPACED = {
+    "Latin": ("jobseeker", "seek"),
+    "Cyrillic": ("\u0440\u0430\u0431\u043e\u0442\u0430", "\u0431\u043e"),
+    "Devanagari": ("\u0915\u0916\u0917\u0918", "\u0916\u0917"),
+    "Arabic": ("\u0627\u0628\u062a\u062b", "\u0628\u062a"),
+    "Hangul": ("\uac00\ub098\ub2e4\ub77c", "\ub098\ub2e4"),
+}
+
+
+@pytest.mark.parametrize("script", UNSPACED)
+def test_a_quote_inside_a_run_is_found_in_scripts_without_spaces(script: str) -> None:
+    text, quote = UNSPACED[script]
+    ref = find_quote(text, quote)
+    assert ref is not None and text[ref.start : ref.end] == quote
+
+
+@pytest.mark.parametrize("script", SPACED)
+def test_a_quote_inside_a_word_is_refused_in_scripts_with_spaces(script: str) -> None:
+    assert find_quote(*SPACED[script]) is None
+
+
+def test_a_japanese_requirement_is_found_inside_its_sentence() -> None:
+    text = "\u95a2\u9023\u3059\u308b\u5f79\u5272\u30673\u5e74\u4ee5\u4e0a\u306e\u7d4c\u9a13\u3092\u6301\u3064\u65b9"
+    for quote in (text[7:15], text[4:15]):
+        ref = find_quote(text, quote)
+        assert ref is not None and text[ref.start : ref.end] == quote
+
+
 @given(st.text(min_size=1, max_size=60), st.data())
 def test_any_slice_of_canonical_text_is_found(raw: str, data: st.DataObject) -> None:
+    """Any slice of whole words. A slice was once found wherever it was cut, also inside a word
+    or a number; since the audit such a cut is refused, so this now asks for whole words."""
+    words = [match.span() for match in re.finditer(r"\S+", canonical_text(raw))]
+    text = canonical_text(raw)
+    if not words:
+        return
+    first = data.draw(st.integers(0, len(words) - 1))
+    last = data.draw(st.integers(first, len(words) - 1))
+    quote = text[words[first][0] : words[last][1]]
+    ref = find_quote(text, quote)
+    assert ref is not None and text[ref.start : ref.end] == quote
+    spread = find_quote(text, "  \n ".join(quote.split()))
+    assert spread is not None
+    assert text[spread.start : spread.end].split() == quote.split()
+
+
+@given(st.text(min_size=1, max_size=60), st.data())
+def test_a_found_slice_never_starts_or_ends_inside_a_plain_word(
+    raw: str, data: st.DataObject
+) -> None:
     text = canonical_text(raw)
     if not text:
         return
     start = data.draw(st.integers(0, len(text) - 1))
     end = data.draw(st.integers(start + 1, len(text)))
-    quote = text[start:end]
-    ref = find_quote(text, quote)
-    if quote.strip():
-        assert ref is not None
-        assert "".join(text[ref.start : ref.end].split()) == "".join(quote.split())
-    else:
-        assert ref is None
+    ref = find_quote(text, text[start:end])
+    if ref is None:
+        return
+    for at in (ref.start, ref.end):
+        assert not re.search(r"[A-Za-z0-9]$", text[:at]) or not re.match(r"[A-Za-z0-9]", text[at:])
 
 
 # --- limits ---------------------------------------------------------------------------
