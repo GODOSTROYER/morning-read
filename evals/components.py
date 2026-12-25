@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 from collections.abc import Mapping
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 from evals.metrics import Rows, count, row, share
 from evals.panel_use import NO_POLICY, PANEL_USE
@@ -21,6 +21,14 @@ NOT_YET: Final = "not yet run"
 CAUGHT_TARGET, STATISTICS_TARGET = 9, 3
 FALSE_BLOCK_LIMIT, FALSE_SHIP_LIMIT = 0.07, 0.05
 MARGIN_CASES: Final = {"bad_at_margin": "false_ship_bad", "good_at_margin": "false_ship_good"}
+GATES: Final = {
+    "false_block": (("harmless",), "block", FALSE_BLOCK_LIMIT),
+    "false_ship": (tuple(MARGIN_CASES), "ship", FALSE_SHIP_LIMIT),
+}
+"""The cases behind each gate of the simulation, the verdict that is wrong there, and the limit."""
+RESULTS: Final[Mapping[str, Literal["ok", "missed"]]] = {"PASS": "ok", "MISSED": "missed"}
+ASSUMED: Final = "assumed variances"
+MEASURED: Final = "measured variances (dev and calibration people)"
 
 
 def load(settings: Settings, name: str) -> Any:
@@ -130,6 +138,7 @@ H2_COVERAGE: Final = {
     for case in ("harmless", "bad_at_margin")
     for estimator in ("humans_alone", "combined")
 }
+H2_TARGET: Final = 0.95
 BESIDE: Final = {
     "false_ship_empty": "share of simulated panels",
     "threshold_above_limit": "share of simulated thresholds",
@@ -139,11 +148,15 @@ BESIDE: Final = {
 
 def simulation_rows(report: Mapping[str, Any] | None) -> Rows:
     """Number 2. `false_block` is the highest rate of the harmless cases, `false_block.2.0` that
-    of the case with 2.0 changed jobs per person-week."""
+    of the case with 2.0 changed jobs per person-week.
+
+    A case that could not be built has its row with the reason, and then `false_block` has no value
+    either unless another case is already over the limit: the highest rate is not known."""
     unit = "share of simulated panels"
     if report is None:
         names = dict.fromkeys(("false_block", *MARGIN_CASES.values()), unit)
-        return _absent({**names, **BESIDE}, "simulation")
+        gates = dict.fromkeys((f"simulation.gates.{name}" for name in GATES), unit)
+        return _absent({**names, **gates, **BESIDE}, "simulation")
     sim = Simulation.model_validate(report)
     details = sim.assumptions.get("case_details", {})
     made: Rows = []
@@ -171,13 +184,75 @@ def simulation_rows(report: Mapping[str, Any] | None) -> Rows:
     harmless = [case for case in sim.cases if case.id == "harmless"]
     for case in harmless:
         add(f"false_block.{case.changed_per_week:.1f}", case, "block", case.block, FALSE_BLOCK_LIMIT)  # fmt: skip
-    if harmless:
-        worst = max(harmless, key=lambda case: case.block)
+    worst = max(harmless, key=lambda case: case.block, default=None)
+    if worst and (worst.block > FALSE_BLOCK_LIMIT or not _unbuilt(sim, "harmless")):
         add("false_block", worst, "block", worst.block, FALSE_BLOCK_LIMIT)
     for case in sim.cases:
         if case.id in MARGIN_CASES:
             add(MARGIN_CASES[case.id], case, "ship", case.ship, FALSE_SHIP_LIMIT)
+    names = {"harmless": "false_block.{size}", "empty_at_margin": None, **MARGIN_CASES}
+    made += _unbuilt_rows(sim, "simulation", unit, ASSUMED, names)
+    have = {found.id for found in made}
+    for name, case_id in (
+        ("false_block", "harmless"),
+        *((name, case_id) for case_id, name in MARGIN_CASES.items()),
+    ):
+        if name not in have:
+            why = _unbuilt(sim, case_id)
+            made.append(row(name, None, unit=unit, source="simulation", status="not_run",
+                            reason=f"not every case could be built with {ASSUMED}: {why}" if why
+                            else "reports/sim.json does not hold it"))  # fmt: skip
+    made += _gate_rows(sim, "simulation", unit, ASSUMED, "sim.json")
     return [*made, *_beside_the_gates(sim)]
+
+
+def _unbuilt(report: Simulation, *cases: str) -> str:
+    """Why cases with these ids could not be built, or nothing."""
+    gone = report.assumptions.get("not_reachable", [])
+    return "; ".join(case["reason"] for case in gone if case["id"] in cases)
+
+
+def _unbuilt_rows(
+    report: Simulation, prefix: str, unit: str, variances: str, names: Mapping[str, str | None]
+) -> Rows:
+    """A row for each case that could not be built. `names` gives the id that the case would have
+    had, or None if another row says it already."""
+    made = []
+    for case in report.assumptions.get("not_reachable", []):
+        size = f"{case['changed_per_week']:.1f}"
+        name = names.get(case["id"], f"{prefix}.{case['id']}.{size}")
+        if name is not None:
+            made.append(row(name.format(size=size), None, unit=unit, source="simulation",
+                            status="not_run",
+                            reason=f"this case could not be built with {variances}: "
+                            f"{case['reason']}"))  # fmt: skip
+    return made
+
+
+def _gate_rows(report: Simulation, prefix: str, unit: str, variances: str, file: str) -> Rows:
+    """Whether each limit on number 2 was shown to hold. The state is the one in the file, and the
+    value is the highest rate of its cases."""
+    states = report.assumptions.get("gates", {})
+    made: Rows = []
+    for name, (cases, word, limit) in GATES.items():
+        full, state = f"{prefix}.gates.{name}", states.get(name)
+        rates = [getattr(case, word) for case in report.cases if case.id in cases]
+        if state in ("met", "missed") and rates:
+            made.append(
+                share(full, round(max(rates) * report.panels), report.panels, unit=unit,
+                      source="simulation", status="ok" if state == "met" else "missed",
+                      reason=f"the highest rate of its cases, with {variances}; allowed: at most "
+                      f"{limit:.0%}")
+            )  # fmt: skip
+            continue
+        if state not in (None, "not reachable"):
+            raise ValueError(f"reports/{file} gives the gate {name} as {state!r}")
+        why = f"reports/{file} does not hold it"
+        if state is not None:
+            told = _unbuilt(report, *cases) or "no case of this kind was measured"
+            why = f"at most {limit:.0%} could not be confirmed with {variances}: {told}"
+        made.append(row(full, None, unit=unit, source="simulation", status="not_run", reason=why))
+    return made
 
 
 def _beside_the_gates(sim: Simulation) -> Rows:
@@ -187,38 +262,49 @@ def _beside_the_gates(sim: Simulation) -> Rows:
     empty: Mapping[str, Any] = held.get("empty_mornings_false_ship", {})
     found: Rows = []
 
-    def add(name: str, hits: float | None, n: int | None, unit: str, why: str) -> None:
+    def add(
+        name: str, hits: float | None, n: int | None, unit: str, why: str,
+        status: Literal["ok", "missed"] = "ok", gone: str = "",
+    ) -> None:  # fmt: skip
         if hits is None or not n:
             found.append(row(name, None, unit=unit, source="simulation", status="not_run",
-                             reason="reports/sim.json does not hold it"))  # fmt: skip
+                             reason=f"this case could not be built with {ASSUMED}: {gone}" if gone
+                             else "reports/sim.json does not hold it"))  # fmt: skip
             return
-        made = share(name, round(hits), n, unit=unit, source="simulation", reason=why)
-        below = name in H2_COVERAGE and made.high is not None and made.high < 0.95
-        found.append(made.model_copy(update={"status": "missed"}) if below else made)
+        found.append(share(name, round(hits), n, unit=unit, source="simulation", reason=why,
+                           status=status))  # fmt: skip
 
     ship, panels = empty.get("ship"), empty.get("panels", 0)
     names = list(BESIDE)
     add(names[0], None if ship is None else ship * panels, panels, BESIDE[names[0]],
-        "the third condition for SHIP, mornings with nothing, has no limit on this rate")  # fmt: skip
+        "the third condition for SHIP, mornings with nothing, has no limit on this rate",
+        gone=_unbuilt(sim, "empty_at_margin"))  # fmt: skip
     add(names[1], promise.get("above_alpha"), promise.get("thresholds"), BESIDE[names[1]],
         "the published threshold comes from one draw of the calibration people; this share of "
         "such thresholds has a true rate of bad mornings above the stated risk")  # fmt: skip
     for name, (check, estimator) in H2_COVERAGE.items():
         one = held.get("human_label_coverage", {}).get(check)
+        gone = one if isinstance(one, str) else ""
         one = one if isinstance(one, dict) else {}
         datasets = one.get("datasets")
+        # The simulation compares the share itself with its target. An older file has no such word.
+        told = one.get("result", {}).get(estimator)
+        missed = told is None and one.get(estimator, 0) < H2_TARGET
+        status = "missed" if missed else "ok" if told is None else RESULTS[told]
         add(name, one[estimator] * datasets if datasets else None, datasets, BESIDE[name],
             "target 95%: how often the interval for H2 holds the truth when employers vary "
-            "as well as people")  # fmt: skip
+            "as well as people", status, gone)  # fmt: skip
     return found
 
 
 def power_rows(report: Mapping[str, Any] | None) -> Rows:
+    """The simulation again, with the variances of the dev and calibration people."""
     unit = "share of panels"
     if report is None:
-        return _absent({"power": unit}, "simulation")
+        gates = (f"power.gates.{name}" for name in GATES)
+        return _absent(dict.fromkeys(("power", *gates), unit), "simulation")
     power = Simulation.model_validate(report)
-    return [
+    built = [
         share(f"power.{case.id}.{case.changed_per_week:.1f}.{word}", round(value * power.panels),
               power.panels, unit=unit, source="simulation")
         for case in power.cases
@@ -226,6 +312,11 @@ def power_rows(report: Mapping[str, Any] | None) -> Rows:
             ("block", case.block), ("ship", case.ship), ("not_enough", case.not_enough),
         )
     ]  # fmt: skip
+    return [
+        *built,
+        *_unbuilt_rows(power, "power", unit, MEASURED, {}),
+        *_gate_rows(power, "power", unit, MEASURED, "power.json"),
+    ]
 
 
 # --------------------------------------------------------------------------------------
