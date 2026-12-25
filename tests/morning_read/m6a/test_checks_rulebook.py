@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Mapping
+from itertools import product
 from typing import Any
 
 import numpy as np
@@ -27,8 +29,11 @@ from ._engine_world import (
     field,
     person_events,
     place,
+    random_people,
+    small_corpus,
     years,
 )
+from .test_risk_model import PROTECTED
 
 HASH = "sha256:" + "ab" * 32
 NAMES = {PASS: "pass", FAIL: "fail", UNKNOWN: "unknown"}
@@ -453,3 +458,92 @@ def test_an_unconfirmed_change_is_cited_where_it_makes_a_difference() -> None:
     assert either_way["location"]["pref_ref"] == "p0001-e001,p0001-e002"
     floor = event("p0001", 51, "pay_floor_lpa", 20.0, status="pending")
     assert cited((*said, floor), {})["pay"]["pref_ref"] == "p0001-e051"
+
+
+# --- What a check may read (docs/EVAL_PLAN.md section 6, SPEC R8) --------------------------------
+
+PREFS_ALLOWED = {
+    "experience": {"years_experience"}, "pay": {"pay_floor_lpa"}, "work_mode": {"work_modes_ok"},
+    "employment_type": {"employment_types_ok"}, "location": {"home_city", "cities_ok", "relocation"},
+    "role_family": {"role_families"}, "excluded_company": {"excluded_companies"},
+}  # fmt: skip
+FIELDS_ALLOWED = {
+    "experience": {"experience_years"}, "pay": {"pay"}, "work_mode": {"work_mode"},
+    "employment_type": {"employment_type"}, "location": {"location", "work_mode"},
+    "role_family": {"role_family"}, "excluded_company": set(),
+}  # fmt: skip
+ABOUT_THE_JOB = {"role_family": {"family"}, "role_families": {"families"}}
+"""The kind of role, not relatives."""
+
+
+class Watched(dict[Any, Any]):
+    """A mapping that notes every name asked for."""
+
+    def __init__(self, given: Mapping[Any, Any]) -> None:
+        super().__init__(given)
+        self.asked: set[str] = set()
+
+    def __getitem__(self, name: Any) -> Any:
+        self.asked.add(name)
+        return super().__getitem__(name)
+
+    def get(self, name: Any, default: Any = None) -> Any:
+        self.asked.add(name)
+        return super().get(name, default)
+
+    def __contains__(self, name: Any) -> bool:
+        self.asked.add(name)
+        return super().__contains__(name)
+
+    def _all(self) -> Any:
+        raise AssertionError("a check may not read every value at once")
+
+    __iter__ = keys = values = items = _all
+
+
+def names_read() -> tuple[dict[Any, set[str]], dict[Any, set[str]]]:
+    """What each check asks for, watched while it judges invented people and postings."""
+    told, stated = ({n: set() for n in checks.CHECKS} for _ in range(2))
+    corpus = small_corpus()
+    policies = [
+        BASE,
+        changed(
+            BASE,
+            checks__experience__short_tolerance_years=1.0,
+            checks__experience__short_tolerance_who="opted_in",
+        ),
+    ]
+    for person_id, events in random_people(3, 12).items():
+        state = current_state(events, person_id, DAYS[-1])
+        for policy, name in product(policies, checks.CHECKS):
+            facts = Watched(state.facts)
+            me = dataclasses.replace(state, facts=facts)
+            person = checks._person_key(name, me, policy, CITIES.resolve)
+            told[name] |= facts.asked
+            for posting in corpus.postings:
+                fields = Watched(posting.fields)
+                watched = dataclasses.replace(posting, fields=fields)
+                read = checks._posting_key(name, watched, CITIES.resolve)
+                checks._judge(name, person, read, policy.checks.experience)
+                stated[name] |= fields.asked
+    return told, stated
+
+
+def test_the_checks_read_only_the_recorded_inputs() -> None:
+    told, stated = names_read()
+    opted_in = {"experience": {"years_experience", "stretch_ok"}}
+    assert told == PREFS_ALLOWED | opted_in
+    assert stated == FIELDS_ALLOWED
+    assert {n: set(names) for n, names in checks.PREFS_OF.items()} == PREFS_ALLOWED
+    assert dict(checks.FIELD_OF) == {n: min(f) for n, f in FIELDS_ALLOWED.items() if f}
+
+
+def test_no_check_reads_a_protected_attribute_or_listed_proxy() -> None:
+    told, stated = names_read()
+    names = set().union(
+        checks.CHECKS, checks.FIELD_OF.values(), *checks.PREFS_OF.values(), *told.values(),
+        *stated.values(), {f.name for f in dataclasses.fields(checks.Posting)},
+    )  # fmt: skip
+    for name in names:
+        words = set(name.split("_")) - ABOUT_THE_JOB.get(name, set())
+        assert not words & (PROTECTED | {"age", "family", "families"}), name
