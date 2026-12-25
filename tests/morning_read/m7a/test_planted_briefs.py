@@ -13,7 +13,7 @@ from evals.score import Posting as LabelPosting
 from evals.score import Rules, label_pair
 from morning_read import packs
 from morning_read.config import SEED, load_settings
-from morning_read.model_client import TASKS, hash_text, load_prompt
+from morning_read.model_client import TASKS, hash_text, load_prompt, read_jsonl
 from morning_read.schemas import CANARY_CARD, CANARY_PATTERN, ReaderField, SealedCard
 from morning_read.text import Cities, TitleFamilies
 
@@ -106,6 +106,31 @@ def card_of(person: planted.Person) -> SealedCard:
     )  # fmt: skip
 
 
+TEXTS = {
+    row["pair_id"]: row["posting_text"]
+    for row in read_jsonl(SETTINGS.root / "evals" / "planted.jsonl")
+}
+BRIEFS = {job.of.pair_id: job.brief for job in JOBS if isinstance(job.of, planted.Posting)}
+PHRASE_OF = {
+    "work_mode": "attendance", "employment_type": "employment",
+    "experience_years": "experience", "pay": "pay", "role_family": "title",
+}  # fmt: skip
+
+
+def source(pair: planted.Posting, name: str) -> dict[str, object]:
+    """Where a stated value is read: its words in the planted text, or else the brief."""
+    text = TEXTS[pair.pair_id]
+    words = pair.city if name == "location" else BRIEFS[pair.pair_id].get(PHRASE_OF.get(name, ""))
+    start = text.find(words) if words else -1
+    if start < 0:
+        return {"quote_ref": None, "ats_field": None if name == "skills" else "brief"}
+    quote = {
+        "start": start, "end": start + len(words), "span_hash": hash_text(words),
+        "multiple": text.count(words) > 1,
+    }  # fmt: skip
+    return {"quote_ref": quote, "ats_field": None}
+
+
 def as_posting(pair: planted.Posting) -> LabelPosting:
     pay = pair.pay and {"min": pair.pay[0], "max": pair.pay[1], "currency": "INR", "period": "year"}
     if pay:
@@ -125,7 +150,8 @@ def as_posting(pair: planted.Posting) -> LabelPosting:
             {
                 "content_hash": "sha256:" + "a" * 64, "name": name, "reader": "reference",
                 "value": value, "state": "not_stated" if value is None else "stated",
-                "quote_ref": None, "ats_field": None, "canary": "MRCANARY-FIELD-2c91",
+                "canary": "MRCANARY-FIELD-2c91",
+                **({"quote_ref": None, "ats_field": None} if value is None else source(pair, name)),
             }
         )
         for name, value in values.items()
@@ -153,6 +179,16 @@ def test_code_labels_agree_with_the_known_answer(pair: planted.Posting) -> None:
             "too_many_office_days": (),  # only the person's words settle this one
         }[pair.kind]
         assert label.reasons == allowed or (pair.kind == "too_junior" and not label.reasons)
+
+
+def test_the_stated_facts_are_quoted_from_the_planted_text() -> None:
+    quoted = [
+        field.quote_ref is not None
+        for pair in DESIGN.postings
+        for field in as_posting(pair).fields.values()
+        if field.state == "stated" and field.name != "skills"
+    ]
+    assert sum(quoted) > 0.9 * len(quoted)
 
 
 def test_margins_are_wide_for_clear_pairs_and_narrow_for_close_ones() -> None:
