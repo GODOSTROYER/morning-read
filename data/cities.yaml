@@ -13,6 +13,9 @@ countries:
   South Korea: [Korea, KR]
   Netherlands: [The Netherlands, Holland, NL]
   Czechia: [Czech Republic]
+# Names that contain a listed name and mean something else. Nothing is read from them.
+not_places: [New England, New Mexico, Latin America, NCR Corporation, "Hyderabad, Pakistan",
+  "Hyderabad, Sindh", "Dublin, OH", "Dublin, Ohio", "Dublin, CA", "Dublin, California"]
 cities:
   India:
     Ahmedabad: [Amdavad]

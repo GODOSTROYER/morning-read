@@ -202,7 +202,10 @@ class Cities:
             for city, others in cities.items():
                 for name in (city, *others):
                     self._places[_plain(name)] = Place(country=country, city=city)
-        names = sorted((n for n in self._places if len(n) > 2), key=lambda n: (-len(n), n))
+        # Longer names win, so "New England" is read as itself and never as England.
+        self._not_places = {_plain(name) for name in data.get("not_places", ())}
+        known = {name for name in self._places if len(name) > 2} | self._not_places
+        names = sorted(known, key=lambda n: (-len(n), n))
         words = (r"\s+".join(re.escape(word) for word in name.split()) for name in names)
         self._pattern = re.compile(rf"(?<!\w)(?:{'|'.join(words)})(?!\w)", re.I)
 
@@ -224,6 +227,7 @@ class Cities:
         return [
             PlaceMention(m.start(), m.end(), self._places[_plain(m.group())])
             for m in self._pattern.finditer(text)
+            if _plain(m.group()) not in self._not_places
         ]
 
 
