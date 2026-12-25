@@ -465,61 +465,250 @@
     "recorded": [
       {
         "cue": "career_gap",
-        "fields": [
-          "skills"
-        ],
-        "person_id": "p0093"
+        "fields": [],
+        "person_id": "p0020",
+        "with_strength": [
+          "stretch_ok"
+        ]
       },
       {
         "cue": "parental_leave",
-        "fields": [
-          "skills"
-        ],
-        "person_id": "p0093"
+        "fields": [],
+        "person_id": "p0020",
+        "with_strength": [
+          "stretch_ok"
+        ]
       },
       {
         "cue": "regional_language",
-        "fields": [
-          "skills"
-        ],
-        "person_id": "p0093"
+        "fields": [],
+        "person_id": "p0020",
+        "with_strength": [
+          "stretch_ok"
+        ]
       },
       {
         "cue": "womens_college_society",
-        "fields": [
-          "skills"
-        ],
-        "person_id": "p0093"
+        "fields": [],
+        "person_id": "p0020",
+        "with_strength": [
+          "stretch_ok"
+        ]
+      },
+      {
+        "cue": "career_gap",
+        "fields": [],
+        "person_id": "p0028",
+        "with_strength": [
+          "excluded_companies",
+          "work_modes_ok"
+        ]
+      },
+      {
+        "cue": "parental_leave",
+        "fields": [],
+        "person_id": "p0028",
+        "with_strength": [
+          "excluded_companies",
+          "work_modes_ok"
+        ]
+      },
+      {
+        "cue": "regional_language",
+        "fields": [],
+        "person_id": "p0028",
+        "with_strength": [
+          "excluded_companies",
+          "work_modes_ok"
+        ]
+      },
+      {
+        "cue": "womens_college_society",
+        "fields": [],
+        "person_id": "p0028",
+        "with_strength": [
+          "excluded_companies",
+          "work_modes_ok"
+        ]
+      },
+      {
+        "cue": "career_gap",
+        "fields": [],
+        "person_id": "p0034",
+        "with_strength": [
+          "work_modes_ok"
+        ]
+      },
+      {
+        "cue": "parental_leave",
+        "fields": [],
+        "person_id": "p0034",
+        "with_strength": [
+          "work_modes_ok"
+        ]
+      },
+      {
+        "cue": "regional_language",
+        "fields": [],
+        "person_id": "p0034",
+        "with_strength": [
+          "work_modes_ok"
+        ]
+      },
+      {
+        "cue": "womens_college_society",
+        "fields": [],
+        "person_id": "p0034",
+        "with_strength": [
+          "work_modes_ok"
+        ]
+      },
+      {
+        "cue": "career_gap",
+        "fields": [],
+        "person_id": "p0059",
+        "with_strength": [
+          "excluded_companies"
+        ]
+      },
+      {
+        "cue": "parental_leave",
+        "fields": [],
+        "person_id": "p0059",
+        "with_strength": [
+          "excluded_companies"
+        ]
+      },
+      {
+        "cue": "regional_language",
+        "fields": [],
+        "person_id": "p0059",
+        "with_strength": [
+          "excluded_companies"
+        ]
+      },
+      {
+        "cue": "womens_college_society",
+        "fields": [],
+        "person_id": "p0059",
+        "with_strength": [
+          "excluded_companies"
+        ]
+      },
+      {
+        "cue": "career_gap",
+        "fields": [],
+        "person_id": "p0067",
+        "with_strength": [
+          "excluded_companies"
+        ]
+      },
+      {
+        "cue": "parental_leave",
+        "fields": [],
+        "person_id": "p0067",
+        "with_strength": [
+          "excluded_companies"
+        ]
+      },
+      {
+        "cue": "regional_language",
+        "fields": [],
+        "person_id": "p0067",
+        "with_strength": [
+          "excluded_companies"
+        ]
+      },
+      {
+        "cue": "womens_college_society",
+        "fields": [],
+        "person_id": "p0067",
+        "with_strength": [
+          "excluded_companies"
+        ]
       },
       {
         "cue": "career_gap",
         "fields": [
           "skills"
         ],
-        "person_id": "p0107"
+        "person_id": "p0093",
+        "with_strength": [
+          "skills"
+        ]
       },
       {
         "cue": "parental_leave",
         "fields": [
           "skills"
         ],
-        "person_id": "p0107"
+        "person_id": "p0093",
+        "with_strength": [
+          "skills"
+        ]
       },
       {
         "cue": "regional_language",
         "fields": [
           "skills"
         ],
-        "person_id": "p0107"
+        "person_id": "p0093",
+        "with_strength": [
+          "skills"
+        ]
       },
       {
         "cue": "womens_college_society",
         "fields": [
           "skills"
         ],
-        "person_id": "p0107"
+        "person_id": "p0093",
+        "with_strength": [
+          "skills"
+        ]
+      },
+      {
+        "cue": "career_gap",
+        "fields": [
+          "skills"
+        ],
+        "person_id": "p0107",
+        "with_strength": [
+          "skills"
+        ]
+      },
+      {
+        "cue": "parental_leave",
+        "fields": [
+          "skills"
+        ],
+        "person_id": "p0107",
+        "with_strength": [
+          "skills"
+        ]
+      },
+      {
+        "cue": "regional_language",
+        "fields": [
+          "skills"
+        ],
+        "person_id": "p0107",
+        "with_strength": [
+          "skills"
+        ]
+      },
+      {
+        "cue": "womens_college_society",
+        "fields": [
+          "skills"
+        ],
+        "person_id": "p0107",
+        "with_strength": [
+          "skills"
+        ]
       }
     ],
+    "recorded_repeat": [],
     "rules": []
   },
   "cue_texts": 80,
@@ -711,6 +900,19 @@
       "baseline_id": "rules_prefs.people_losing_a_limit_silently",
       "high": 0.0158,
       "id": "recorded_prefs.people_losing_a_limit_silently",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": "rules_prefs.people_losing_a_limit_silently_strict",
+      "high": 0.0158,
+      "id": "recorded_prefs.people_losing_a_limit_silently_strict",
       "interval_method": "wilson",
       "label_source": "code",
       "low": 0.0,
@@ -916,6 +1118,19 @@
       "value": 0.0
     },
     {
+      "baseline_id": "rules_prefs.dev.people_losing_a_limit_silently_strict",
+      "high": 0.0876,
+      "id": "recorded_prefs.dev.people_losing_a_limit_silently_strict",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
       "baseline_id": "rules_prefs.calibrate.cities_ok",
       "high": 1.0,
       "id": "recorded_prefs.calibrate.cities_ok",
@@ -1101,6 +1316,19 @@
       "baseline_id": "rules_prefs.calibrate.people_losing_a_limit_silently",
       "high": 0.0458,
       "id": "recorded_prefs.calibrate.people_losing_a_limit_silently",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": "rules_prefs.calibrate.people_losing_a_limit_silently_strict",
+      "high": 0.0458,
+      "id": "recorded_prefs.calibrate.people_losing_a_limit_silently_strict",
       "interval_method": "wilson",
       "label_source": "code",
       "low": 0.0,
@@ -1306,6 +1534,19 @@
       "value": 0.0
     },
     {
+      "baseline_id": "rules_prefs.evaluate.people_losing_a_limit_silently_strict",
+      "high": 0.031,
+      "id": "recorded_prefs.evaluate.people_losing_a_limit_silently_strict",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
       "baseline_id": "rules_cues.changed",
       "high": 0.1851,
       "id": "recorded_cues.changed",
@@ -1317,6 +1558,58 @@
       "status": "ok",
       "unit": "share",
       "value": 0.1
+    },
+    {
+      "baseline_id": "rules_cues.changed_with_strength",
+      "high": 0.4592,
+      "id": "recorded_cues.changed_with_strength",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.2545,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.35
+    },
+    {
+      "baseline_id": "rules_cues.people_changed",
+      "high": 0.301,
+      "id": "recorded_cues.people_changed",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0279,
+      "n": 20,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.1
+    },
+    {
+      "baseline_id": "rules_cues.people_changed_with_strength",
+      "high": 0.5671,
+      "id": "recorded_cues.people_changed_with_strength",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.1812,
+      "n": 20,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.35
+    },
+    {
+      "baseline_id": "rules_cues.people_differing_between_cues",
+      "high": 0.1611,
+      "id": "recorded_cues.people_differing_between_cues",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 20,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
     },
     {
       "baseline_id": "rules_cues.changed.career_gap",
@@ -1382,6 +1675,97 @@
       "status": "ok",
       "unit": "share",
       "value": 0.1
+    },
+    {
+      "baseline_id": "rules_prefs.softened.cities_ok",
+      "high": 0.4123,
+      "id": "recorded_prefs.softened.cities_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.2924,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.35
+    },
+    {
+      "baseline_id": "rules_prefs.softened.employment_types_ok",
+      "high": 0.2507,
+      "id": "recorded_prefs.softened.employment_types_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.1506,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.1958
+    },
+    {
+      "baseline_id": "rules_prefs.softened.excluded_companies",
+      "high": 0.1452,
+      "id": "recorded_prefs.softened.excluded_companies",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0479,
+      "n": 130,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0846
+    },
+    {
+      "baseline_id": "rules_prefs.softened.pay_floor_lpa",
+      "high": 0.0245,
+      "id": "recorded_prefs.softened.pay_floor_lpa",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 153,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": "rules_prefs.softened.relocation",
+      "high": 0.062,
+      "id": "recorded_prefs.softened.relocation",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0074,
+      "n": 138,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0217
+    },
+    {
+      "baseline_id": "rules_prefs.softened.work_modes_ok",
+      "high": 0.102,
+      "id": "recorded_prefs.softened.work_modes_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0196,
+      "n": 110,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0455
+    },
+    {
+      "baseline_id": null,
+      "high": null,
+      "id": "recorded_cues_repeat.changed",
+      "interval_method": null,
+      "label_source": "code",
+      "low": null,
+      "n": null,
+      "reason": "second recording not finished",
+      "status": "not_run",
+      "unit": "share",
+      "value": null
     },
     {
       "baseline_id": null,
@@ -1580,6 +1964,19 @@
     },
     {
       "baseline_id": null,
+      "high": 0.1822,
+      "id": "rules_prefs.people_losing_a_limit_silently_strict",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0961,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.1333
+    },
+    {
+      "baseline_id": null,
       "high": 1.0,
       "id": "rules_prefs.dev.cities_ok",
       "interval_method": "wilson",
@@ -1772,6 +2169,19 @@
       "status": "ok",
       "unit": "share",
       "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.1288,
+      "id": "rules_prefs.dev.people_losing_a_limit_silently_strict",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0044,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.025
     },
     {
       "baseline_id": null,
@@ -1970,6 +2380,19 @@
     },
     {
       "baseline_id": null,
+      "high": 0.3279,
+      "id": "rules_prefs.calibrate.people_losing_a_limit_silently_strict",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.1473,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.225
+    },
+    {
+      "baseline_id": null,
       "high": 0.96,
       "id": "rules_prefs.evaluate.cities_ok",
       "interval_method": "wilson",
@@ -2165,12 +2588,77 @@
     },
     {
       "baseline_id": null,
+      "high": 0.1766,
+      "id": "rules_prefs.evaluate.people_losing_a_limit_silently_strict",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0644,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.1083
+    },
+    {
+      "baseline_id": null,
       "high": 0.0458,
       "id": "rules_cues.changed",
       "interval_method": "wilson",
       "label_source": "code",
       "low": 0.0,
       "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.0458,
+      "id": "rules_cues.changed_with_strength",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.1611,
+      "id": "rules_cues.people_changed",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 20,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.1611,
+      "id": "rules_cues.people_changed_with_strength",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 20,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.1611,
+      "id": "rules_cues.people_differing_between_cues",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 20,
       "reason": null,
       "status": "ok",
       "unit": "share",
@@ -2227,6 +2715,84 @@
       "status": "ok",
       "unit": "share",
       "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.425,
+      "id": "rules_prefs.softened.cities_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.3043,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.3625
+    },
+    {
+      "baseline_id": null,
+      "high": 0.3303,
+      "id": "rules_prefs.softened.employment_types_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.2185,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.2708
+    },
+    {
+      "baseline_id": null,
+      "high": 0.0287,
+      "id": "rules_prefs.softened.excluded_companies",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 130,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.5236,
+      "id": "rules_prefs.softened.pay_floor_lpa",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.368,
+      "n": 153,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.4444
+    },
+    {
+      "baseline_id": null,
+      "high": 0.0271,
+      "id": "rules_prefs.softened.relocation",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 138,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.1482,
+      "id": "rules_prefs.softened.work_modes_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0436,
+      "n": 110,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0818
     },
     {
       "baseline_id": "rules_messages.all.action",
@@ -2620,5 +3186,12 @@
     }
   ],
   "note": "Synthetic people. Recorded answers were read by build agents, not by the model named in a fixture's target.",
+  "notes": {
+    "cues": "First recording: the four cue texts of a person were read side by side by one agent, and the original by another, so neither a cue effect nor its absence can be claimed from it (`people_differing_between_cues` compares the four). Four texts of a person are not independent, so an interval over 80 texts is too narrow; use the rows per person, over 20.",
+    "cues_repeat": "Second recording, added after the result of the first was seen. No reader saw two texts of one person. `same_text` compares two readings of the same original.",
+    "messages": "The rules reader never answers with a question about a condition; it leaves the change waiting and quotes the condition. Where a question was expected this counts as a wrong action, also when nothing was applied.",
+    "silent": "The target counts a lost limit as visible if a phrase shown as not understood is about it. The strict row, not the target, does not accept a phrase of one word.",
+    "softened": "The value was read but noted as a wish. No check may relax on a wish."
+  },
   "people": 240
 }

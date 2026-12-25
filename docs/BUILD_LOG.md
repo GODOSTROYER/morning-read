@@ -283,6 +283,42 @@ order they happened. Each milestone writes under its own heading. Entries are da
   applied, only quoted; a job type, work mode or city it reads wrongly can pass without a remark
   (the 0.0542 above); conditions wait for an answer; skills, kind of work and appetite are ignored.
 
+- **2026-12-25. Review of M5: what changed in the code.** Dated internships count even after "no work
+  experience", and "no full-time job yet" is not a wish. A place spelt with letters that only look
+  like a known name is quoted, not a crash. A stored quote is cut at "due to", "because of", "with
+  my", "being" and the like, whatever follows. A message over 2,000 characters says that its end
+  was not read. A possible change that replaces another says so (`PrefState.set_aside`, and in the
+  question). "Contract is fine too" from someone who set no limit narrows nothing; only in a first
+  conversation (`whole_story=True`) does it start the list. `cities_allowed` takes a function that
+  resolves spellings. After these fixes `reports/prefs.json` was rebuilt byte for byte the same.
+- **2026-12-25. Second scored run,** at commit `2d796b4`, to add rows. Every earlier row and count is
+  unchanged. It ran in a clean copy of that commit, because another builder had an uncommitted edit
+  in `data/cities.yaml` and the scorer refuses to run on files that no commit holds.
+- **2026-12-25. Strength is not reliable, and no check may relax on `prefer`.** The recorded reader got
+  the values right but noted some hard limits as a wish: excluded companies 0.0846 of 130, no
+  relocation 0.0217 of 138, work modes 0.0455 of 110, employment types 0.1958 of 240, cities 0.35 of
+  240 (mostly people who would move, whose list the card still treats as a limit). So "no limit
+  lost" above is about values only.
+- **2026-12-25. Strict count of silent losses, rules reader:** 0.1333 of 240 if a phrase of one word
+  ("Kochi", "on-site") does not count as telling the person. The scored rule gives 0.0542 and stays
+  the target's measure. The reviewer, judging by hand, counted 17 people.
+- **2026-12-25. For `/limits`: cues, corrected.** The first recording supports no claim that a cue
+  changes a reading, nor that it does not: one agent read a person's four cue texts side by side.
+  No reading differed between cues (0.0 of 20 people). Against the original, 0.1 of 20 people differ
+  in a value (interval 0.0279 to 0.301), 0.35 when strength counts. The interval over 80 texts is
+  too narrow and should not be quoted. A second recording of the 80 texts and their 20 originals
+  (`replicate: 1`, five packs, one text per person in each) was added after this result was seen
+  and is published beside it, not instead of it.
+- **2026-12-25. For `/limits`: the reading task was easy.** By the reviewer's figures, on average 22% of
+  a person's 6-word runs and 44% of the 4-word runs recur in another conversation, and all 85
+  mentions of wanting a steady role contain "already", echoing the writer's prompt.
+- **2026-12-25. For `/limits`: separation of roles rests on procedure.** Run ids are built from the role
+  and the pack number, so the test that no run id appears under two roles cannot fail on real packs.
+- **2026-12-25. Rules reader and questions.** It never answers "ask" for a condition ("Pune, if the pay
+  is good"); it leaves the change waiting and quotes the condition. The message score counts that as
+  a wrong action. It is noted in the report and was not rescored.
+- **2026-12-25. A person who only ruled cities out.** `cities_allowed` stays `None`, and the "what I
+  know" panel should read the fact: "Not in Mumbai. Anywhere else is fine."
 ## M2
 
 - **2026-12-25. The owner opened the network.** `mr preflight` now reads all four hosts as
