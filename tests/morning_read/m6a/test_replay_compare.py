@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import time
 from functools import cache
 from typing import Any
@@ -12,7 +13,7 @@ import yaml
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from morning_read import engine, gate, replay
+from morning_read import engine, gate, replay, stats
 from morning_read.engine import Transforms
 from morning_read.exposure import STAGES
 from morning_read.world import Scene
@@ -244,10 +245,88 @@ def test_a_control_combination_answers_within_the_page_limit() -> None:
     world = Scene(build_corpus(random_rows(9, 700, companies=48)), panel(random_people(9, 240)))
     labels = made_up_labels(world)
     old = engine.run(world, BASE, MODEL, 0.4, seed=1)
-    start = time.perf_counter()
+    start = time.process_time()
     new = engine.run(world, changed(STRETCH, slate_size=2), MODEL, 0.4, seed=1)
     ids = world.panel.person_ids[120:]
     replay.compare(old, new, labels, label_source="code", rule=None, seed=3, person_ids=ids)
-    took = time.perf_counter() - start
+    took = time.process_time() - start
     print(f"240 people, one combination with 10,000 draws: {took:.2f} s")
     assert took < 5
+
+
+# --- One test for each part of the verdict that a slip could change unseen ---------------------
+
+
+def test_cannot_tell_counts_as_the_coding_says() -> None:
+    label = np.array([[replay.CANNOT_TELL, replay.BAD, replay.GOOD]], dtype=np.int8)
+    no = np.zeros((1, 3), dtype=bool)
+    assert replay.coded_bad(label, ~no, no, ("bad", None)).tolist() == [[True, True, False]]
+    assert replay.coded_bad(label, ~no, no, ("good", None)).tolist() == [[False, True, False]]
+    assert replay.coded_bad(label, ~no, no, (None, None)).tolist() == [[True, True, False]]
+    old, new = runs()
+    labels = np.full((60, 200), replay.CANNOT_TELL, dtype=np.int8)
+    found = {v.cannot_tell: v for v in compare(old, new, labels, label_source="full").versions}
+    assert found["bad"].bad_by_company.any() and not found["bad"].good_by_company.any()
+    assert found["good"].good_by_company.any() and not found["good"].bad_by_company.any()
+
+
+def test_both_effects_use_the_wider_of_the_two_bootstraps() -> None:
+    # Everything that changed comes from one company, so the company bootstrap is the wider one.
+    company = scene().corpus.company_of
+    one = Transforms("one", risk=lambda s: np.where(company[s.opening] == 0, 0.1, 0.9))
+    none = Transforms("none-of-it", risk=lambda s: np.full(len(s.risk), 0.9))
+    new, old = (engine.run(scene(), BASE, MODEL, 0.4, seed=1, transforms=t) for t in (one, none))
+    people = stats.resample_counts(60, 500, (3, 0))
+    companies = stats.resample_counts(len(scene().corpus.companies), 500, (3, 1))
+    for label in (replay.BAD, replay.GOOD):
+        [version] = compare(old, new, np.full((60, 200), label, dtype=np.int8)).versions
+        bad = label == replay.BAD
+        effect = version.d_bad if bad else version.d_good
+        table = version.bad_by_company if bad else version.good_by_company
+        by_people = stats.bootstrap_people(table.sum(axis=1), people)
+        expected = stats.wider_bootstrap(table, people, companies)
+        assert np.array_equal(effect.draws, expected.draws) and effect.method == expected.method
+        assert np.ptp(effect.interval()) > np.ptp(by_people.interval())
+
+
+def test_three_empty_mornings_in_a_row_count_and_two_do_not() -> None:
+    whole = engine.run(scene(), BASE, MODEL, 1.0, seed=1)
+    full = np.ones((60, 5, 3), dtype=bool)
+    two, three = full.copy(), full.copy()
+    two[:30, 1:3], three[:30, 1:4] = False, False
+    old, short, long = (dataclasses.replace(whole, sent=sent) for sent in (full, two, three))
+    for new, expected in ((short, 0.0), (long, 0.5)):
+        [version] = compare(old, new, made_up_labels(scene())).versions
+        assert version.d_empty3.estimate == expected
+
+
+@pytest.mark.parametrize("code", [replay.CANNOT_TELL, replay.UNLABELLED])
+def test_the_recalibrated_comparison_counts_uncertain_labels_as_bad(code: int) -> None:
+    old, new = (engine.run_slates(scene(), p, MODEL) for p in (BASE, STRETCH))
+    ids, labels = scene().panel.person_ids, made_up_labels(scene())
+    unsure = np.where(labels == replay.BAD, code, labels).astype(np.int8)
+    sure, other = (
+        replay.recalibrated(old, new, t, calibrate=ids[:25], evaluate=ids[25:], seed=3, draws=50)
+        for t in (labels, unsure)
+    )
+    assert (sure.old_lambda, sure.new_lambda) == (other.old_lambda, other.new_lambda)
+    assert sure.d_bad.draws.any() and np.array_equal(sure.d_bad.draws, other.d_bad.draws)
+    assert np.array_equal(sure.d_good.draws, other.d_good.draws)
+
+
+def test_nobody_both_calibrates_and_is_evaluated() -> None:
+    slates, ids = engine.run_slates(scene(), BASE, MODEL), scene().panel.person_ids
+    people = {"calibrate": ids[:26], "evaluate": ids[25:]}
+    with pytest.raises(ValueError, match="both groups"):
+        replay.recalibrated(slates, slates, made_up_labels(scene()), seed=3, draws=50, **people)
+
+
+def test_a_verdict_needs_a_count_of_rule_breaks() -> None:
+    old, new = runs()
+    labels = made_up_labels(scene())
+    with pytest.raises(ValueError, match="rule_breaks"):
+        replay.compare(old, new, labels, label_source="code", rule=RULE, seed=3, draws=50)
+    found = replay.compare(old, new, labels, label_source="code", rule=None, seed=3, draws=50)
+    assert found.rule_breaks is None
+    with pytest.raises(ValueError, match="rule_breaks"):
+        found.secondary_inputs()

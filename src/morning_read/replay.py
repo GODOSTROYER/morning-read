@@ -106,13 +106,16 @@ class Comparison:
     label_coverage: float
     """Share of changed pairs that carry a label. `cannot_tell` is a label. 1 if none changed."""
     unlabelled_changes: int
-    rule_breaks: int
+    rule_breaks: int | None
+    """None if the caller did not count them, which only an exploratory comparison may do."""
     versions: tuple[Version, ...]
     verdict: stats.Verdict | None
     """None for an exploratory comparison."""
 
     def secondary_inputs(self) -> stats.SecondaryInputs:
         """For `stats.secondary_results`, which needs all secondary policies at once."""
+        if self.rule_breaks is None:
+            raise ValueError("a verdict needs rule_breaks")
         return stats.SecondaryInputs(
             self.rule_breaks,
             self.label_source,
@@ -129,14 +132,15 @@ def compare(
     label_source: str,
     rule: Mapping[str, Any] | None,
     seed: int,
-    rule_breaks: int = 0,
+    rule_breaks: int | None = None,
     person_ids: Iterable[str] | None = None,
     draws: int | None = None,
 ) -> Comparison:
     """What changes for `person_ids`, or for everyone, when `new` replaces `old`.
 
     `rule` is the content of the verdict rule file, or None for an exploratory comparison, which
-    gets effects and no verdict. `rule_breaks` counts sends of the new policy that break a rule.
+    gets effects and no verdict. `rule_breaks` counts sends of the new policy that break a rule, and
+    a verdict cannot do without it.
     Uncertain labels are coded each way the rule asks for. An unlabelled job that both runs sent
     counts as bad in both.
     """
@@ -145,6 +149,8 @@ def compare(
     other = new.slates.scene
     if (other.panel.person_ids, other.corpus.opening_ids) != (people, openings):
         raise ValueError("both runs need the same people and openings")
+    if rule is not None and rule_breaks is None:
+        raise ValueError("a verdict needs rule_breaks, the number of sends that break a rule")
     if labels.shape != (len(people), len(openings)):
         raise ValueError("labels must be [people, openings] of the whole panel")
     chosen = tuple(people if person_ids is None else person_ids)
@@ -171,7 +177,7 @@ def compare(
         for coding in codings
     )
     verdict = None
-    if rule is not None:
+    if rule is not None and rule_breaks is not None:
         floor = rule["label_coverage_floor"]
         verdict = stats.verdict(
             rule,
