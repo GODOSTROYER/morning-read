@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from evals import build_labels, pipeline, variances
+from evals import build_labels, pipeline, score, variances
 from evals.pipeline import World
 from morning_read import build_db, db, engine, replay, stats
 from morning_read.config import load_settings
@@ -136,6 +136,12 @@ def test_the_committed_risk_model_is_a_fresh_fit() -> None:
 def test_the_committed_variances_are_measured_again(world: World) -> None:
     stored = (SETTINGS.root / pipeline.VARIANCES).read_text("utf-8")
     assert stored == variances.to_json(variances.measure(world))
+
+
+def test_the_committed_label_rates_are_counted_again(capsys: pytest.CaptureFixture[str]) -> None:
+    assert score.main(["dev"]) == 0
+    stored = (SETTINGS.root / "reports" / "label_rates_dev.json").read_text("utf-8")
+    assert capsys.readouterr().out == stored
 
 
 def test_labels_reach_the_database(world: World, tmp_path: Path) -> None:
