@@ -34,7 +34,10 @@ jobs:
             sudo nsenter --target "$pid" --net curl -fsS http://127.0.0.1:8000/healthz && break
             sleep 1
           done
+          # The inner sudo drops the environment. A fresh clone made by a test has to build its
+          # own environment without the network, so it needs uv's cache and its Python.
           sudo nsenter --target "$pid" --net sudo --user "$USER" env "PATH=$PATH" "HOME=$HOME" \
+            "UV_CACHE_DIR=$(uv cache dir)" "UV_PYTHON_INSTALL_DIR=$(uv python dir)" \
             MR_R1_URL=http://127.0.0.1:8000 MR_OFFLINE_CHECK=1 UV_OFFLINE=1 make r1
       - if: always()
         run: docker logs demo
