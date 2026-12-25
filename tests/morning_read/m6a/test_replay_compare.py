@@ -212,7 +212,7 @@ def test_the_recalibrated_effect_is_that_of_two_separate_thresholds(alpha: float
         lams.append(gate.choose_lambda(slates.risks[:25], bad, alpha))
     assert [found.old_lambda, found.new_lambda] == lams
     two = [engine.decide(s, lam, seed=1) for s, lam in zip((old, new), lams, strict=True)]
-    direct = compare(*two, labels, person_ids=ids[25:]).versions[0]
+    direct = compare(*two, labels, person_ids=ids[25:], rule=None).versions[0]
     assert found.d_bad.estimate == pytest.approx(direct.d_bad.estimate)
     assert found.d_good.estimate == pytest.approx(direct.d_good.estimate)
 
@@ -364,3 +364,82 @@ def test_the_morning_of_a_change_by_hand() -> None:
     assert (change.added, change.morning) == (True, 3)
     [change] = compare(new, old, labels).changes
     assert (change.added, change.morning) == (False, 3)
+
+
+# --- What a comparison refuses, and what it takes from the rule --------------------------------
+
+
+def test_a_verdict_needs_one_threshold() -> None:
+    """EVAL_PLAN 5.3: only the fixed comparison, at the old policy's threshold, has a verdict."""
+    old = engine.run(scene(), BASE, MODEL, 0.4, seed=1)
+    labels = made_up_labels(scene())
+    for lam in (0.2, None):
+        other = engine.run(scene(), BASE, MODEL, lam, seed=1)
+        with pytest.raises(ValueError, match="threshold"):
+            compare(old, other, labels)
+        assert compare(old, other, labels, rule=None).verdict is None
+    # A planted change may replace the threshold: that is the change being judged.
+    off = Transforms("gate-off", lambda_override=lambda lam: 1.0)
+    planted = engine.run(scene(), BASE, MODEL, 0.4, seed=1, transforms=off)
+    assert planted.lam == 1.0 and compare(old, planted, labels).verdict is not None
+
+
+def test_the_same_person_twice_is_refused() -> None:
+    ids, labels = scene().panel.person_ids, made_up_labels(scene())
+    with pytest.raises(ValueError, match="twice"):
+        compare(*runs(), labels, person_ids=[*ids[:5], ids[0]])
+    slates = engine.run_slates(scene(), BASE, MODEL)
+    for groups in ((ids[:5] + ids[:1], ids[5:]), (ids[:5], ids[5:] + ids[5:6])):
+        with pytest.raises(ValueError, match="twice"):
+            replay.recalibrated(
+                slates, slates, labels, calibrate=groups[0], evaluate=groups[1], seed=3, draws=20
+            )
+
+
+def test_the_number_of_draws_comes_from_the_rule() -> None:
+    assert RULE["intervals"]["draws"] == 10_000
+    ids = scene().panel.person_ids[:10]
+    found = compare(*runs(), made_up_labels(scene()), person_ids=ids, draws=None)
+    assert {len(e.draws) for e in (found.versions[0].d_bad, found.versions[0].d_empty3)} == {10_000}
+    rule = RULE | {"intervals": RULE["intervals"] | {"draws": 300}}
+    found = compare(*runs(), made_up_labels(scene()), person_ids=ids, draws=None, rule=rule)
+    assert len(found.versions[0].d_empty3.draws) == 300
+    found = compare(*runs(), made_up_labels(scene()), person_ids=ids, draws=None, rule=None)
+    assert len(found.versions[0].d_empty3.draws) == 10_000
+
+
+def test_two_stated_risks_are_not_recalibrated_together() -> None:
+    other = engine.run_slates(scene(), changed(BASE, gate__alpha=0.30), MODEL)
+    with pytest.raises(ValueError, match="same stated risk"):
+        recalibrated(other)
+
+
+def test_recalibration_needs_the_same_people_and_openings() -> None:
+    corpus, people = scene().corpus, random_people(7, 61)
+    shifted = panel({name: e for name, e in people.items() if name != "p0001"})
+    for other in (Scene(corpus, shifted), Scene(build_corpus(random_rows(8, 200)), scene().panel)):
+        assert len(other.panel.person_ids) == len(scene().panel.person_ids)
+        with pytest.raises(ValueError, match="same people and openings"):
+            recalibrated(engine.run_slates(other, BASE, MODEL))
+    ids, slates = scene().panel.person_ids, engine.run_slates(scene(), BASE, MODEL)
+    with pytest.raises(ValueError, match="labels must be"):
+        replay.recalibrated(
+            slates, slates, made_up_labels(scene())[1:], calibrate=ids[:25], evaluate=ids[25:],
+            seed=3, draws=20,
+        )  # fmt: skip
+
+
+def test_recalibration_leaves_out_what_is_withheld_at_random() -> None:
+    half = changed(BASE, gate__alpha=0.30, explore__withhold_epsilon=0.5)
+    old_policy = changed(BASE, gate__alpha=0.30)
+    old, new = (engine.run_slates(scene(), p, MODEL) for p in (old_policy, half))
+    labels, ids = made_up_labels(scene()), scene().panel.person_ids
+    found = replay.recalibrated(
+        old, new, labels, calibrate=ids[:25], evaluate=ids[25:], seed=3, draws=50
+    )
+    assert found.old_lambda == found.new_lambda is not None
+    two = [engine.decide(s, found.old_lambda, seed=1) for s in (old, new)]
+    direct = compare(*two, labels, person_ids=ids[25:], rule=None).versions[0]
+    assert direct.d_good.estimate < 0
+    assert found.d_bad.estimate == pytest.approx(direct.d_bad.estimate)
+    assert found.d_good.estimate == pytest.approx(direct.d_good.estimate)
