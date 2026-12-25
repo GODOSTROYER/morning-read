@@ -213,6 +213,14 @@ def percent(share: float) -> str:
     return f"{100 * share:.1f}%"
 
 
+PROMISE: Final = (
+    "On average over repeated draws of the 80 calibration people and over new people drawn from "
+    "the same generator, on these same postings and these same five mornings, for this label "
+    "source, not counting closed jobs."
+)
+"""What the stated risk promises, in the words of SPEC section 5."""
+
+
 def suffix(coverage: float, good_kept: float) -> str:
     return (
         f", while sending {percent(coverage)} of slots and keeping {percent(good_kept)} of good "

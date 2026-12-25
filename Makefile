@@ -77,11 +77,13 @@ sim:
 	@test ! -f evals/measured_variances.json || $(RUN) python -m evals.simulate \
 		--settings evals/measured_variances.json --out reports/power.json
 
+# Rebuilds reports/report.* from committed files. A new look at the evaluation people is
+# `python -m evals.run --reason ...`.
+report:
+	$(RUN) python -m evals.report
+
 # Each milestone below replaces its stand-in. Until then the target fails, so that nothing
 # takes "nothing to be done" for a pass.
-report:
-	@echo "not built yet (arrives with M7)"; exit 1
-
 PORT ?= 8000
 demo:
 	$(RUN) mr build-db
