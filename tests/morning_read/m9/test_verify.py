@@ -154,7 +154,7 @@ def test_the_simulations_are_checked_with_the_hash_that_wrote_them() -> None:
 
 def report_project(root: Path, recipe: str) -> Path:
     (root / "reports").mkdir()
-    (root / "reports" / "report.json").write_text("one\n", "utf-8")
+    (root / "reports" / "report.json").write_text("one\n", "utf-8", newline="\n")
     return project(root, f"report:\n\t@{recipe}\n")
 
 
