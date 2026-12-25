@@ -22,6 +22,7 @@ from pydantic import ValidationError
 
 from morning_read.capture import (
     SOURCES,
+    Refetched,
     dump_json,
     load_boards,
     payload_path,
@@ -34,7 +35,8 @@ from morning_read.capture import (
     write_file,
 )
 from morning_read.config import Settings
-from morning_read.mornings import mornings, pools
+from morning_read.mornings import REFETCH_STATUS, Sighting, mornings, pools
+from morning_read.mornings import refetch_status as refetch_status
 from morning_read.schemas import CorpusLock, Opening, Removal, RoleFamily
 from morning_read.text import Cities, TitleFamilies, canonical_text
 
@@ -310,6 +312,7 @@ def verify(settings: Settings) -> Verified:
     if lock.corpus_kind == "public":
         _check_companies(found, settings, rows)
     _check_size(found, rows, lock, len(removed))
+    _check_status(found, settings, {row.opening_id for row in rows}, lock.capture_date)
 
     days = mornings(lock.capture_date)
     for number, pool in pools(rows, lock.capture_date).items():
@@ -344,6 +347,23 @@ def _check_companies(found: Verified, settings: Settings, rows: list[Opening]) -
             found.problems.append(f"{ats}:{board} ({company}) is not in boards.yaml")
 
 
+def _check_status(found: Verified, settings: Settings, ids: set[str], captured: str) -> None:
+    path = settings.data / REFETCH_STATUS
+    seen: list[Sighting] = []
+    for number, line in enumerate(_lines(path) if path.exists() else [], start=1):
+        try:
+            seen.append(Sighting.model_validate_json(line))
+        except ValidationError:
+            found.problems.append(f"{REFETCH_STATUS} row {number} is not a valid status")
+    named = [row.opening_id for row in seen]
+    if named != sorted(set(named)):
+        found.problems.append(f"{REFETCH_STATUS} is not in order of a unique opening_id")
+    for opening_id in sorted(set(named) - ids):
+        found.problems.append(f"{REFETCH_STATUS}: {opening_id} is not in the corpus")
+    if any(row.checked_at < captured for row in seen):
+        found.problems.append(f"{REFETCH_STATUS} has a check from before the capture")
+
+
 def _check_size(found: Verified, rows: list[Opening], lock: CorpusLock, removed: int) -> None:
     count = len(rows)
     found.notes.append(f"corpus: {lock.corpus_kind}, {count} openings, {removed} removed")
@@ -362,6 +382,28 @@ def _check_size(found: Verified, rows: list[Opening], lock: CorpusLock, removed:
         found.problems.append(f"{count} openings, below the floor of {FLOOR}")
     met = "PASS" if count >= TARGET_FLOOR else "MISSED"
     found.notes.append(f"target of {TARGET_FLOOR} or more openings: {met}")
+
+
+# --------------------------------------------------------------------------------------
+# What a refetch saw
+# --------------------------------------------------------------------------------------
+
+
+def write_refetch_status(settings: Settings, found: Refetched, date: str) -> None:
+    """Record what the boards say now, outside the frozen files, which a refetch never edits.
+
+    An opening on a board that could not be read keeps its earlier row, or has none.
+    """
+    path = settings.data / REFETCH_STATUS
+    earlier = [Sighting.model_validate_json(line) for line in _lines(path)] if path.exists() else []
+    rows = {row.opening_id: row for row in earlier if row.opening_id in found.unread}
+    groups = (("live", found.matching), ("gone", found.gone), ("changed", found.changed))
+    for status, ids in groups:
+        for opening_id in ids:
+            rows[opening_id] = Sighting.model_validate(
+                {"opening_id": opening_id, "checked_at": date, "status": status}
+            )
+    write_file(path, "".join(dump_json(rows[i].row()) + "\n" for i in sorted(rows)))
 
 
 # --------------------------------------------------------------------------------------
@@ -464,6 +506,9 @@ def remove(settings: Settings, opening_id: str, date: str) -> Removed:
     paths = [*settings.fixtures.rglob("*.jsonl"), *human.rglob("*.jsonl")]
     frozen = [path for path in settings.frozen.glob("*.jsonl") if path.name != "people.jsonl"]
     changed += [path for path in sorted([*paths, *frozen]) if _remove_from(path, trace)]
+    status = settings.data / REFETCH_STATUS
+    if status.exists() and _remove_from(status, trace):
+        changed.append(status)
     groups = read_near_duplicates(settings)
     kept = [[i for i in group if i != opening_id] for group in groups]
     if kept != groups:

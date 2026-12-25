@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Iterable
-from typing import Final
+from pathlib import Path
+from typing import Final, Literal
 
-from morning_read.schemas import Opening
+from morning_read.schemas import IsoDate, Opening, OpeningId, Record
 
 KNOWN_BIAS: Final = (
     "Openings that closed before the capture are missing.",
@@ -36,3 +37,31 @@ def pools(openings: Iterable[Opening], capture_date: str) -> dict[int, tuple[str
         number: tuple(opening_id for opening_id, published in dated if published <= day)
         for number, day in enumerate(mornings(capture_date), start=1)
     }
+
+
+# --------------------------------------------------------------------------------------
+# What a later refetch saw
+# --------------------------------------------------------------------------------------
+
+REFETCH_STATUS: Final = "refetch_status.jsonl"
+
+
+class Sighting(Record):
+    """One row of `data/refetch_status.jsonl`: an opening at the last refetch that could tell."""
+
+    opening_id: OpeningId
+    checked_at: IsoDate
+    status: Literal["live", "gone", "changed"]
+
+
+def refetch_status(data_dir: Path) -> dict[str, str]:
+    """Opening id to `live`, `gone` or `changed`. An opening not in it is as captured.
+
+    Here and not in `corpus`, because the web may not import a module that reaches the network.
+    """
+    path = data_dir / REFETCH_STATUS
+    if not path.exists():
+        return {}
+    lines = path.read_text("utf-8").split("\n")
+    seen = [Sighting.model_validate_json(line) for line in lines if line.strip()]
+    return {row.opening_id: row.status for row in seen}

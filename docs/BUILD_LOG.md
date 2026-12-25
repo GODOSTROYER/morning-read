@@ -412,6 +412,13 @@ as the audit's; they were removed. No code, test or result depended on the first
 - **2026-12-25. `last_seen_live_at` is not updated by a refetch.** DATA section 3 asks for that,
   and also says that a removal is the only edit to a frozen file. The second rule wins. A refetch
   is kept as that day's snapshot under `data/raw/`.
+- **2026-12-25. `mr refetch` writes `data/refetch_status.jsonl`,** which is how DATA section 3's
+  "set by every capture or refetch" is met after the entry above. The stored field stays the day
+  of the capture; the later sighting lives in this committed file outside `data/frozen/`: id, date
+  of the check, and `live`, `gone` or `changed`. An opening whose board could not be read keeps
+  its earlier row, or has none. Without the file every opening is as captured.
+  `mornings.refetch_status` reads it, since the web may not import `corpus`, which reaches
+  `capture`. No status file exists yet, because the capture is from today.
 - **2026-12-25. A short page** holds fewer postings than it says (Greenhouse gives a total), or
   fewer than half of what the board listed at its last complete poll. Lever is read until an
   empty page. A board that really loses more than half its openings at once therefore closes

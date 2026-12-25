@@ -69,11 +69,13 @@ def _counts(counts: Mapping[str, int]) -> str:
 
 @app.command("refetch")
 def refetch_command(date: DateOption = None) -> None:
-    """Restore raw text for frozen openings still online. Needs network."""
+    """Restore raw text for frozen openings still online and record which are gone. Needs network."""
     settings = load_settings()
     with explained(), _polite(settings) as get:
         frozen = {row.opening_id: row.content_hash for row in corpus.read_openings(settings)}
-        found = capture.refetch(settings, frozen, _date(date), get, tell=typer.echo)
+        day = _date(date)
+        found = capture.refetch(settings, frozen, day, get, tell=typer.echo)
+        corpus.write_refetch_status(settings, found, day)
     for state in ("changed", "gone", "unread"):
         for opening_id in getattr(found, state):
             typer.echo(f"{state}: {opening_id}")
@@ -83,6 +85,7 @@ def refetch_command(date: DateOption = None) -> None:
     typer.echo(
         f"changed: {len(found.changed)}  gone: {len(found.gone)}  unread: {len(found.unread)}"
     )
+    typer.echo("wrote data/refetch_status.jsonl; commit it")
 
 
 @app.command("corpus-verify")
