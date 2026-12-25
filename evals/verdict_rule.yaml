@@ -1,0 +1,61 @@
+# The verdict rule of docs/EVAL_PLAN.md sections 5.2 to 5.5. Committed before any scored report.
+# After evals/GATE_FROZEN.json exists this file is closed. The margins never change.
+#
+# "bound" is a quantile of the bootstrap draws: 0.025 is the 2.5% bound, 0.95 the 95% bound.
+# Effects are per person-week, new policy minus old policy, in the fixed comparison.
+id: verdict-rule
+version: 1
+comparison: fixed            # the new policy uses the old policy's lambda
+
+intervals:
+  d_bad: wider_of_people_and_people_by_company
+  d_good: wider_of_people_and_people_by_company
+  d_empty3: people
+  draws: 10000
+  level: 0.95                # two-sided, percentile
+
+# Applied in this order; the first step that applies gives the result.
+steps:
+  - {step: 1, when: no_changed_openings, result: NO CHANGE}
+  - {step: 2, when: label_coverage_below_floor, result: NOT ENOUGH EVIDENCE}
+  - {step: 3, when: any_block_condition, result: BLOCK}
+  - {step: 4, when: all_ship_conditions, result: SHIP}
+  - {step: 5, when: otherwise, result: NOT ENOUGH EVIDENCE}
+
+label_coverage_floor: 0.95
+
+block:
+  B1: {measure: rule_breaks, above: 0}
+  B2: {measure: d_bad, bound: 0.025, above: 0.0}
+  B3: {measure: d_good, bound: 0.975, below: 0.0}
+  B4: {measure: d_empty3, bound: 0.025, above: 0.0, estimate_at_least: 0.05}
+
+ship:
+  d_bad: {bound: 0.95, at_most: 0.25}
+  d_good: {bound: 0.05, at_least: -0.50}
+  d_empty3: {estimate_below: 0.05}
+  # The new estimate is at most this, or no higher than the old one if the old one is above it.
+  bad_morning: {estimate_at_most: 0.10, or_no_higher_than_old_if_old_above: 0.10}
+
+# SHIP or BLOCK only if every version agrees. Lambda and the sends are the same in each.
+label_uncertainty:
+  applies_to: full
+  cannot_tell: [bad, good]
+  unlabelled: [worst, best]  # used when coverage is at or above the floor and below 1
+  on_disagreement: NOT ENOUGH EVIDENCE
+  rule_break_blocks_every_version: true
+
+secondary:
+  harm:                      # multiplier times the smallest one-sided p
+    multiplier: 2
+    tests: [d_bad_above_zero, d_good_below_zero, B4]
+  within:                    # the largest one-sided p
+    tests: [d_bad_below_margin, d_good_above_margin]
+  correction: holm           # across the secondary policies, separately for harm and within
+  level: 0.05
+  rule_break: harm
+  precedence: [harm, within]
+  labels:
+    harm: "Secondary: harm found"
+    within: "Secondary: within the margins"
+    neither: "Secondary: not enough evidence"
