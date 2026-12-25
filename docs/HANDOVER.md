@@ -252,7 +252,7 @@ uv run mr capture
 **Before recording**
 
 1. Finish action 6, and open the hosted link on a phone.
-2. Open every posting linked from the walkthrough. If one has closed, choose another job to show, or say on camera that it has closed. `uv run mr refetch` shows which are gone, but the frozen dates stay as they are, so the opening example on `/` does not change by itself.
+2. Open every posting linked from the walkthrough. If one has closed, run `uv run mr refetch`, commit `data/refetch_status.jsonl` (opening ids, dates and a status only), then run `make demo` again or build a new image: the opening example on `/` is chosen again and skips any job the refetch found gone or changed. The frozen files and their dates do not change.
 3. Read the page aloud. Note any word you would have to explain.
 4. Fill in the brackets of the script in [DEMO](DEMO.md) section 2 from `reports/report.json`, on your own copy. Do not write the figures into DEMO.
 
