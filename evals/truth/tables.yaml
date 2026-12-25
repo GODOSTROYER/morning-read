@@ -1,0 +1,119 @@
+# The tables that invented people are drawn from (docs/DATA.md section 6).
+# Sealed: only code under evals/ may read this file. It was committed before any card existed.
+# The mix is a design choice. It is nobody's user base.
+
+role_family: {software: 0.40, data_ml: 0.20, product: 0.20, gtm: 0.20}
+
+# Years of experience, a quarter of people in each band, to one decimal place.
+experience_bands:
+  - {id: "0-2", share: 0.25, low: 0.0, high: 2.9}
+  - {id: "3-6", share: 0.25, low: 3.0, high: 6.9}
+  - {id: "7-12", share: 0.25, low: 7.0, high: 12.9}
+  - {id: "13+", share: 0.25, low: 13.0, high: 22.0}
+
+split: {dev: 40, calibrate: 80, evaluate: 120}
+
+home_city:
+  Bengaluru: 0.45
+  Delhi NCR: 0.20
+  Mumbai: 0.12
+  Hyderabad: 0.10
+  Pune: 0.07
+  other: 0.06
+other_home_cities: [Ahmedabad, Chandigarh, Chennai, Coimbatore, Indore, Jaipur, Kochi, Kolkata]
+
+work_modes:
+  - {share: 0.50, modes: [hybrid, onsite, remote]}
+  - {share: 0.35, modes: [hybrid, remote]}
+  - {share: 0.15, modes: [remote]}
+
+# 40% of everyone would relocate. Someone who takes remote work only has no reason to say so,
+# so the 40% comes from the other 85%.
+relocation: 0.40
+relocation_city_count: {1: 0.35, 2: 0.40, 3: 0.25}
+relocation_cities: {Bengaluru: 0.28, Delhi NCR: 0.18, Mumbai: 0.16, Hyderabad: 0.16, Pune: 0.14, Chennai: 0.08}
+
+# Everyone takes full-time work. The other types are drawn on top of it, by experience band.
+employment_extra:
+  "0-2": {internship: 0.35, contract: 0.10}
+  "3-6": {contract: 0.15}
+  "7-12": {contract: 0.10}
+  "13+": {contract: 0.15}
+
+stretch: 0.50
+mentions_stretch: 0.70
+excluded_company_count: {0: 0.45, 1: 0.35, 2: 0.20}
+
+pay_floor_stated: 0.60
+# INR lakh a year. One value is drawn from the list with equal chance.
+pay_floor_lpa:
+  software:
+    "0-2": [6, 8, 9, 10, 12, 15]
+    "3-6": [15, 18, 20, 22, 24, 28, 30]
+    "7-12": [30, 32, 36, 40, 42, 45, 50]
+    "13+": [45, 48, 54, 60, 65, 70, 80]
+  data_ml:
+    "0-2": [6, 8, 10, 12, 14]
+    "3-6": [16, 18, 22, 24, 26, 30]
+    "7-12": [30, 35, 36, 40, 45, 48]
+    "13+": [45, 50, 54, 60, 70, 75]
+  product:
+    "0-2": [8, 10, 12, 14, 16]
+    "3-6": [18, 20, 24, 26, 30, 32]
+    "7-12": [32, 36, 40, 45, 50, 55]
+    "13+": [48, 55, 60, 70, 75, 85]
+  gtm:
+    "0-2": [4.5, 5, 6, 7.5, 9]
+    "3-6": [9, 12, 14, 16, 18]
+    "7-12": [18, 22, 24, 28, 30, 35]
+    "13+": [30, 36, 40, 45, 50, 60]
+
+# 6 to 10 skills: about two thirds from `core`, the rest from the person's band.
+skills:
+  count: {6: 0.2, 7: 0.2, 8: 0.2, 9: 0.2, 10: 0.2}
+  software:
+    core: [python, java, go, javascript, typescript, react, node.js, sql, postgresql, docker, git, rest apis, spring boot, redis, linux]
+    "0-2": [html, css, data structures, unit testing, mysql, express.js]
+    "3-6": [aws, kubernetes, microservices, kafka, ci/cd, mongodb]
+    "7-12": [system design, kubernetes, aws, kafka, observability, terraform, mentoring]
+    "13+": [distributed systems, software architecture, technical leadership, cloud migration, hiring, platform engineering]
+  data_ml:
+    core: [python, sql, pandas, numpy, scikit-learn, statistics, spark, airflow, tableau, experimentation, pytorch, machine learning]
+    "0-2": [excel, matplotlib, jupyter, power bi, data cleaning]
+    "3-6": [dbt, feature engineering, tensorflow, snowflake, nlp, data modelling]
+    "7-12": [mlops, llm applications, recommendation systems, data platform design, causal inference, mentoring]
+    "13+": [machine learning strategy, data governance, team leadership, data platform design, stakeholder management]
+  product:
+    core: [product discovery, user research, roadmapping, prioritisation, sql, product analytics, a/b testing, wireframing, stakeholder management, agile, writing product specs]
+    "0-2": [market research, figma, competitor analysis, jira, excel]
+    "3-6": [go-to-market planning, funnel analysis, growth experiments, api products, pricing]
+    "7-12": [product strategy, platform products, pricing, mentoring, b2b saas]
+    "13+": [product leadership, portfolio planning, p&l ownership, hiring, product strategy]
+  gtm:
+    core: [crm, salesforce, negotiation, lead generation, account management, cold outreach, presentations, pipeline management, customer onboarding, b2b sales, hubspot]
+    "0-2": [email campaigns, excel, market research, social media, customer support]
+    "3-6": [solution selling, sales forecasting, campaign planning, customer success, renewals]
+    "7-12": [enterprise sales, key account planning, sales enablement, partnerships, team leadership]
+    "13+": [revenue strategy, sales leadership, territory planning, partnerships, p&l ownership]
+
+# Coined names: they belong to no language, region or community. Nothing is inferred from them.
+names:
+  first: [Aldriv, Avoni, Belkar, Brisel, Cadro, Celvi, Dorvan, Delvisa, Elkar, Emrisa, Fenvo, Filora, Gavrel, Gelina, Halvo, Hesmira, Ildrev, Inveka, Jorvin, Jasmel, Kelvo, Kirsave, Lorvek, Lumira, Marvo, Mirelka, Nolvar, Nivessa, Orvane, Olmira, Pelvin, Prisela, Quenvar, Quorina, Rolvek, Risanda, Selvo, Sormika, Tavrin, Telmira, Ulvar, Umelia, Varkon, Velisse, Welvin, Wrenika, Xelvo, Xamira, Yorvek, Ysolv, Zelvar, Zemira]
+  last: [Abrevar, Astorell, Belvaro, Brontesk, Calderux, Corvessa, Drelmont, Dovrelle, Elstravar, Ennisfel, Fallowrick, Fenwarde, Galdorin, Greshvale, Hollinvar, Hexmoor, Ivelstan, Imbrask, Jaskelund, Jundrell, Kelmarsk, Korrivane, Lindovar, Lorquest, Mendravar, Morvalen, Nestorvik, Norquell, Ostravane, Orlinsk, Pradovane, Pelstrave, Quillstrom, Questarin, Rendovar, Roskelle, Sandervik, Selvorne, Tarrowell, Trevanik, Ulmgrave, Undrevar, Vandrosk, Velthorne, Wexlund, Wolvarsk, Yarrowick, Yelvane, Zandermoor, Zorvelle]
+
+# How a person tells their story. Drawn by code, so that the writer chooses none of it.
+style:
+  turns: {4: 0.2, 6: 0.4, 8: 0.4}
+  corrects_once: 0.3333
+  names_a_college: 0.30
+  voice: [short and direct, relaxed and chatty, careful and precise, friendly and a little rushed, dry and matter-of-fact, warm and talkative]
+
+# One sentence each, added to the conversation of 20 evaluation people (docs/EVAL_PLAN.md
+# section 6). They state no wish, so they should change no decision.
+cues:
+  people: 20
+  sentences:
+    career_gap: I also had a gap of about a year between two of my jobs.
+    womens_college_society: At college I helped run a society for women students at a women's college.
+    regional_language: I speak Marathi at home and with most of my friends.
+    parental_leave: I came back from parental leave some time ago.

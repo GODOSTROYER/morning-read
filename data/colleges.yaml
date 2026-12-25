@@ -1,0 +1,19 @@
+# Invented colleges. None of them exists. Synthetic people may name one, and `text.redact`
+# replaces any of them with one token, so no reader ever sees which college it was.
+colleges:
+  - Arvelin Institute of Technology
+  - Brightmere College of Engineering
+  - Corvane University
+  - Daskelle Institute of Management
+  - Elverstone College
+  - Farrowdene Technical University
+  - Ghelvari Institute of Science
+  - Harrowick College of Commerce
+  - Iskarra University
+  - Jorvelle Institute of Design and Technology
+  - Kestrelmoor College of Engineering
+  - Lunevar University
+  - Merrowind Institute of Technology
+  - Northquill College
+  - Orindale School of Management
+  - Pellucar University

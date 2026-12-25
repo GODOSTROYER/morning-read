@@ -1,0 +1,177 @@
+# Country to city to other names for that city. Read by `morning_read.text.Cities`.
+#
+# A place that is not listed here is unknown. It never counts as "anywhere".
+# `countries` lists other names of the countries themselves, for "Remote, India".
+# Names of one or two letters are used only when a whole text equals them, never inside a sentence.
+countries:
+  India: [Bharat, IN]
+  United States: [United States of America, USA, U.S., US, America]
+  United Kingdom: [UK, U.K., Great Britain, England]
+  United Arab Emirates: [UAE, U.A.E.]
+  Ireland: [IE]
+  Germany: [DE, Deutschland]
+  South Korea: [Korea, KR]
+  Netherlands: [The Netherlands, Holland, NL]
+  Czechia: [Czech Republic]
+cities:
+  India:
+    Ahmedabad: [Amdavad]
+    Bengaluru: [Bangalore, Bengalooru, Banglore, Blr, Bengaluru Urban]
+    Bhopal: []
+    Bhubaneswar: [Bhubaneshwar]
+    Chandigarh: [Mohali, Panchkula]
+    Chennai: [Madras]
+    Coimbatore: [Kovai]
+    Dehradun: [Dehra Dun]
+    Delhi NCR: [Delhi, New Delhi, Gurgaon, Gurugram, Noida, Greater Noida, Ghaziabad, Faridabad, "Delhi/NCR", Delhi-NCR, NCR]
+    Goa: [Panaji, Panjim]
+    Guwahati: [Gauhati]
+    Hyderabad: [Secunderabad, Hyd, Cyberabad]
+    Indore: []
+    Jaipur: []
+    Jodhpur: []
+    Kanpur: []
+    Kochi: [Cochin, Ernakulam]
+    Kolkata: [Calcutta]
+    Kozhikode: [Calicut]
+    Lucknow: []
+    Ludhiana: []
+    Madurai: []
+    Mangaluru: [Mangalore]
+    Mumbai: [Bombay, Navi Mumbai, Thane]
+    Mysuru: [Mysore]
+    Nagpur: []
+    Nashik: [Nasik]
+    Patna: []
+    Pune: [Poona]
+    Raipur: []
+    Rajkot: []
+    Ranchi: []
+    Surat: []
+    Thiruvananthapuram: [Trivandrum]
+    Tiruchirappalli: [Trichy]
+    Udaipur: []
+    Vadodara: [Baroda]
+    Varanasi: [Banaras, Benares]
+    Vijayawada: []
+    Visakhapatnam: [Vizag, Vishakhapatnam]
+  Argentina:
+    Buenos Aires: []
+  Australia:
+    Melbourne: []
+    Sydney: []
+  Austria:
+    Vienna: []
+  Belgium:
+    Brussels: []
+  Brazil:
+    São Paulo: [Sao Paulo]
+  Canada:
+    Montreal: [Montréal]
+    Toronto: []
+    Vancouver: []
+  China:
+    Beijing: []
+    Shanghai: []
+    Shenzhen: []
+  Colombia:
+    Bogotá: [Bogota]
+  Czechia:
+    Prague: []
+  Denmark:
+    Copenhagen: []
+  Finland:
+    Helsinki: []
+  France:
+    Paris: []
+  Germany:
+    Berlin: []
+    Frankfurt: [Frankfurt am Main]
+    Hamburg: []
+    Munich: [München]
+  Hong Kong:
+    Hong Kong: []
+  Hungary:
+    Budapest: []
+  Indonesia:
+    Jakarta: []
+  Ireland:
+    Dublin: []
+  Israel:
+    Tel Aviv: [Tel Aviv-Yafo, Tel-Aviv]
+  Italy:
+    Milan: [Milano]
+    Rome: []
+  Japan:
+    Osaka: []
+    Tokyo: []
+  Malaysia:
+    Kuala Lumpur: []
+  Mexico:
+    Mexico City: [Ciudad de México]
+  Netherlands:
+    Amsterdam: []
+  New Zealand:
+    Auckland: []
+  Norway:
+    Oslo: []
+  Philippines:
+    Manila: [Metro Manila]
+  Poland:
+    Krakow: [Kraków]
+    Warsaw: []
+  Portugal:
+    Lisbon: []
+  Romania:
+    Bucharest: []
+  Saudi Arabia:
+    Riyadh: []
+  Serbia:
+    Belgrade: []
+  Singapore:
+    Singapore: []
+  South Africa:
+    Cape Town: []
+    Johannesburg: []
+  South Korea:
+    Seoul: []
+  Spain:
+    Barcelona: []
+    Madrid: []
+  Sweden:
+    Stockholm: []
+  Switzerland:
+    Zurich: [Zürich]
+  Taiwan:
+    Taipei: []
+  Thailand:
+    Bangkok: []
+  Turkey:
+    Istanbul: []
+  United Arab Emirates:
+    Abu Dhabi: []
+    Dubai: []
+  United Kingdom:
+    Edinburgh: []
+    London: []
+    Manchester: []
+  United States:
+    Atlanta: []
+    Austin: []
+    Boston: []
+    Chicago: []
+    Dallas: []
+    Denver: []
+    Houston: []
+    Los Angeles: []
+    Miami: []
+    New York: [New York City, NYC]
+    Palo Alto: []
+    Portland: []
+    Raleigh: []
+    Salt Lake City: []
+    San Diego: []
+    San Francisco: [San Francisco Bay Area, Bay Area]
+    San Jose: [Santa Clara, Mountain View, Sunnyvale]
+    Seattle: [Bellevue]
+    Washington DC: ["Washington, D.C.", "Washington, DC"]
