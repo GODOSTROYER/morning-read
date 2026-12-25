@@ -97,6 +97,11 @@ MODEL = {
         "Worse of two: the worse of the fixed verdict and the same rule applied to the "
         "recalibrated effect as if both thresholds were known constants."
     ),
+    "not_reachable": (
+        "Added harm and swaps are capped at three times their average for any employer. If so few "
+        "jobs are sent that a case would need more than that, the case is listed as not "
+        "reachable, with no rates. It is never dropped silently and never counts as a pass."
+    ),
 }
 
 
@@ -125,6 +130,8 @@ class Settings:
     human_slots: int = 240
     label_changed: float = 2.0
     label_panels: int = 400
+    label_sets: int = 1000  # datasets for each coverage check of the human-label intervals
+    label_reference: int = 200_000  # people used to work out each true value
     pilot_panels: int = 1000
     draws: int = 10_000
     panels: int = 2000
@@ -143,6 +150,10 @@ class Settings:
         if "harmless_changed" in given:
             given["harmless_changed"] = tuple(given["harmless_changed"])
         return replace(Settings(), **given)
+
+
+class NotReachable(ValueError):
+    """The stated effect or number of changes cannot be had from so few sends."""
 
 
 @dataclass(frozen=True)
@@ -310,6 +321,13 @@ def chance_sent(s: Settings, employers: Employers, lam: float) -> tuple[Floats, 
     return sent, np.asarray((good * density * inside).sum(axis=1), dtype=np.float64)
 
 
+def _rate(case: Case, harm: float, open_to_harm: float) -> float:
+    """Chance per open slot that gives ``harm`` a week on average; exact only if capped at 1."""
+    if harm * 3.0 > WEEK * open_to_harm:
+        raise NotReachable(f"{case.key}: too few jobs are open to the added harm")
+    return harm / (WEEK * open_to_harm)
+
+
 def apply_change(
     s: Settings,
     case: Case,
@@ -331,18 +349,16 @@ def apply_change(
     if case.d_bad:
         # The harm belongs to the employer of the job that arrives, drawn apart from the slot.
         held = float((employers.share * kept * (1.0 - sent)).sum())
-        rate = case.d_bad / (WEEK * held)
+        rate = _rate(case, case.d_bad, held)
         chance = rate * employers.harm[fresh.employer]
         replaced = ~swapped & (old.risk > lam) & (rng.random(shape) < chance)
         bad = np.where(replaced, True, bad)
         risk = np.where(replaced, lam * rng.random(shape), risk)
     if case.d_good:
-        rate = -case.d_good / (WEEK * float((employers.share * kept * sent_good).sum()))
+        rate = _rate(case, -case.d_good, float((employers.share * kept * sent_good).sum()))
         chance = rate * employers.harm[old.employer]
         replaced = ~swapped & (old.risk <= lam) & ~old.bad & (rng.random(shape) < chance)
         risk = np.where(replaced, lam + (1.0 - lam) * (1.0 - rng.random(shape)), risk)
-    if (case.d_bad or case.d_good) and rate * 3.0 > 1.0:
-        raise ValueError("harm rate above one: the effect would not be exact")
     change = swapped | replaced
     return Slates(
         np.where(change, fresh.employer, old.employer),
@@ -381,18 +397,26 @@ def draw_panel(s: Settings, case: Case, swap: float, seed: stats.Seed) -> Panel:
     return Panel(employers, lam, old, new)
 
 
-def share_sent(s: Settings, index: int) -> float:
+def pilot_panel(s: Settings, index: int) -> tuple[float, float]:
+    """Share of evaluation slots sent, and the threshold, under the old policy alone."""
     rng = np.random.default_rng((s.seed, 0, index))
     slates = draw_jobs(s, draw_employers(s, rng), draw_people(s.people, rng), rng, False)
-    return float((slates.risk[s.calibration_people :] <= choose(s, slates)).mean())
+    lam = choose(s, slates)
+    return float((slates.risk[s.calibration_people :] <= lam).mean()), lam
 
 
 def swap_rate(case: Case, sent: float) -> float:
     """Swaps give ``2 * WEEK * swap * sent`` changed jobs; added harm gives the rest."""
-    swap = (case.changed_per_week - abs(case.d_bad) - abs(case.d_good)) / (2 * WEEK * sent)
-    if not 0.0 <= 3.0 * swap <= 1.0:
-        raise ValueError(f"{case.key}: swap rate out of range")
-    return swap
+    swapped = case.changed_per_week - abs(case.d_bad) - abs(case.d_good)
+    if swapped < 0:
+        raise ValueError(f"{case.key}: the added harm alone changes more jobs than stated")
+    most = 2 * WEEK * sent / 3.0
+    if swapped > most:
+        raise NotReachable(
+            f"{case.key}: with {sent:.1%} of slots sent, swaps change at most {most:.2f} jobs a "
+            f"week, and this case needs {swapped:.2f}"
+        )
+    return swapped / (2 * WEEK * sent)
 
 
 def _counts(slates: Slates, chosen: Bools, s: Settings) -> Floats:
@@ -403,34 +427,49 @@ def _counts(slates: Slates, chosen: Bools, s: Settings) -> Floats:
     return np.bincount(cell, minlength=n * s.employers).reshape(n, s.employers).astype(np.float64)
 
 
-def _judge(
-    s: Settings, rule: dict[str, Any], old: Slates, new: Slates, lam_old: float, lam_new: float,
-    weights: tuple[Floats, Floats],
-) -> tuple[stats.Verdict, dict[str, float]]:  # fmt: skip
-    """The real verdict on evaluation people, and facts about the panel."""
-    people, companies = weights
-    sent_old, sent_new = old.risk <= lam_old, new.risk <= lam_new
+def _versions(
+    s: Settings, rule: dict[str, Any], old: Slates, new: Slates, sent_old: Bools, sent_new: Bools,
+    people: Floats, companies: Floats | None,
+) -> list[stats.VersionInputs]:  # fmt: skip
+    """Effects under both codings of cannot_tell. Without ``companies``, bootstrap A alone."""
+
+    def effect(by_employer: Floats) -> stats.Effect:
+        if companies is None:
+            return stats.bootstrap_people(by_employer.sum(axis=1), people)
+        return stats.wider_bootstrap(by_employer, people, companies)
+
     streak_old = stats.empty_streak(sent_old.sum(axis=2)).astype(np.float64)
     streak_new = stats.empty_streak(sent_new.sum(axis=2)).astype(np.float64)
     streaks = stats.bootstrap_people(streak_new - streak_old, people)
     versions = []
-    facts: dict[str, float] = {}
     for coding in rule["label_uncertainty"]["cannot_tell"]:
         bad_old, bad_new = old.bad_if(coding), new.bad_if(coding)
-        d_bad = _counts(new, sent_new & bad_new, s) - _counts(old, sent_old & bad_old, s)
-        d_good = _counts(new, sent_new & ~bad_new, s) - _counts(old, sent_old & ~bad_old, s)
         versions.append(
             stats.VersionInputs(
-                d_bad=stats.wider_bootstrap(d_bad, people, companies),
-                d_good=stats.wider_bootstrap(d_good, people, companies),
+                d_bad=effect(
+                    _counts(new, sent_new & bad_new, s) - _counts(old, sent_old & bad_old, s)
+                ),
+                d_good=effect(
+                    _counts(new, sent_new & ~bad_new, s) - _counts(old, sent_old & ~bad_old, s)
+                ),
                 d_empty3=streaks,
                 bad_morning_new=float((sent_new & bad_new).any(axis=2).mean()),
                 bad_morning_old=float((sent_old & bad_old).any(axis=2).mean()),
                 cannot_tell=coding,
             )
         )
-        facts[f"d_bad_{coding}"] = float(d_bad.sum() / len(d_bad))
-        facts[f"d_good_{coding}"] = float(d_good.sum() / len(d_good))
+    return versions
+
+
+def _judge(
+    s: Settings, rule: dict[str, Any], old: Slates, new: Slates, lam_old: float, lam_new: float,
+    weights: tuple[Floats, Floats],
+) -> tuple[stats.Verdict, stats.Verdict, dict[str, float]]:  # fmt: skip
+    """The real verdict on evaluation people, the same with bootstrap A alone, and facts."""
+    people, companies = weights
+    sent_old, sent_new = old.risk <= lam_old, new.risk <= lam_new
+    versions = _versions(s, rule, old, new, sent_old, sent_new, people, companies)
+    people_only = _versions(s, rule, old, new, sent_old, sent_new, people, None)
     # A slate slot that differs holds a different opening, so its sends never cancel.
     differs = (new.risk != old.risk) | (new.employer != old.employer)
     if lam_old == lam_new:
@@ -445,7 +484,10 @@ def _judge(
     d_true_bad = (sent_new & new.bad).sum() - (sent_old & old.bad).sum()
     d_true_good = (sent_new & ~new.bad).sum() - (sent_old & ~old.bad).sum()
     n = len(old.risk)
-    facts |= {
+    alone = people_only[0].d_bad.width()
+    facts = {
+        "wider_is_b": float(versions[0].d_bad.method == "bootstrap_person_company"),
+        "width_over_a": versions[0].d_bad.width() / alone if alone > 0 else 1.0,
         "changed": changed / n,
         "true_d_bad": float(d_true_bad / n),
         "true_d_good": float(d_true_good / n),
@@ -457,11 +499,11 @@ def _judge(
             (sent_old & old.bad_if("bad")).sum() / max(1, int(sent_old.sum()))
         ),
     }
-    result = stats.verdict(
-        rule, changed_openings=changed, rule_breaks=0, label_source="full", label_coverage=1.0,
-        versions=versions,
+    decide = partial(
+        stats.verdict, rule, changed_openings=changed, rule_breaks=0, label_source="full",
+        label_coverage=1.0,
     )  # fmt: skip
-    return result, facts
+    return decide(versions=versions), decide(versions=people_only), facts
 
 
 _SEVERITY = [stats.NO_CHANGE, stats.SHIP, stats.NOT_ENOUGH, stats.BLOCK]
@@ -470,16 +512,19 @@ _SEVERITY = [stats.NO_CHANGE, stats.SHIP, stats.NOT_ENOUGH, stats.BLOCK]
 def run_panel(s: Settings, case_index: int, swap: float, index: int) -> dict[str, Any]:
     rule = load_rule()
     case = cases(s, rule)[case_index]
-    panel = draw_panel(s, case, swap, (s.seed, 1, case_index, index))
+    try:
+        panel = draw_panel(s, case, swap, (s.seed, 1, case_index, index))
+    except NotReachable as error:
+        return {"not_reachable": str(error)}
     evaluation = slice(s.calibration_people, None)
     old, new = panel.old.part(evaluation), panel.new.part(evaluation)
     weights = (
         stats.resample_counts(s.evaluation_people, s.draws, (s.seed, 2, case_index, index)),
         stats.resample_counts(s.employers, s.draws, (s.seed, 3, case_index, index)),
     )
-    fixed, facts = _judge(s, rule, old, new, panel.lam, panel.lam, weights)
+    fixed, people_only, facts = _judge(s, rule, old, new, panel.lam, panel.lam, weights)
     own_lam = choose(s, panel.new)
-    recalibrated, _ = _judge(s, rule, old, new, panel.lam, own_lam, weights)
+    recalibrated, _, _ = _judge(s, rule, old, new, panel.lam, own_lam, weights)
     worse = max(fixed.result, recalibrated.result, key=_SEVERITY.index)
     return {
         **facts,
@@ -487,6 +532,7 @@ def run_panel(s: Settings, case_index: int, swap: float, index: int) -> dict[str
         "result": fixed.result,
         "rule_fired": fixed.rule_fired,
         "worse_of_two": worse,
+        "people_only": people_only.result,
     }
 
 
@@ -534,28 +580,37 @@ def judge_calls(s: Settings, bad: Bools, rng: np.random.Generator) -> Bools:
     return np.where(bad, draw < s.judge_sensitivity, draw >= s.judge_specificity)
 
 
-def run_label_panel(s: Settings, swap: float, index: int) -> dict[str, float]:
-    """Half-widths of the H1 and H2 intervals on one harmless panel."""
+def h1_sample(
+    s: Settings, slates: Slates, lam: float, slots: int, rng: np.random.Generator
+) -> LabelSample:
+    return draw_h1(slates.risk <= lam, slates.bad, judge_calls(s, slates.bad, rng), slots, rng)
+
+
+def changed_pairs(old: Slates, new: Slates, lam: float) -> tuple[Ints, Floats, Bools]:
+    """Person, sign (-1 removed, +1 added) and truth of each pair changed at one threshold."""
+    differs = new.risk != old.risk
+    out, into = (old.risk <= lam) & differs, (new.risk <= lam) & differs
+    who = np.concatenate([np.nonzero(out)[0], np.nonzero(into)[0]])
+    sign = np.concatenate([np.full(int(out.sum()), -1.0), np.full(int(into.sum()), 1.0)])
+    return who, sign, np.concatenate([old.bad[out], new.bad[into]])
+
+
+def run_label_panel(s: Settings, swap: float, index: int) -> dict[str, float] | None:
+    """Half-widths of the H1 and H2 intervals on one harmless panel. None if nothing is sent."""
     case = Case("harmless", s.label_changed)
     panel = draw_panel(s, case, swap, (s.seed, 4, index))
     rng = np.random.default_rng((s.seed, 5, index))
     evaluation = slice(s.calibration_people, None)
     old, new = panel.old.part(evaluation), panel.new.part(evaluation)
-    sent_old, sent_new = old.risk <= panel.lam, new.risk <= panel.lam
-    calls = judge_calls(s, old.bad, rng)
-    h1 = draw_h1(sent_old, old.bad, calls, s.human_slots // 2, rng)
+    sent = old.risk <= panel.lam
+    who, sign, bad = changed_pairs(old, new, panel.lam)
+    if not sent.any() or not len(who):
+        return None
+    h1 = h1_sample(s, old, panel.lam, s.human_slots // 2, rng)
     drawn = ~np.isnan(h1.human)
-    person, morning = np.nonzero(sent_old.any(axis=2))
-    used = int(sent_old[person[drawn], morning[drawn]].sum())
-
-    differs = new.risk != old.risk
-    parts = [(-1.0, old, sent_old & differs), (1.0, new, sent_new & differs)]
-    who = np.concatenate([np.nonzero(mask)[0] for _, _, mask in parts])
-    truth: Floats = np.concatenate([sign * slates.bad[mask] for sign, slates, mask in parts])
-    seen: Floats = np.concatenate(
-        [sign * judge_calls(s, slates.bad[mask], rng) for sign, slates, mask in parts]
-    )
-    h2 = draw_h2(who, seen, truth, s.human_slots - used, rng)
+    person, morning = np.nonzero(sent.any(axis=2))
+    used = int(sent[person[drawn], morning[drawn]].sum())
+    h2 = draw_h2(who, sign * judge_calls(s, bad, rng), sign * bad, s.human_slots - used, rng)
     n = s.evaluation_people
     first = stats.h1_estimates(
         h1.person, h1.judge, h1.human, h1.inclusion, n, 2000, (s.seed, 6, index)
@@ -568,6 +623,95 @@ def run_label_panel(s: Settings, swap: float, index: int) -> dict[str, float]:
         out[f"{name}_humans_alone"] = found.human_only.width() / 2
         out[f"{name}_combined"] = found.combined.width() / 2
     return out
+
+
+@dataclass(frozen=True)
+class LabelCheck:
+    """One setting in which the human-label intervals are tested against a known truth."""
+
+    id: str
+    lam: float
+    slots: int
+    case: Case | None = None  # None for H1, which needs no change
+    swap: float = 0.0
+
+
+LABEL_WORLDS = 5
+"""Each check spreads its datasets over this many sets of employers, each with its own truth."""
+
+
+def _label_world(
+    s: Settings, check: LabelCheck, world: int, n: int, seed: stats.Seed
+) -> tuple[Slates, Slates, np.random.Generator]:
+    """Both policies for ``n`` new people; the employers and the threshold stay fixed."""
+    employers = draw_employers(s, np.random.default_rng((s.seed, 8, world)))
+    rng = np.random.default_rng(seed)
+    people = draw_people(n, rng)
+    old = draw_jobs(s, employers, people, rng, swapped_in=False)
+    if check.case is None:
+        return old, old, rng
+    return old, apply_change(s, check.case, check.swap, check.lam, employers, people, old, rng), rng
+
+
+def label_truth(s: Settings, check: LabelCheck, world: int) -> float | str:
+    """The true value from a large reference population, or why it cannot be had."""
+    try:
+        old, new, _ = _label_world(s, check, world, s.label_reference, (s.seed, 9, world))
+    except NotReachable as error:
+        return str(error)
+    if check.case is None:
+        return float(((old.risk <= check.lam) & old.bad).any(axis=2).mean())
+    _, sign, bad = changed_pairs(old, new, check.lam)
+    return float((sign * bad).sum() / s.label_reference)
+
+
+def run_label_check(
+    s: Settings, check: LabelCheck, truths: tuple[float, ...], index: int
+) -> tuple[bool, bool] | None:
+    """Do the human-only and the combined interval cover the truth on one dataset?"""
+    world = index % LABEL_WORLDS
+    n = s.evaluation_people
+    old, new, rng = _label_world(s, check, world, n, (s.seed, 10, world, index))
+    seed = (s.seed, 11, index)
+    if check.case is None:
+        if not (old.risk <= check.lam).any():
+            return None
+        h1 = h1_sample(s, old, check.lam, check.slots, rng)
+        found = stats.h1_estimates(h1.person, h1.judge, h1.human, h1.inclusion, n, 2000, seed)
+    else:
+        who, sign, bad = changed_pairs(old, new, check.lam)
+        if not len(who):
+            return None
+        h2 = draw_h2(who, sign * judge_calls(s, bad, rng), sign * bad, check.slots, rng)
+        found = stats.h2_estimates(h2.person, h2.judge, h2.human, h2.inclusion, n, 2000, seed)
+    human, combined = found.human_only.interval(), found.combined.interval()
+    truth = truths[world]
+    return human[0] <= truth <= human[1], combined[0] <= truth <= combined[1]
+
+
+def label_checks(s: Settings, rule: dict[str, Any], lam: float, sent: float) -> list[LabelCheck]:
+    """H1 at the usual threshold, at a rate near 2% and with half the labels; H2 with and
+    without true harm."""
+    rng = np.random.default_rng((s.seed, 12))
+    some = draw_jobs(s, draw_employers(s, rng), draw_people(20_000, rng), rng, swapped_in=False)
+    rates = gate.loss_matrix(some.risk, some.bad).mean(axis=0)
+    low = float(gate.GRID[max(int(np.searchsorted(rates, 0.02, side="right")) - 1, 1)])
+    half = s.human_slots // 2
+    checks = [
+        LabelCheck("h1", lam, half),
+        LabelCheck("h1_rate_near_2_percent", low, half),
+        LabelCheck("h1_half_the_labels", lam, half // 2),
+    ]
+    harm = rule["ship"]["d_bad"]["at_most"]
+    for name, case in (
+        ("h2_harmless", Case("harmless", s.label_changed)),
+        ("h2_bad_at_margin", Case("bad_at_margin", s.label_changed, d_bad=harm)),
+    ):
+        try:
+            checks.append(LabelCheck(name, lam, half, case, swap_rate(case, sent)))
+        except NotReachable:
+            checks.append(LabelCheck(name, lam, half, case, math.nan))
+    return checks
 
 
 # --- Report --------------------------------------------------------------------------------
@@ -591,6 +735,7 @@ def input_hash(s: Settings) -> str:
     for function in parts:
         digest.update(inspect.getsource(function).encode() + b"\0")
     digest.update(gate.GRID.tobytes())
+    digest.update(repr(gate._ROUNDING).encode())
     digest.update(json.dumps(asdict(s), sort_keys=True).encode())
     return "sha256:" + digest.hexdigest()
 
@@ -625,6 +770,10 @@ def _summary(case: Case, rows: list[dict[str, Any]], s: Settings) -> dict[str, A
         "ship_interval": [round(ship_low, 4), round(ship_high, 4)],
         "worse_of_two_block": _share(rows, "worse_of_two", stats.BLOCK),
         "worse_of_two_ship": _share(rows, "worse_of_two", stats.SHIP),
+        "bootstrap_a_alone_block": _share(rows, "people_only", stats.BLOCK),
+        "bootstrap_a_alone_ship": _share(rows, "people_only", stats.SHIP),
+        "share_of_panels_where_b_is_wider_for_d_bad": mean("wider_is_b"),
+        "mean_width_over_a_for_d_bad": mean("width_over_a"),
         "mean_bad_morning_rate": mean("bad_morning"),
         "panels_with_bad_morning_rate_above_alpha": above / len(rows),
         "panels_sending_nothing": nothing / len(rows),
@@ -635,23 +784,109 @@ def _summary(case: Case, rows: list[dict[str, Any]], s: Settings) -> dict[str, A
     }
 
 
+LIMITS = {"false_block": 0.07, "false_ship": 0.05}
+
+
+def gate_status(report: dict[str, Any]) -> dict[str, str]:
+    """Each engineering gate: ``met``, ``missed`` or ``not reachable``.
+
+    A gate is met only if every case it covers was measured and is within the limit.
+    """
+    missing = [case["id"] for case in report["assumptions"]["not_reachable"]]
+    status = {}
+    for name, share, harmless in (("false_block", "block", True), ("false_ship", "ship", False)):
+        found = [c[share] for c in report["cases"] if (c["id"] == "harmless") == harmless]
+        if any(value > LIMITS[name] for value in found):
+            status[name] = "missed"
+        elif not found or any((case == "harmless") == harmless for case in missing):
+            status[name] = "not reachable"
+        else:
+            status[name] = "met"
+    return status
+
+
+def stated_limits(
+    cases_found: list[dict[str, Any]],
+    details: dict[str, dict[str, Any]],
+    labels: dict[str, Any],
+    gone: list[dict[str, Any]],
+) -> list[str]:
+    """What the simulation does not show, in words, with every number taken from its results."""
+    harmless = {key: value for key, value in details.items() if key.startswith("harmless@")}
+    out = []
+    if harmless:
+        fired: dict[str, int] = {}
+        for value in harmless.values():
+            for name, count in value["rules_fired"].items():
+                fired[name] = fired.get(name, 0) + count
+        parts = ", ".join(f"{count} by {name}" for name, count in sorted(fired.items()))
+        out.append(
+            f"BLOCK verdicts on harmless changes, by the rule that fired: {parts or 'none'}."
+        )
+        width = np.mean([value["mean_width_over_a_for_d_bad"] for value in harmless.values()])
+        wider = np.mean(
+            [value["share_of_panels_where_b_is_wider_for_d_bad"] for value in harmless.values()]
+        )
+        out.append(
+            f"The interval for bad jobs comes from bootstrap B in {wider:.1%} of harmless panels "
+            f"and is on average {width:.2f} times as wide as bootstrap A. That is cautious."
+        )
+        most = max(value["bootstrap_a_alone_block"] for value in harmless.values())
+        ships = [
+            value["bootstrap_a_alone_ship"] for key, value in details.items() if key not in harmless
+        ]
+        text = f"Under these settings bootstrap A alone would give at most {most:.1%} false BLOCK"
+        if ships:
+            text += f" and at most {max(ships):.1%} false SHIP"
+        if most <= LIMITS["false_block"] and max(ships, default=0.0) <= LIMITS["false_ship"]:
+            text += ", so this simulation does not show that B is needed for the gates"
+        out.append(text + ".")
+        last = [case for case in cases_found if case["id"] == "harmless"][-1]
+        alone = details[f"harmless@{last['changed_per_week']}"]["bootstrap_a_alone_ship"]
+        out.append(
+            f"The cost of caution is power: a harmless change of {last['changed_per_week']} jobs a "
+            f"week gets SHIP in {last['ship']:.0%} of panels, against {alone:.0%} with A alone."
+        )
+    for name, found in labels.items():
+        if isinstance(found, dict) and min(found["humans_alone"], found["combined"]) < 0.92:
+            out.append(
+                f"Human-label intervals cover too rarely in the check {name}: a nominal 95% "
+                f"interval holds the truth in {found['humans_alone']:.1%} of datasets for humans "
+                f"alone and {found['combined']:.1%} combined."
+            )
+    out += [f"Not reachable at this coverage: {case['reason']}." for case in gone]
+    return out
+
+
 def simulate(s: Settings, workers: int) -> dict[str, Any]:
     for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
         os.environ[name] = "1"  # read by the workers when they import numpy
     rule = load_rule()
-    listed = cases(s, rule)
     with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as pool:
-        sent = float(
-            np.mean(list(pool.map(partial(share_sent, s), range(s.pilot_panels), chunksize=20)))
-        )
-        summaries, details = [], {}
-        for position, case in enumerate(listed):
-            job = partial(run_panel, s, position, swap_rate(case, sent))
-            rows = list(pool.map(job, range(s.panels), chunksize=10))
+
+        def run(job: Callable[[int], Any], count: int) -> list[Any]:
+            return list(pool.map(job, range(count), chunksize=max(1, min(20, count // 50))))
+
+        pilot = run(partial(pilot_panel, s), s.pilot_panels)
+        sent = float(np.mean([row[0] for row in pilot]))
+        lam = float(np.quantile([row[1] for row in pilot], 0.5, method="lower"))
+        summaries: list[dict[str, Any]] = []
+        details: dict[str, dict[str, Any]] = {}
+        gone: list[dict[str, Any]] = []
+        for position, case in enumerate(cases(s, rule)):
+            named = {"id": case.id, "changed_per_week": case.changed_per_week}
+            try:
+                rows = run(partial(run_panel, s, position, swap_rate(case, sent)), s.panels)
+                stuck = [row["not_reachable"] for row in rows if "not_reachable" in row]
+                if stuck:
+                    raise NotReachable(f"{stuck[0]} in {len(stuck)} of {len(rows)} panels")
+            except NotReachable as error:
+                gone.append({**named, "reason": str(error)})
+                print(json.dumps(gone[-1]), flush=True)
+                continue
             summaries.append(
                 {
-                    "id": case.id,
-                    "changed_per_week": case.changed_per_week,
+                    **named,
                     "ship": _share(rows, "result", stats.SHIP),
                     "not_enough": _share(rows, "result", stats.NOT_ENOUGH),
                     "block": _share(rows, "result", stats.BLOCK),
@@ -659,23 +894,56 @@ def simulate(s: Settings, workers: int) -> dict[str, Any]:
             )
             details[case.key] = _summary(case, rows, s)
             print(json.dumps(summaries[-1]), flush=True)
-        swap = swap_rate(Case("harmless", s.label_changed), sent)
-        labels = list(
-            pool.map(partial(run_label_panel, s, swap), range(s.label_panels), chunksize=5)
-        )
-    widths = {key: round(float(np.mean([row[key] for row in labels])), 4) for key in labels[0]}
-    return {
+
+        widths: dict[str, Any]
+        try:
+            swap = swap_rate(Case("harmless", s.label_changed), sent)
+            found = [row for row in run(partial(run_label_panel, s, swap), s.label_panels) if row]
+            widths = {"panels": len(found), "panels_sending_nothing": s.label_panels - len(found)}
+            if found:
+                means = {key: np.mean([row[key] for row in found]) for key in found[0]}
+                widths |= {key: round(float(value), 4) for key, value in means.items()}
+        except NotReachable as error:
+            widths = {"panels": 0, "not_reachable": str(error)}
+
+        coverage: dict[str, Any] = {}
+        for check in label_checks(s, rule, lam, sent) if lam >= 0 else []:
+            if math.isnan(check.swap):
+                coverage[check.id] = "not reachable"
+                continue
+            truths = [label_truth(s, check, world) for world in range(LABEL_WORLDS)]
+            numbers = tuple(value for value in truths if not isinstance(value, str))
+            if len(numbers) < LABEL_WORLDS:
+                coverage[check.id] = "not reachable"
+                continue
+            hits = [
+                row for row in run(partial(run_label_check, s, check, numbers), s.label_sets) if row
+            ]
+            coverage[check.id] = {
+                "datasets": len(hits),
+                "threshold": round(check.lam, 4),
+                "labels": check.slots,
+                "mean_true_value": round(float(np.mean(numbers)), 4),
+                "humans_alone": round(sum(row[0] for row in hits) / max(1, len(hits)), 4),
+                "combined": round(sum(row[1] for row in hits) / max(1, len(hits)), 4),
+            }
+    report = {
         "input_hash": input_hash(s),
         "assumptions": {
             "model": MODEL,
             "settings": asdict(s),
             "pilot_share_of_slots_sent": round(sent, 4),
             "case_details": details,
-            "human_label_half_widths": {"panels": s.label_panels, **widths},
+            "not_reachable": gone,
+            "human_label_half_widths": widths,
+            "human_label_coverage": coverage,
+            "stated_limits": stated_limits(summaries, details, coverage, gone),
         },
         "panels": s.panels,
         "cases": summaries,
     }
+    report["assumptions"]["gates"] = gate_status(report)  # type: ignore[index]
+    return report
 
 
 def main() -> None:
@@ -689,6 +957,7 @@ def main() -> None:
     if args.panels:
         s = replace(s, panels=args.panels)
     report = simulate(s, args.workers)
+    print(json.dumps(report["assumptions"]["gates"]))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
 

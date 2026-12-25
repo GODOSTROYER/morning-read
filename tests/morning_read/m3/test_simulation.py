@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from evals import simulate as sim
+from morning_read import gate, stats
 
 from ._common import FAST, ROOT, load_rule
 
@@ -80,7 +81,10 @@ def test_the_true_effect_is_exact_at_every_threshold(case: sim.Case, lam: float 
 
 
 def test_the_result_does_not_depend_on_workers() -> None:
-    small = replace(S, panels=4, pilot_panels=8, label_panels=2, draws=200, harmless_changed=(1.2,))
+    small = replace(
+        S, panels=4, pilot_panels=8, label_panels=2, label_sets=5, label_reference=2000,
+        draws=200, harmless_changed=(1.2,),
+    )  # fmt: skip
     assert sim.simulate(small, workers=1) == sim.simulate(small, workers=3)
 
 
@@ -93,6 +97,109 @@ def test_settings_file_overrides_and_rejects_unknown_names(tmp_path: Any) -> Non
     path.write_text(json.dumps({"margin": 0.3}))
     with pytest.raises(ValueError, match="unknown"):
         sim.Settings.load(path)
+
+
+# --- Wiring: the panel uses the real rules, the right rows and both codings ---
+
+
+def one_panel() -> tuple[sim.Panel, sim.Slates, sim.Slates]:
+    panel = sim.draw_panel(S, CASES[2], sim.swap_rate(CASES[2], SENT), (31, 0))
+    evaluation = slice(S.calibration_people, None)
+    return panel, panel.old.part(evaluation), panel.new.part(evaluation)
+
+
+def test_threshold_uses_calibration_people_only() -> None:
+    panel, _, _ = one_panel()
+    old = panel.old
+    everyone_bad = old.bad.copy()
+    everyone_bad[S.calibration_people :] = True
+    assert sim.choose(S, replace(old, bad=everyone_bad)) == panel.lam
+    calibration_bad = old.bad.copy()
+    calibration_bad[: S.calibration_people] = True
+    assert sim.choose(S, replace(old, bad=calibration_bad)) < panel.lam
+    # cannot_tell counts as bad when the threshold is chosen.
+    unsure = np.ones_like(old.unsure)
+    assert sim.choose(S, replace(old, unsure=unsure)) < panel.lam
+
+
+def test_panel_effects_use_both_bootstraps_and_both_codings() -> None:
+    panel, old, new = one_panel()
+    people = stats.resample_counts(120, 2000, 1)
+    companies = stats.resample_counts(S.employers, 2000, 2)
+    sent_old, sent_new = old.risk <= panel.lam, new.risk <= panel.lam
+    both = sim._versions(S, RULE, old, new, sent_old, sent_new, people, companies)
+    alone = sim._versions(S, RULE, old, new, sent_old, sent_new, people, None)
+    assert [version.cannot_tell for version in both] == ["bad", "good"]
+    for wide, narrow in zip(both, alone, strict=True):
+        for name in ("d_bad", "d_good"):
+            assert getattr(wide, name).method == "bootstrap_person_company"
+            assert getattr(narrow, name).method == "bootstrap_person"
+            assert getattr(wide, name).width() > getattr(narrow, name).width()
+            assert getattr(wide, name).estimate == pytest.approx(getattr(narrow, name).estimate)
+    for version, coding in zip(both, ("bad", "good"), strict=True):
+        unsure_is_bad = coding == "bad"
+        bad_old = np.where(old.unsure, unsure_is_bad, old.bad)
+        bad_new = np.where(new.unsure, unsure_is_bad, new.bad)
+        expected = ((sent_new & bad_new).sum() - (sent_old & bad_old).sum()) / 120
+        assert version.d_bad.estimate == pytest.approx(expected)
+        assert version.bad_morning_new == (sent_new & bad_new).any(axis=2).mean()
+        assert version.bad_morning_old == (sent_old & bad_old).any(axis=2).mean()
+    assert both[0].bad_morning_new > both[1].bad_morning_new
+
+
+def test_panel_sees_a_longer_empty_streak() -> None:
+    panel, old, _ = one_panel()
+    nothing = replace(old, risk=np.ones_like(old.risk))  # the new policy sends nobody anything
+    weights = (stats.resample_counts(120, 2000, 1), stats.resample_counts(S.employers, 2000, 2))
+    found, _, _ = sim._judge(S, RULE, old, nothing, panel.lam, panel.lam, weights)
+    assert "B4" in found.rules_fired
+
+
+# --- Cases that cannot be reached, and the gates ---
+
+
+def test_a_case_that_needs_more_sends_is_named_not_raised() -> None:
+    with pytest.raises(sim.NotReachable, match="needs 3"):
+        sim.swap_rate(CASES[2], 0.23)
+    # A strict risk level sends too little for 3.1 changed jobs a week.
+    weak = replace(
+        S, score_strength=1.0, panels=4, pilot_panels=40, label_panels=4, label_sets=5,
+        label_reference=2000, draws=200,
+    )  # fmt: skip
+    found = sim.simulate(weak, workers=1)
+    gone = found["assumptions"]["not_reachable"]
+    assert [(case["id"], case["changed_per_week"]) for case in gone] == [("harmless", 3.1)]
+    assert "at most" in gone[0]["reason"]
+    assert len(found["cases"]) == 4  # the other cases still ran
+    assert found["assumptions"]["gates"]["false_block"] in ("missed", "not reachable")
+    assert any("Not reachable" in text for text in found["assumptions"]["stated_limits"])
+
+
+def fake_report(block: float, ship: float, missing: list[str]) -> dict[str, Any]:
+    listed = [("harmless", 0.8, block), ("bad_at_margin", ship, 0.9), ("good_at_margin", 0.0, 0.9)]
+    return {
+        "assumptions": {"not_reachable": [{"id": name} for name in missing]},
+        "cases": [{"id": n, "ship": s, "block": b} for n, s, b in listed if n not in missing],
+    }
+
+
+def test_a_gate_is_met_only_when_every_case_was_measured() -> None:
+    def status(*args: Any) -> tuple[str, str]:
+        found = sim.gate_status(fake_report(*args))
+        return found["false_block"], found["false_ship"]
+
+    assert status(0.07, 0.05, []) == ("met", "met")
+    assert status(0.071, 0.0, []) == ("missed", "met")
+    assert status(0.0, 0.051, []) == ("met", "missed")
+    assert status(0.0, 0.0, ["harmless"]) == ("not reachable", "met")
+    assert status(0.0, 0.0, ["good_at_margin"]) == ("met", "not reachable")
+    assert status(0.0, 0.2, ["good_at_margin"]) == ("met", "missed")
+
+
+def test_input_hash_covers_the_rounding_of_the_threshold(monkeypatch: pytest.MonkeyPatch) -> None:
+    before = sim.input_hash(S)
+    monkeypatch.setattr(gate, "_ROUNDING", 1e-6)
+    assert sim.input_hash(S) != before
 
 
 # --- The committed report ---
@@ -124,9 +231,11 @@ def test_report_was_made_by_the_current_code(report: dict[str, Any]) -> None:
 def test_gate_false_block_at_most_7_percent(report: dict[str, Any]) -> None:
     harmless = [case["block"] for case in report["cases"] if case["id"] == "harmless"]
     assert len(harmless) == 3 and max(harmless) <= 0.07
+    assert sim.gate_status(report)["false_block"] == "met"
 
 
 def test_gate_false_ship_at_most_5_percent_at_each_margin(report: dict[str, Any]) -> None:
     at_margin = {case["id"]: case["ship"] for case in report["cases"] if case["id"] != "harmless"}
     assert set(at_margin) == {"bad_at_margin", "good_at_margin"}
     assert max(at_margin.values()) <= 0.05
+    assert sim.gate_status(report)["false_ship"] == "met"
