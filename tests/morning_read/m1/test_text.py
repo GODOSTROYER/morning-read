@@ -10,6 +10,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from morning_read import text as text_module
 from morning_read.text import (
     canonical_text,
     count_words,
@@ -84,6 +85,45 @@ def test_a_hidden_character_never_joins_two_numbers(around: str, code: int) -> N
 def test_a_hidden_character_written_as_an_entity_never_joins_two_numbers() -> None:
     assert canonical_text("<p>8&shy;10 years</p>") == "8-10 years"
     assert canonical_text("8&#8203;10 years") == "8-10 years"
+
+
+# --- hidden parts: the same output as a plain pattern, in linear time ---
+
+PLAIN_COMMENT = re.compile(r"<!--.*?-->", re.S)
+PLAIN_HIDDEN = re.compile(r"<(script|style)\b[^<>]*>.*?</\1\s*>", re.S | re.I)
+PIECES = st.lists(
+    st.sampled_from(
+        ["<script>", "</script>", "<style>", "</style>", "<SCRIPT a=1>", "</Script >", "<scripts>",
+         "</script", "</style\n>", "<script", "<!--", "-->", "--", "<!", "<", ">", " ", "a", "p",
+         "<\u017fcript>", "</\u017fcript>", "</\u017ftyle>", "<scr\u0131pt>", "</scr\u0131pt>", "</scr\u0130pt>"]
+    ),
+    max_size=14,
+)  # fmt: skip
+
+
+@given(PIECES)
+def test_hidden_parts_are_dropped_as_the_plain_patterns_drop_them(pieces: list[str]) -> None:
+    """`canonical_text` feeds every content hash, so its output may not move by one byte."""
+    raw = "".join(pieces)
+    assert text_module._without_hidden(raw) == PLAIN_HIDDEN.sub(" ", PLAIN_COMMENT.sub(" ", raw))
+
+
+@pytest.mark.parametrize(
+    "unit", ["<script>", "<style>", "<!--", "<script></style>", "<!-- <script>"]
+)
+def test_unclosed_parts_take_linear_time(unit: str) -> None:
+    """Four times the input takes about four times as long, not sixteen. In CPU time, so that a
+    busy machine changes nothing."""
+
+    def cost(times: int) -> float:
+        best = float("inf")
+        for _ in range(3):
+            started = time.process_time()
+            canonical_text(unit * times)
+            best = min(best, time.process_time() - started)
+        return best
+
+    assert cost(10_000) < 9 * cost(2_500)
 
 
 # --- find_quote -----------------------------------------------------------------------
