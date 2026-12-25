@@ -382,6 +382,38 @@ both-ways rule's business). Numbers are compared with a tolerance of 1e-9.
   bad; names are compared after the alias table in `data/skills.yaml`. A `not_stated` or
   `ambiguous` reference field never makes a pair bad.
 
+**Rulebook amendments, 2026-12-25, made before any posting field, label or result existed.**
+The author of the reference checker asked seven questions; these answers replace the text above
+where they differ, and both implementations follow them.
+
+1. *Places come from the preference state, not from two raw lists.* Use
+   `prefs.state.cities_allowed(state)`, so that a check can never contradict the "what I know"
+   panel. `None`: `pass`. Otherwise a posting city that resolves in `data/cities.yaml` is a
+   match if it is in `.cities`, and a miss if it is not, unless `.any_in_country` is true (the
+   person would move and named no city), when any location in the home country is a match
+   except a city in `.ruled_out`. A city name that does **not** resolve in the table is a miss
+   only when the location's country is known and is not the home country; otherwise it is
+   unresolved, because an unlisted suburb may be the person's own city. The home country is the
+   country of `home_city` in the table, and is unknown when that city is absent or unlisted.
+2. *Ruled-out values.* For `work_modes_ok`, `employment_types_ok` and `role_families`: with an
+   accepted list (`Fact.value`), `pass` exactly when the stated value is in it; with only
+   ruled-out values on record, `fail` when the stated value is one of them and `pass` otherwise;
+   with neither, `pass`.
+3. *Pay with an open top.* The top of a stated range is `max`. When `max` is null ("from 20
+   lakh"), `pass` if `min` is at or above the floor and `unknown` otherwise: the top is not
+   stated, so nothing contradicts the floor. When `min` is null ("up to 30 lakh"), use `max`.
+   In code labels an open top below the floor never makes a pair bad.
+4. *Skill-scope experience in code labels.* A field whose `scope` is `skill` gives no
+   experience label at all, neither shortfall nor excess: a minimum for one skill never becomes
+   the minimum for the job (ARCHITECTURE section 4). The phrase "ignoring a skill scope" above
+   meant this.
+5. *Unknown years of experience stay `unknown`.* Years are a fact about the person, not a limit
+   they set, so the "never gave it: pass" rule does not apply.
+6. *A stated city elsewhere with no stated work mode is a miss.* The remote rule needs a work
+   mode that is stated `remote`; a posting that might be remote is not treated as remote.
+7. *The remote rule and ruled-out cities.* A stated remote job in the home country is a match
+   whatever its city, including a city the person ruled out for working on site.
+
 ### Reference checker and code labels
 
 - **2026-12-25. A minimum for one skill makes no code label.** The rulebook says to ignore a
