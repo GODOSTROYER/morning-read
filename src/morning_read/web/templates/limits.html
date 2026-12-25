@@ -17,7 +17,7 @@
   <h2 id="status">Still to come</h2>
   <dl class="cards" data-fact>
   {% for card in cards %}
-    <div><dt>{{ card.title }}</dt><dd><strong>{% if card.done %}{{ m.number(card.done, card.href) }}{% if card.planned %} of {{ m.number(card.planned, card.href) }} planned{% endif %}{% else %}{{ card.state }}{% endif %}</strong> {{ card.detail }}</dd></div>
+    <div><dt>{{ card.title }}</dt><dd><strong>{% if card.done %}{{ m.number(card.done, card.href) }}{% if card.planned %} of {{ m.number(card.planned, card.href) }} planned{% else %} {{ card.unit }}{% endif %}{% else %}{{ card.state }}{% endif %}</strong> {{ card.detail }}</dd></div>
   {% endfor %}
   </dl>
 </section>

@@ -7,7 +7,7 @@
   {% if reply.changed %}<p>Changed:</p><ul class="text">{% for line in reply.changed %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
   {% if reply.waiting %}<p>Possible change, not made yet:</p><ul class="text">{% for line in reply.waiting %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
   {% if reply.already %}<p>I have this already:</p><ul class="text">{% for line in reply.already %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
-  {% if reply.reason_dropped %}<p>You gave a private reason. I kept the limit, but the reason not kept.</p>{% endif %}
+  {% if reply.reason_dropped %}<p>I noted what it changes for your search. Private reason not kept.</p>{% endif %}
   {% if reply.problems %}<ul class="text">{% for line in reply.problems %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
   {% if reply.cut %}<p data-fact>Only the first 2,000 characters were read.</p>{% endif %}
   {% if reply.not_understood %}

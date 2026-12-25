@@ -96,7 +96,8 @@
       <span class="sources">{% for quote in fact.quotes %}<span class="said">{{ quote }}</span> {% endfor %}</span></dd></div>
   {% endfor %}
   </dl>
-  <p class="quiet">{{ words.BRACKETS }}</p>
+  {% if "[" in view.known | map(attribute="quotes") | map("join") | join %}<p class="quiet">{{ words.BRACKETS }}</p>{% endif %}
+
   {% if view.ask and not view.ask.aloud %}
   <h3>Possible change</h3>
   <p>{{ view.ask.change }}. Your answer would not change today's list, so I have not asked.</p>

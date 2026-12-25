@@ -30,6 +30,7 @@ Key = Literal[
     "skills_as_written",
     "skills_counted",
     "readers_agree",
+    "hand_check",
     "limits_lost",
     "limits_lost_strict",
 ]
@@ -85,6 +86,10 @@ ROWS: Final[tuple[tuple[Key, str, str, str, str, str, str], ...]] = (
         "by a model, so they can share a mistake", FIELDS, AGREE,
         "/agreement_over_all_fields/two_reference_reads/value",
         "/agreement_over_all_fields/two_reference_reads/n", "share",
+    ),
+    (
+        "hand_check", "Fields read from postings that a person has checked by hand", FIELDS,
+        SOURCES["none"], "/checked_by_a_person/checked", "/checked_by_a_person/planned", "fields",
     ),
     (
         "limits_lost", "People for whom the simple rules lost a limit without saying so", PREFS,

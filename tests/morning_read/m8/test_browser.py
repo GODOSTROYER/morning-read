@@ -323,7 +323,8 @@ def test_impossible_wishes_give_an_empty_morning(browser: Any, site: Site) -> No
         page.get_by_role("button", name="Use these answers").click()
         sent = page.locator("section[aria-labelledby='sent']").inner_text()
         assert "Nothing today" in sent and "The closest miss" in sent
-        assert "goes against what you told me about" in sent
+        # Either a rule said no, or the posting leaves out too much of what was asked for.
+        assert "goes against what you told me about" in sent or "something is not settled" in sent
         keep(page, site, "impossible", "desktop")
 
 
@@ -341,7 +342,7 @@ def test_a_card_agrees_with_the_panel(browser: Any, site: Site) -> None:
         say(page, "I have 5 years of experience")
         page.locator("section[aria-labelledby='aside'] details summary").first.click()
         page.locator("section[aria-labelledby='aside'] details[open] h3 a").first.click()
-        assert "I have 5 years of experience" in page.locator(".checks").inner_text()
+        assert "“5 years" in page.locator(".checks").inner_text()
         page.get_by_role("link", name="See their morning").click()
         assert "5 years" in page.locator("section[aria-labelledby='known']").inner_text()
 

@@ -67,7 +67,9 @@ RULES_ONLY: Final = "Read by rules only; no model was used."
 CLEAN_START: Final = "This is a clean start. Your edits were not saved."
 NOTHING_TO_UNDO: Final = "There is nothing to take back."
 BY_FORM: Final = "chosen in the form"
-BRACKETS: Final = "Words in [brackets] were removed before reading."
+BRACKETS: Final = (
+    "A word in [brackets] stands for a pronoun, name or college that was taken out before reading."
+)
 
 VERDICT: Final[Mapping[str, str]] = {
     "SHIP": "Harm, if any, is within the allowed margin.",

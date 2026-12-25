@@ -126,6 +126,7 @@ main ul.text li, .how li, .missed li { margin: 0 0 .5rem 1.1rem; list-style: dis
 .person h4, .person p { margin: 0 0 .25rem; }
 .changed li { margin: .3rem 0; }
 .figures { display: grid; gap: .75rem 2rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.figures + p { margin-top: .75rem; }
 .figures dd { font-size: 1.15rem; font-weight: 600; }
 .figures dd.quiet { font-size: .85rem; font-weight: 400; }
 .four { margin-top: 3rem; }

@@ -22,6 +22,11 @@ PARAPHRASES = (
     "Had to rush home to Jaipur, dad fell sick, will see how long it takes",
 )
 """Invented rewordings of the recorded example. They were written before the pages were."""
+SPLIT = (
+    "every recorded scoring of the evaluation people, a report's own run included; one run counts "
+    "once for each policy and label source it scored; by policy: stretch-1y 7"
+)
+"""In the words of `evals/run.py`."""
 P_VALUE = "Holm-adjusted p-value"
 """The unit that `evals/secondary.py` writes."""
 RESULTS = (
@@ -34,7 +39,7 @@ def report(world: Demo) -> dict[str, Any]:
     made["metrics"] += [
         first.row("stress.bad_morning_rate", 0.187, "share of mornings"),
         first.row("stress.empty_mornings", 0.523, "share of mornings"),
-        first.row("evaluation_runs", 7, "scored runs", "none", n=None),
+        first.row("evaluation_runs", 7, "recorded scorings", "none", n=None, reason=SPLIT),
     ]
     for policy in SECONDARY:
         made["metrics"] += [

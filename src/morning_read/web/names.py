@@ -70,7 +70,7 @@ PARTS: Final[Mapping[str, str]] = {
     "rules_only": "simple fixed rules",
     "reference_fields_checked": "reference fields checked by a person",
     "human_labels": "grades from people",
-    "evaluation_runs": "times the people tested were scored",
+    "evaluation_runs": "recorded scorings of the people tested",
     "recorded_cues": "added cues, recorded reading",
     "recorded_cues_repeat": "added cues, second recorded reading",
     "rules_cues": "added cues, simple fixed rules",

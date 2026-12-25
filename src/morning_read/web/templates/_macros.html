@@ -53,7 +53,8 @@
   {% endfor %}
   </tbody>
 </table>
-<p class="quiet">{{ words.RULES[old] }}: {{ words.RULE_MEANS[old] }} {{ words.RULES[new] }}: {{ words.RULE_MEANS[new] }} {{ words.BRACKETS }}</p>
+<p class="quiet">{{ words.RULES[old] }}: {{ words.RULE_MEANS[old] }} {{ words.RULES[new] }}: {{ words.RULE_MEANS[new] }}</p>
+{% if "[" in trace.rows | map(attribute="person_quotes") | map("join") | join %}<p class="quiet">{{ words.BRACKETS }}</p>{% endif %}
 {% endmacro %}
 
 {% macro sides(trace) %}

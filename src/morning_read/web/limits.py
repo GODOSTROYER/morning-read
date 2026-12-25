@@ -25,6 +25,8 @@ class Card:
     done: Number | None = None
     planned: Number | None = None
     href: str = "/limits/figures"
+    unit: str = ""
+    """What `done` counts, where nothing was planned."""
 
 
 def cards(demo: Demo) -> tuple[Card, ...]:
@@ -57,12 +59,19 @@ def stress(report: Report | None) -> tuple[tuple[str, Figure], ...]:
 
 
 def _runs(report: Report | None) -> Card:
-    """Each look at the people tested makes the next result a little less independent."""
-    title, found = "How often the people tested were scored", own_line(report, "evaluation_runs")
-    detail = "Every scored run on them is on record with its date and reason."
-    if found is None or found.value is None:
-        return Card(title, NOT_COUNTED, detail)
-    return Card(title, "", detail, found.value, None, found.href)
+    """Each look at the people tested makes the next result a little less independent. The row
+    counts lines, and one run adds a line for each rule and way of scoring."""
+    title, found = "Scorings of the people tested", own_line(report, "evaluation_runs")
+    if found is None:
+        return Card(title, NOT_COUNTED, "Every scoring is on record with its date and reason.")
+    detail = f"{_sentence(found.row.reason)}."
+    if found.value is None:
+        return Card(title, _sentence(found.missing), detail)
+    return Card(title, "", detail, found.value, None, found.href, found.row.unit)
+
+
+def _sentence(text: str | None) -> str:
+    return f"{text[:1].upper()}{text[1:]}" if text else "No reason is given"
 
 
 def _grades(report: Report | None) -> Card:
@@ -91,7 +100,7 @@ def _hand_check(demo: Demo) -> Card:
         detail = "The owner's hand check is not finished."
     else:
         detail = "The owner's hand check is complete."
-    return Card(title, "", detail, done, planned, line.href if line else "#status")
+    return Card(title, "", detail, done, planned, line.href if line else "#hand_check")
 
 
 SECTIONS: Final[tuple[tuple[str, tuple[str, ...]], ...]] = (

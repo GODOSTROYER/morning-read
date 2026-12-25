@@ -208,9 +208,15 @@ def read_message(
         answer = demo.messages.get(db.message_key(text))
     if answer is not None:
         session.recorded.add(answer.message_id)
+        # The recorded reading holds what it quoted. It does not say that it passed over a reason,
+        # so the rules look for one.
+        private = parse_message(
+            answer.text, session.person_id, demo.capture_date, demo.reader.cities
+        ).reason_dropped
         return apply(
             demo, session, answer.events, rule, number, read_by=words.RECORDED,
-            not_understood=answer.not_understood, reason_dropped=answer.reason_dropped,
+            not_understood=answer.not_understood,
+            reason_dropped=answer.reason_dropped or private,
         )  # fmt: skip
     found = parse_message(text, session.person_id, demo.capture_date, demo.reader.cities)
     return apply(

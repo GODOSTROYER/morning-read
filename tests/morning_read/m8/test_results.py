@@ -7,9 +7,10 @@ import re
 
 import httpx
 
-from morning_read.web import words
+from morning_read.web import limits, words
 from morning_read.web.demo import NEW, OLD, SECONDARY, Demo
 from morning_read.web.names import metric_title
+from tests.morning_read.r1 import _world as first
 from tests.morning_read.r1._page import look_up, read, says, strings
 from tests.morning_read.r1.conftest import Site, serve
 
@@ -112,6 +113,32 @@ def test_the_rows_of_a_secondary_change_lead_to_its_own_trace(
             assert own in trace and words.RULES[NEW] not in trace.replace(own, "")
 
 
+def test_the_scorings_of_the_people_tested_before_any() -> None:
+    """No row, a row with no run in it, and never "scored 7 times": one run adds several."""
+    world = _world.demo()
+    made = _world.report(world)
+    rows = [row for row in made["metrics"] if row["id"] != "evaluation_runs"]
+    empty = first.not_run("evaluation_runs", "no scored run is recorded yet", "none")
+    for metrics, said in ((rows, "Not in the report yet"), ([*rows, empty], "Not yet run")):
+        world.report = type(world.report).model_validate(made | {"metrics": metrics})  # type: ignore[union-attr]
+        card = next(c for c in limits.cards(world) if c.title.startswith("Scorings"))
+        assert card.state == said and card.done is None
+    assert "times" not in metric_title("evaluation_runs")
+
+
+def test_a_word_in_brackets_is_explained_once_beside_its_quote(committed: Site) -> None:
+    """And only where a quote has one."""
+    with_one = without = 0
+    for number in range(1, 21):
+        html = committed.get(f"/morning/p{number:04}").text
+        quoted = bool(re.search(r'class="said">[^<]*\[(pronoun|name|college)\]', html))
+        assert html.count(words.BRACKETS) == quoted, number
+        with_one, without = with_one + quoted, without + (not quoted)
+    assert with_one and without
+    for part in ("pronoun", "name", "college"):
+        assert part in words.BRACKETS
+
+
 def test_the_results_api(invented: Site) -> None:
     assert invented.report is not None
     by_policy = {row["new"]: row for row in invented.report["comparisons"]}
@@ -128,9 +155,9 @@ def test_the_results_api(invented: Site) -> None:
 
 def test_the_risk_statement_stands_with_its_coverage(invented: Site) -> None:
     html = invented.get("/changes").text
-    order = [html.index(f'id="{name}"') for name in ("result", "effects", "risk", "gains", "others", "planted-changes")]  # fmt: skip
+    order = [html.index(f'id="{name}"') for name in ("result", "effects", "stated-risk", "gains", "others", "planted-changes")]  # fmt: skip
     assert order == sorted(order)
-    risk = read("<section>" + html[html.index('id="risk"') - 4 :].split("</section>")[0].partition(">")[2] + "</section>").words  # fmt: skip
+    risk = read("<section>" + html[html.index('id="stated-risk"') - 4 :].split("</section>")[0].partition(">")[2] + "</section>").words  # fmt: skip
     for part in (words.STATED_RISK, "Places filled", "Bad jobs among those sent", words.SCOPE):
         assert part in risk
 
@@ -152,7 +179,7 @@ def test_limits_say_everything_the_demo_owes(invented: Site, committed: Site) ->
     for part in (
         "human", "Captured days", "Real hiring outcomes", "Fields checked by a person",
         "matter of procedure", "Margins do not add up safely", "18.7%", "days and employers",
-        "How often the people tested were scored", "7",
+        "7 recorded scorings", _world.SPLIT[1:],
         "No result on real data is reported here", "firmly",
     ):  # fmt: skip
         assert part in text, part

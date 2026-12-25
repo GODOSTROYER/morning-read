@@ -70,7 +70,7 @@ m7b:
 m7: m7a m7b
 
 m8:
-	$(PYTEST) $(T)/m8
+	$(RUN) python $(T)/r1/offline.py python -m pytest -q $(T)/m8
 
 m9:
 	$(PYTEST) $(T)/m9

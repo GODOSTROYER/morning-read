@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -12,15 +13,16 @@ from morning_read.web.demo import Demo
 from tests.morning_read.r1._page import read
 
 from . import _world
-from .conftest import Clock, Visitor, app_client, form, visits
+from .conftest import MANY, Clock, Visitor, app_client, form, visits
 
 RECORDED = "Read by a model earlier (recorded)"
 RULES = "Read by simple rules just now"
 
 
 @pytest.fixture(scope="module")
-def unrecorded() -> Demo:
-    return _world.demo(recorded=False)
+def unrecorded(committed_demo: Demo) -> Demo:
+    """What `make demo` serves, with the recordings taken out."""
+    return replace(committed_demo, messages={})
 
 
 @pytest.fixture
@@ -29,12 +31,15 @@ def visitor(client: Any) -> Visitor:
 
 
 def held_person(demo: Demo) -> str:
-    """Someone with a city that is not Jaipur and no open question."""
+    """The first person who will not move and whose list today depends on where they live."""
+    client = app_client(demo, posts_a_minute=MANY)
     for person_id in sorted(demo.people):
         state = demo.week(person_id).state
-        if not state.pending and state.get("home_city") == "Bengaluru":
+        if state.pending or state.get("relocation") is not False:
+            continue
+        if Visitor(client, person_id).say(_world.SCRIPTED)["question"]:
             return person_id
-    raise AssertionError("the invented world needs such a person")
+    raise AssertionError("nobody's list depends on it")
 
 
 @pytest.mark.parametrize("text", [_world.SCRIPTED, *_world.PARAPHRASES])
@@ -274,7 +279,7 @@ def test_the_edited_state_follows_the_links(client: Any) -> None:
     assert "11 years" in page.text
     link = re.findall(r'<h3><a href="(/\?person=[^"]+)"', page.text)[0].replace("&amp;", "&")
     trace = client.get(link).text
-    assert "I have 11 years of experience" in trace
+    assert "“11 years of experience”" in read(trace).words
     assert "11 years" not in client.get("/morning/p0001").text
 
 
