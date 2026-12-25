@@ -18,6 +18,7 @@ from morning_read.corpus import read_openings
 from morning_read.hashing import hash_text
 from morning_read.schemas import PrefEvent
 from morning_read.text import canonical_text
+from morning_read.world import Fields, View
 
 SETTINGS = load_settings({})
 
@@ -92,6 +93,63 @@ def test_more_label_sources_can_be_added(world: World) -> None:
     assert [v.cannot_tell for v in found.versions] == ["bad", "good"]
     with pytest.raises(ValueError, match="whole world"):
         world.with_labels("full", unsure[:3])
+
+
+def _work_mode(wanted: str, becomes: str) -> engine.Transforms:
+    def hook(fields: Fields) -> Fields:
+        mode = fields["work_mode"]
+        if mode.value != wanted:
+            return fields
+        return {**fields, "work_mode": mode.model_copy(update={"value": becomes})}
+
+    return engine.Transforms(f"{wanted}-as-{becomes}", fields=hook)
+
+
+def _breaks_by_the_fields_of(world: World, run: engine.Run) -> int:
+    """The mistake to avoid: judging a run by the fields that its own change rewrote."""
+    own = run.slates.scene
+    return len(pipeline.breaks(replace(world, scene=own), run))
+
+
+def test_rule_breaks_are_judged_on_the_stored_fields(world: World) -> None:
+    # A hybrid job sent as remote breaks a rule, although its rewritten fields look fine.
+    planted = pipeline.run_policy(world, "base", _work_mode("hybrid", "remote"), lam=1.0)
+    found = pipeline.breaks(world, planted)
+    assert found and _breaks_by_the_fields_of(world, planted) == 0
+    stored = dict(zip(world.scene.corpus.opening_ids, world.scene.corpus.fields, strict=True))
+    assert {stored[broken.opening_id]["work_mode"].value for broken in found} == {"hybrid"}
+    compared = pipeline.compare_runs(
+        world, pipeline.run_policy(world, "base", lam=1.0), planted, draws=200
+    )
+    assert compared.rule_breaks == len(found)
+
+    # And a send that keeps the rules stays so, whatever its run's own fields say.
+    kept = pipeline.run_policy(world, "base", lam=1.0)
+    change = _work_mode("remote", "onsite").fields
+    assert change is not None
+    rewritten = replace(kept, slates=replace(kept.slates, scene=world.scene.with_fields(change)))
+    assert _breaks_by_the_fields_of(world, rewritten) > 0
+    assert pipeline.breaks(world, rewritten) == []
+
+
+def test_rule_breaks_use_confirmed_preferences_only(world: World) -> None:
+    """An unconfirmed change is no limit yet, so the reference checker does not see it."""
+    run = pipeline.run_policy(world, "base", lam=1.0)
+    panel = world.scene.panel
+    unconfirmed = tuple(
+        replace(view, readings=(view.readings[0], replace(view.readings[0], facts={})))
+        for view in panel.views
+    )
+    emptied = tuple(replace(view, readings=tuple(reversed(view.readings))) for view in unconfirmed)
+    assert emptied[0].readings[0].facts == {}
+
+    def with_views(views: tuple[View, ...]) -> World:
+        return replace(world, scene=replace(world.scene, panel=replace(panel, views=views)))
+
+    planted = pipeline.run_policy(world, "base", _work_mode("hybrid", "remote"), lam=1.0)
+    assert pipeline.breaks(with_views(unconfirmed), run) == []
+    assert pipeline.breaks(with_views(unconfirmed), planted) == pipeline.breaks(world, planted)
+    assert pipeline.breaks(with_views(emptied), planted) == []
 
 
 def test_unknown_people_are_refused(world: World) -> None:
