@@ -162,7 +162,13 @@ def test_rule_fired_does_not_depend_on_the_order_of_versions() -> None:
 NAN = float("nan")
 IMPOSSIBLE_VERSIONS = [
     replace(CALM, bad_morning_new=NAN),
+    replace(CALM, bad_morning_old=NAN),
     replace(CALM, bad_morning_old=1.5),
+    replace(CALM, d_bad=Effect(NAN, np.zeros(10), "x")),
+    replace(CALM, d_good=Effect(NAN, np.zeros(10), "x")),
+    replace(CALM, d_empty3=Effect(NAN, np.zeros(10), "x")),
+    replace(CALM, d_bad=Effect(0.0, np.array([0.0, float("inf")]), "x")),
+    replace(CALM, d_empty3=Effect(0.0, np.array([0.0, NAN]), "x")),
     replace(CALM, d_bad=Effect(NAN, np.full(100, NAN), "x")),
     replace(CALM, d_good=Effect(0.0, np.array([0.0, NAN]), "x")),
     replace(CALM, d_empty3=Effect(float("inf"), np.zeros(10), "x")),

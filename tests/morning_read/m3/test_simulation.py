@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from dataclasses import replace
 from typing import Any
 
@@ -113,10 +114,10 @@ def test_threshold_uses_calibration_people_only() -> None:
     old = panel.old
     everyone_bad = old.bad.copy()
     everyone_bad[S.calibration_people :] = True
-    assert sim.choose(S, replace(old, bad=everyone_bad)) == panel.lam
+    assert sim.choose(S, replace(old, called_bad=everyone_bad)) == panel.lam
     calibration_bad = old.bad.copy()
     calibration_bad[: S.calibration_people] = True
-    assert sim.choose(S, replace(old, bad=calibration_bad)) < panel.lam
+    assert sim.choose(S, replace(old, called_bad=calibration_bad)) < panel.lam
     # cannot_tell counts as bad when the threshold is chosen.
     unsure = np.ones_like(old.unsure)
     assert sim.choose(S, replace(old, unsure=unsure)) < panel.lam
@@ -153,6 +154,111 @@ def test_panel_sees_a_longer_empty_streak() -> None:
     weights = (stats.resample_counts(120, 2000, 1), stats.resample_counts(S.employers, 2000, 2))
     found, _, _ = sim._judge(S, RULE, old, nothing, panel.lam, panel.lam, weights)
     assert "B4" in found.rules_fired
+
+
+def test_judge_errors_reach_the_threshold_and_the_effects_but_not_the_truth() -> None:
+    judged = next(case for case in sim.extra_cases(S, RULE) if case.id == "harmless_judge_errors")
+    right = right_total = passed = passed_total = 0
+    for index in range(20):
+        panel = sim.draw_panel(S, judged, 0.1, (32, index))
+        assert panel.lam == sim.choose(S, panel.old)
+        for slates in (panel.old, panel.new):
+            right += int((slates.called_bad & slates.bad).sum())
+            right_total += int(slates.bad.sum())
+            passed += int((~slates.called_bad & ~slates.bad).sum())
+            passed_total += int((~slates.bad).sum())
+    # Five standard errors; old and new share most jobs, so count each pair of slates once.
+    for found, total, rate in ((right, right_total, 0.85), (passed, passed_total, 0.95)):
+        assert abs(found / total - rate) < 5 * math.sqrt(rate * (1 - rate) / (total / 2))
+    unswapped = panel.old.risk == panel.new.risk
+    assert (panel.old.called_bad == panel.new.called_bad)[unswapped].all()  # one grade per pair
+
+
+def test_the_lowest_judge_quality_is_the_one_the_plan_accepts() -> None:
+    plan = (ROOT / "docs" / "EVAL_PLAN.md").read_text(encoding="utf-8")
+    assert "Specificity ≥ 57 of 60 **and** sensitivity ≥ 51 of 60" in plan
+    assert (S.judge_specificity, S.judge_sensitivity) == (57 / 60, 51 / 60)
+
+
+def test_extra_cases_are_published_and_never_gates() -> None:
+    extra = sim.extra_cases(S, RULE)
+    assert [(c.id, c.d_bad, c.d_good, c.d_empty3, c.judged) for c in extra] == [
+        ("harmless_judge_errors", 0.0, 0.0, 0.0, True),
+        ("bad_at_margin_judge_errors", 0.25, 0.0, 0.0, True),
+        ("good_at_margin_judge_errors", 0.0, -0.50, 0.0, True),
+        ("empty_at_margin", 0.0, 0.0, 0.05, False),
+    ]
+    assert not {case.id for case in extra} & {case.id for case in CASES}
+
+
+def test_the_empty_morning_harm_is_exact() -> None:
+    """Five in 100 more people with three empty mornings in a row, within Monte Carlo error."""
+    case = sim.extra_cases(S, RULE)[-1]
+    swap = sim.swap_rate(case, SENT)
+    found = []
+    for index in range(300 if FAST else 1500):
+        panel = sim.draw_panel(S, case, swap, (33, index))
+        streaks = [
+            stats.empty_streak((slates.risk <= panel.lam).sum(axis=2)).mean()
+            for slates in (panel.old, panel.new)
+        ]
+        found.append(streaks[1] - streaks[0])
+    error = np.std(found) / math.sqrt(len(found))
+    assert error < 0.003
+    assert abs(np.mean(found) - 0.05) < 3.5 * error
+
+
+def test_secondary_policies_are_judged_together_and_have_no_true_effect() -> None:
+    found = sim.run_secondary_panel(replace(S, draws=500), 0.2, 0)
+    assert found is not None and set(found) == {"any", "alone", "adjusted"}
+    assert len(found["alone"]) == len(found["adjusted"]) == 3
+    assert found["any"] == any(found["adjusted"])
+    # Holm can only take harm away.
+    assert all(
+        alone or not adjusted
+        for alone, adjusted in zip(found["alone"], found["adjusted"], strict=True)
+    )
+
+
+# --- The same on every machine ---
+
+
+def test_input_hash_does_not_depend_on_line_endings(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    before = sim.input_hash(S)
+    copy = tmp_path / "verdict_rule.yaml"
+    text = sim.RULE_PATH.read_bytes().replace(b"\r\n", b"\n")
+    copy.write_bytes(text.replace(b"\n", b"\r\n"))
+    monkeypatch.setattr(sim, "RULE_PATH", copy)
+    assert sim.input_hash(S) == before
+    copy.write_bytes(text + b"# changed\n")
+    assert sim.input_hash(S) != before
+
+
+def test_report_is_written_with_plain_line_endings(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(os, "linesep", "\r\n")
+    path = tmp_path / "new" / "sim.json"
+    sim.write_report(path, {"b": 1, "a": "≤"})
+    assert path.read_bytes() == b'{\n  "a": "\\u2264",\n  "b": 1\n}\n'
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"visible_employer_share": 0.6, "visible_person_share": 0.5},
+        {"hidden_person_sd": -0.1},
+        {"bad_share": 0.0},
+        {"cannot_tell": float("nan")},
+        {"employers": 0},
+    ],
+    ids=str,
+)
+def test_impossible_measured_settings_raise(wrong: dict[str, Any]) -> None:
+    with pytest.raises(ValueError):
+        replace(S, **wrong)
 
 
 # --- Cases that cannot be reached, and the gates ---
@@ -207,7 +313,7 @@ def test_input_hash_covers_the_rounding_of_the_threshold(monkeypatch: pytest.Mon
 
 @pytest.fixture(scope="module")
 def report() -> dict[str, Any]:
-    loaded: dict[str, Any] = json.loads((ROOT / "reports" / "sim.json").read_text())
+    loaded: dict[str, Any] = json.loads((ROOT / "reports" / "sim.json").read_text(encoding="utf-8"))
     return loaded
 
 
@@ -225,7 +331,30 @@ def test_report_was_made_by_the_current_code(report: dict[str, Any]) -> None:
         assert sum(details["counts"].values()) == report["panels"]
         assert case["ship"] == details["counts"]["SHIP"] / report["panels"]
         assert case["block"] == details["counts"]["BLOCK"] / report["panels"]
+        # The file must agree with itself: an edited count no longer fits the rest.
+        assert sum(details["rules_fired"].values()) == details["counts"]["BLOCK"]
+        assert case["not_enough"] == details["counts"]["NOT ENOUGH EVIDENCE"] / report["panels"]
+        for name, count in (("block", "BLOCK"), ("ship", "SHIP")):
+            interval = stats.wilson(details["counts"][count], report["panels"])
+            assert details[f"{name}_interval"] == [round(bound, 4) for bound in interval]
         assert details["mean_changed_per_week"] == pytest.approx(case["changed_per_week"], rel=0.05)
+
+
+def test_published_facts_beside_the_gates(report: dict[str, Any]) -> None:
+    found = report["assumptions"]
+    assert set(found["extra_cases"]) == {case.key for case in sim.extra_cases(S, RULE)}
+    text = " ".join(found["stated_limits"])
+    for words in ("assume correct grades", "three empty mornings", "employers vary", "harm found"):
+        assert words in text
+
+
+def test_power_report_was_made_from_the_measured_settings() -> None:
+    """Once M6a has measured the variances and `make sim` has run on them."""
+    power = ROOT / "reports" / "power.json"
+    if not power.exists():
+        pytest.skip("not made yet: needs evals/measured_variances.json, which M6a writes")
+    measured = sim.Settings.load(ROOT / "evals" / "measured_variances.json")
+    assert json.loads(power.read_text(encoding="utf-8"))["input_hash"] == sim.input_hash(measured)
 
 
 def test_gate_false_block_at_most_7_percent(report: dict[str, Any]) -> None:
