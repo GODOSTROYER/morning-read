@@ -5,14 +5,16 @@ import hashlib
 import json
 import re
 import sqlite3
+import subprocess
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 
 import httpx
 import pytest
+from typer.testing import CliRunner
 
-from morning_read import capture, corpus
+from morning_read import capture, cli, corpus
 from morning_read.config import SEED, Settings
 from morning_read.corpus import Candidate
 from morning_read.schemas import Opening, RoleFamily
@@ -672,6 +674,41 @@ def test_remove_names_the_reports_that_must_be_rebuilt(tmp_path: Path) -> None:
     (settings.reports / "report.json").write_text(json.dumps({"id": opening(7).opening_id}))
     result = corpus.remove(settings, opening(7).opening_id, "2027-01-10")
     assert result.left_in == ["reports/report.json"]
+
+
+def test_remove_searches_every_tracked_file_and_prints_the_matches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings, _ = captured(tmp_path)
+    gone, _ = plant(settings)
+    own_id = gone.opening_id.split(":")[2]
+    said = {
+        "docs/BUILD_LOG.md": f"One.\nThe row `{gone.opening_id}` is short.\n",
+        "docs/other.md": f"See job {own_id} and {own_id}0.\nNothing.\nAgain {own_id}.\n",
+        "tests/test_x.py": f'URL = "{gone.url}"\n',
+        "README.md": f"{gone.content_hash}\n",
+        "docs/clean.md": f"Only {own_id}0 and x-{own_id}.\n",
+        "notes/private.md": gone.opening_id,  # not tracked, so not ours to look at
+    }
+    for name, text in said.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text)
+    for command in (["init", "-q"], ["add", "--", "docs", "tests", "README.md"]):
+        subprocess.run(["git", *command], cwd=tmp_path, check=True, capture_output=True)
+
+    monkeypatch.setenv("MR_ROOT", str(tmp_path))
+    result = CliRunner().invoke(
+        cli.app, ["remove", "--opening", gone.opening_id, "--date", "2027-01-10"]
+    )
+    assert result.exit_code == 0, result.output
+    still = [line for line in result.output.splitlines() if line.startswith("still names it")]
+    assert still == [
+        f"still names it, edit it by hand: README.md:1: {gone.content_hash}",
+        f"still names it, edit it by hand: docs/BUILD_LOG.md:2: {gone.opening_id}",
+        f"still names it, edit it by hand: docs/other.md:1: {own_id}",
+        f"still names it, edit it by hand: docs/other.md:3: {own_id}",
+        f"still names it, edit it by hand: tests/test_x.py:1: {gone.url}",
+    ]
 
 
 def test_a_removal_never_breaks_a_floor_or_cap_that_held(tmp_path: Path) -> None:

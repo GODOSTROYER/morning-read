@@ -1,6 +1,7 @@
 """`data/refetch_status.jsonl`: what a later refetch saw, kept apart from the frozen files."""
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -46,8 +47,11 @@ def test_a_refetch_records_a_status_for_every_opening_and_rewrites_it(tmp_path: 
     status = corpus.refetch_status(settings.data)
     assert {i: s for i, s in status.items() if s != "live"} == {
         "lever:tools:job-2": "changed",
-        "lever:tools:job-3": "gone",
+        "lever:tools:job-3": "missed",
     }
+
+    refetch(settings, boards, "2026-12-30")
+    assert corpus.refetch_status(settings.data)["lever:tools:job-3"] == "gone"
 
     changed["description"] = was
     boards.postings.append(gone)
@@ -69,12 +73,36 @@ def test_a_board_that_cannot_be_read_keeps_what_was_last_seen(tmp_path: Path) ->
     corpus.write_refetch_status(settings, unread, "2026-12-29")
     assert rows(settings) == []  # nothing is known, so nothing is claimed
 
-    del boards.postings[3]
+    gone = boards.postings.pop(3)
     refetch(settings, boards, "2026-12-30")
     seen = rows(settings)
     unread = capture.refetch(settings, hashes, "2026-12-31", broken)
     corpus.write_refetch_status(settings, unread, "2026-12-31")
     assert rows(settings) == seen
+
+    # The failed poll counts for nothing: neither as the second miss nor as a sight of the job.
+    refetch(settings, boards, "2027-01-01")
+    assert corpus.refetch_status(settings.data)["lever:tools:job-3"] == "gone"
+    refetch(settings, boards, "2027-01-02")
+    assert corpus.refetch_status(settings.data)["lever:tools:job-3"] == "gone"
+    boards.postings.append(gone)
+    refetch(settings, boards, "2027-01-03")
+    boards.postings.remove(gone)
+    refetch(settings, boards, "2027-01-04")  # seen in between, so this is a first miss again
+    assert corpus.refetch_status(settings.data)["lever:tools:job-3"] == "missed"
+
+
+def test_an_empty_reply_never_records_a_job_as_missed_or_gone(tmp_path: Path) -> None:
+    settings, boards = captured(tmp_path)
+    shutil.rmtree(settings.raw)  # a fresh clone has no snapshot to compare with
+    refetch(settings, boards, "2026-12-29")
+    seen = rows(settings)
+    shutil.rmtree(settings.raw)
+    boards.postings.clear()
+    for date in ("2026-12-30", "2026-12-31"):
+        refetch(settings, boards, date)
+        shutil.rmtree(settings.raw)
+        assert rows(settings) == seen
 
 
 def test_a_removed_opening_is_never_in_the_file(tmp_path: Path) -> None:
@@ -96,14 +124,18 @@ def test_the_command_writes_the_file(tmp_path: Path, monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(cli_capture.capture, "PoliteGet", lambda *args: get)
     result = CliRunner().invoke(cli.app, ["refetch", "--date", "2026-12-30"])
     assert result.exit_code == 0, result.output
-    assert "gone: lever:tools:job-3" in result.output
+    assert "missed once: lever:tools:job-3" in result.output
+    assert "run `mr refetch` again" in result.output and "gone: 0" in result.output
+    result = CliRunner().invoke(cli.app, ["refetch", "--date", "2026-12-30"])
+    assert "gone: lever:tools:job-3" in result.output and "gone: 1" in result.output
+    assert "run `mr refetch` again" not in result.output
     assert corpus.refetch_status(settings.data)["lever:tools:job-3"] == "gone"
     assert {row["checked_at"] for row in rows(settings)} == {"2026-12-30"}
 
 
 GOOD = [
     {"opening_id": opening(n).opening_id, "checked_at": "2026-12-30", "status": status}
-    for n, status in ((0, "live"), (40, "gone"), (80, "changed"))
+    for n, status in ((0, "missed"), (40, "gone"), (80, "changed"))
 ]
 
 

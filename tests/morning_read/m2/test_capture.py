@@ -331,6 +331,29 @@ def test_refetch_tells_a_change_of_offices_from_a_change_of_text(
     assert found.offices_only == ("greenhouse:tools:4001",)
 
 
+@pytest.mark.parametrize("ats", ["ashby", "greenhouse", "lever"])
+def test_an_empty_reply_to_a_refetch_closes_nothing(
+    settings: Settings, boards: Boards, ats: str
+) -> None:
+    """Valid, complete by its own count, and empty. No snapshot is on this disk to compare with."""
+    before = capture.capture(settings, "2026-12-25", boards.get)
+    hashes = {i: h for poll in before.polls for i, h in poll.openings.items()}
+    (settings.raw / "2026-12-25" / "manifest.json").unlink()
+    empty = golden(ats)
+    if ats == "lever":
+        empty = []
+    else:
+        empty["jobs"] = []
+        if "meta" in empty:
+            empty["meta"]["total"] = 0
+    boards.payloads[ats] = empty
+    for date in ("2026-12-26", "2026-12-27"):
+        found = capture.refetch(settings, hashes, date, boards.get)
+        assert found.absent == ()
+        assert found.unread == tuple(sorted(i for i in hashes if i.startswith(ats)))
+        (settings.raw / date / "manifest.json").unlink()
+
+
 def test_refetch_restores_raw_text_and_says_what_changed(
     settings: Settings, boards: Boards
 ) -> None:
@@ -345,7 +368,7 @@ def test_refetch_restores_raw_text_and_says_what_changed(
     found = capture.refetch(settings, hashes, "2026-12-26", boards.get)
     assert found.matching == ("greenhouse:tools:4002", "lever:tools:cd34")
     assert found.changed == ("greenhouse:tools:4001",)
-    assert found.gone == ("lever:tools:ab12",)
+    assert found.absent == ("lever:tools:ab12",)  # one poll, so not yet called closed
     assert found.unread == ("ashby:tools:11111111-2222-3333-4444-555555555555",)
     assert capture.raw_text(hashes["lever:tools:cd34"], settings) is not None
     assert capture.raw_text(hashes["lever:tools:ab12"], settings) is None
