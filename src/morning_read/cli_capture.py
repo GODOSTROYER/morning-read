@@ -1,0 +1,116 @@
+"""`mr capture`, `freeze`, `refetch`, `corpus-verify`, `corpus-lock` and `remove`."""
+
+from __future__ import annotations
+
+import datetime as dt
+import time
+from collections import Counter
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from typing import Annotated
+
+import httpx
+import typer
+
+from morning_read import capture, corpus
+from morning_read.cli_base import explained, today
+from morning_read.config import SEED, Settings, load_settings
+
+app = typer.Typer()
+
+DateOption = Annotated[str | None, typer.Option("--date", help="YYYY-MM-DD. Default: today, UTC.")]
+
+
+def _date(text: str | None) -> str:
+    return dt.date.fromisoformat(text).isoformat() if text else today()
+
+
+@contextmanager
+def _polite(settings: Settings) -> Iterator[capture.PoliteGet]:
+    with httpx.Client(timeout=90) as client:
+        yield capture.PoliteGet(client, settings.raw / "http", time.monotonic, time.sleep)
+
+
+@app.command("capture")
+def capture_command(date: DateOption = None) -> None:
+    """Read every board in data/boards.yaml into data/raw/. Needs network, about two minutes."""
+    settings = load_settings()
+    with explained(), _polite(settings) as get:
+        snapshot = capture.capture(settings, _date(date), get, tell=typer.echo)
+    counts = Counter(poll.status for poll in snapshot.polls)
+    listed = sum(len(poll.openings) for poll in snapshot.polls)
+    states = ", ".join(f"{counts[state]} {state}" for state in ("complete", "short", "error"))
+    typer.echo(f"{snapshot.capture_date}: {listed} openings on {len(snapshot.polls)} boards")
+    typer.echo(f"boards: {states}")
+    typer.echo(f"closed so far: {len(capture.closings(capture.read_snapshots(settings)))}")
+    if not counts["complete"]:
+        raise typer.Exit(1)
+
+
+@app.command("freeze")
+def freeze_command(date: DateOption = None) -> None:
+    """Choose the corpus from one day's capture and write data/frozen/. Works once."""
+    settings = load_settings()
+    with explained():
+        report = corpus.freeze(settings, _date(date), SEED)
+    choice = report.choice
+    typer.echo(f"listed: {report.listed}  in India: {report.in_india}")
+    typer.echo(f"India by family: {_counts(report.by_family)}")
+    typer.echo(f"after the cap of {choice.cap} per company: {_counts(choice.after_cap)}")
+    typer.echo(f"chosen in India: {_counts(choice.chosen)}  outside India: {choice.abroad}")
+    typer.echo(f"corpus: {len(choice.openings)} openings")
+
+
+def _counts(counts: Mapping[str, int]) -> str:
+    return ", ".join(f"{name} {number}" for name, number in counts.items())
+
+
+@app.command("refetch")
+def refetch_command(date: DateOption = None) -> None:
+    """Restore raw text for frozen openings still online. Needs network."""
+    settings = load_settings()
+    with explained(), _polite(settings) as get:
+        frozen = {row.opening_id: row.content_hash for row in corpus.read_openings(settings)}
+        found = capture.refetch(settings, frozen, _date(date), get, tell=typer.echo)
+    for state in ("changed", "gone", "unread"):
+        for opening_id in getattr(found, state):
+            typer.echo(f"{state}: {opening_id}")
+    typer.echo(f"content hashes that still match: {len(found.matching)} of {len(frozen)}")
+    typer.echo(
+        f"changed: {len(found.changed)}  gone: {len(found.gone)}  unread: {len(found.unread)}"
+    )
+
+
+@app.command("corpus-verify")
+def corpus_verify_command() -> None:
+    """Check data/frozen/ against its lock and the floors of docs/DATA.md section 3."""
+    with explained():
+        found = corpus.verify(load_settings())
+    for line in (*found.notes, *(f"problem: {problem}" for problem in found.problems)):
+        typer.echo(line)
+    typer.echo("corpus-verify: FAILED" if found.problems else "corpus-verify: passed")
+    if found.problems:
+        raise typer.Exit(1)
+
+
+@app.command("corpus-lock")
+def corpus_lock_command() -> None:
+    """Add newly frozen files to data/frozen/LOCK.json. Refuses if a listed file changed."""
+    with explained():
+        new = corpus.lock_new_files(load_settings())
+    typer.echo(f"locked: {', '.join(new)}" if new else "nothing new to lock")
+
+
+@app.command("remove")
+def remove_command(
+    opening: Annotated[str, typer.Option("--opening", help="The opening id.")],
+    date: DateOption = None,
+) -> None:
+    """Delete an opening and its spans at its employer's request. Then run `make report`."""
+    with explained():
+        done = corpus.remove(load_settings(), opening, _date(date))
+    for path in done.changed:
+        typer.echo(f"edited: {path}")
+    for path in done.left_in:
+        typer.echo(f"still names it, rebuild it: {path}")
+    typer.echo(f"removed {opening}. Now run `make report`.")

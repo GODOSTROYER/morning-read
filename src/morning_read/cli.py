@@ -1,17 +1,15 @@
-"""The `mr` command. The only module that reads the clock."""
+"""The `mr` command. Only the command modules read the clock."""
 
 from __future__ import annotations
 
-import datetime as dt
 import json
-from collections.abc import Iterator
-from contextlib import contextmanager
 from typing import Annotated
 
 import httpx
 import typer
 
-from morning_read import packs, preflight
+from morning_read import cli_capture, packs, preflight
+from morning_read.cli_base import explained, today
 from morning_read.config import Settings, load_settings
 from morning_read.model_client import TASKS, lock_prompt, prompt_problems, write_file
 
@@ -20,25 +18,12 @@ packs_app = typer.Typer(no_args_is_help=True, help="Work packs for recording age
 prompts_app = typer.Typer(no_args_is_help=True, help="Prompt templates and their lock.")
 app.add_typer(packs_app, name="packs")
 app.add_typer(prompts_app, name="prompts")
+app.add_typer(cli_capture.app)
 
 
 @app.callback()
 def main() -> None:
     """morning-read: a release check for what a career agent decides to send."""
-
-
-def today() -> str:
-    return dt.datetime.now(dt.UTC).date().isoformat()
-
-
-@contextmanager
-def explained() -> Iterator[None]:
-    """Show an expected problem as one line and exit 2."""
-    try:
-        yield
-    except (ValueError, OSError) as error:
-        typer.echo(f"error: {error}", err=True)
-        raise typer.Exit(2) from error
 
 
 @app.command("preflight")
