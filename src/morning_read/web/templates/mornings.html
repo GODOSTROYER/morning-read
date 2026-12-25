@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Every morning{% endblock %}
+{% block main %}
+<div class="facts">
+<p class="kicker"><a href="/changes">Rule change</a></p>
+<h1>What each tested person was sent, {{ words.RULES[rule] | lower }}</h1>
+<nav class="tabs" aria-label="Rules">
+{% for one in (old, new) %}<a href="/changes/mornings?rule={{ one }}"{% if one == rule %} aria-current="true"{% endif %}>{{ words.RULES[one] }}</a>
+{% endfor %}
+</nav>
+{% if people is none %}
+<p class="note">{{ no_model }}</p>
+{% else %}
+<p>These are the rows behind the counts. Each number is the jobs sent that morning, out of three places, and opens that morning.
+{% if people and people[0].bad is not none %}Bad jobs are marked. {{ by_code }}.{% else %}The report has no scored comparison yet, so bad jobs are not marked.{% endif %}</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Jobs sent by person and morning">
+<table class="grid">
+  <thead><tr><th scope="col">Person</th>{% for date in dates %}<th scope="col">{{ date | day }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for person in people %}
+  <tr><th scope="row"><a href="/morning/{{ person.person_id }}?rule={{ rule }}">{{ person.name }}</a></th>
+  {% for sent in person.sent %}<td><a href="/morning/{{ person.person_id }}?day={{ loop.index }}&amp;rule={{ rule }}">{{ sent }}</a>{% if person.bad and person.bad[loop.index0] %} <span class="label bad">{{ person.bad[loop.index0] }} bad</span>{% endif %}</td>{% endfor %}</tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+</div>
+{% endblock %}

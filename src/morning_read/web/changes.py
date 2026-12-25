@@ -1,0 +1,398 @@
+"""The result of one rule change, taken from the report, with the rows behind it."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Final, Literal
+
+import numpy as np
+
+from morning_read.schemas import Comparison, LabelSource, SelfTestChange
+from morning_read.web import words
+from morning_read.web.demo import NEW, OLD, Demo, Ruled
+from morning_read.web.names import metric_title
+from morning_read.web.report import (
+    BY_CODE,
+    NOT_YET,
+    SOURCES,
+    Figure,
+    Number,
+    Report,
+    count,
+    figure,
+    find_comparison,
+    find_metric,
+    metric,
+    share,
+)
+
+ROWS: Final = "#gains-and-losses"
+FIRST_SHOWN: Final = 8
+SORTS: Final = {
+    "size": "Biggest change",
+    "bad": "Bad jobs",
+    "good": "Good jobs",
+    "name": "Name",
+}
+
+
+@dataclass(frozen=True)
+class ChangedJob:
+    opening_id: str
+    title: str
+    company: str
+    morning: int | None
+    added: bool | None
+    """None when this copy cannot tell, because it has no model."""
+    label: str | None
+
+
+@dataclass(frozen=True)
+class PersonRow:
+    person_id: str
+    name: str
+    d_bad: Number
+    d_good: Number
+    jobs: tuple[ChangedJob, ...]
+    source: str
+    order: tuple[int, int]
+    href: str
+    """The morning on which the first changed job was sent."""
+
+
+@dataclass(frozen=True)
+class Group:
+    key: str
+    title: str
+    first: tuple[PersonRow, ...]
+    rest: tuple[PersonRow, ...]
+
+
+@dataclass(frozen=True)
+class Interval:
+    """Where an effect lies on its line, in percent of the width."""
+
+    figure: Figure
+    title: str
+    good_side: Literal["left", "right"]
+    zero: float
+    margin: float
+    low: float
+    high: float
+    at: float
+
+
+@dataclass(frozen=True)
+class ChangeView:
+    result: str
+    meaning: str
+    reason: str | None
+    source: str
+    margin_bad: Number | None
+    margin_good: Number | None
+    coverage: Number
+    effects: tuple[Interval, ...]
+    recalibrated: tuple[tuple[str, Figure], ...]
+    others: tuple[tuple[str, Figure], ...]
+    groups: tuple[Group, ...]
+    sort: str
+
+
+def result(demo: Demo, sort: str) -> ChangeView | None:
+    """The comparison scored by code. None while the report has none."""
+    found = find_comparison(demo.report, NEW, "code")
+    if found is None:
+        return None
+    at, row = found
+    table = "/changes/mornings"
+
+    def fig(name: str, group: str = "fixed", href: str = ROWS, signed: bool = True) -> Figure:
+        return figure(f"{at}/{group}/{name}", getattr(getattr(row, group), name), href, signed=signed)  # fmt: skip
+
+    reason = words.FIRED.get(row.rule_fired or "") or row.result_reason
+    bad, good = row.margin_share_of_base.bad, row.margin_share_of_base.good
+    return ChangeView(
+        result=row.result, meaning=words.VERDICT.get(row.result, row.result), reason=reason,
+        source=SOURCES[row.label_source],
+        margin_bad=None if bad is None else share(f"{at}/margin_share_of_base/bad", bad),
+        margin_good=None if good is None else share(f"{at}/margin_share_of_base/good", good),
+        coverage=share(f"{at}/label_coverage", row.label_coverage),
+        effects=(
+            _interval(fig("d_bad"), "Bad jobs sent", "left", words.MARGIN_BAD),
+            _interval(fig("d_good"), "Good jobs sent", "right", words.MARGIN_GOOD),
+        ),
+        recalibrated=(
+            ("Bad jobs sent", fig("d_bad", "recalibrated")),
+            ("Good jobs sent", fig("d_good", "recalibrated")),
+        ),
+        others=tuple(
+            (title, found)
+            for title, found in (
+                ("Mornings with a bad job, today's rule",
+                 fig("bad_morning_old", href=f"{table}?rule={OLD}", signed=False)),
+                ("Mornings with a bad job, looser rule",
+                 fig("bad_morning_new", href=f"{table}?rule={NEW}", signed=False)),
+                *(
+                    (f"{metric_title(name)}, {rule}", _named(demo.report, name, policy))
+                    for name in ("bad_share_sent", "coverage", "empty_mornings")
+                    for policy, rule in ((OLD, "today's rule"), (NEW, "looser rule"))
+                ),
+                ("Change in people with three empty mornings in a row",
+                 fig("d_empty3", href=f"{table}?rule={NEW}")),
+            )
+            if found is not None
+        ),
+        groups=_groups(demo, at, row, sort), sort=sort,
+    )  # fmt: skip
+
+
+def metric_id(name: str, policy: str) -> str:
+    """Rows about today's rule carry the plain name. Others add the rule."""
+    return name if policy == OLD else f"{name}:{policy}"
+
+
+def rows_behind(metric: str, place: int) -> str:
+    """Where a metric's rows are. Most have only their own line in the table of figures."""
+    name, _, policy = metric.partition(":")
+    if name in ("bad_morning_rate", "bad_share_sent", "coverage", "empty_mornings"):
+        return f"/changes/mornings?rule={policy if policy == NEW else OLD}"
+    return line_of(place)
+
+
+def line_of(place: int | str) -> str:
+    return f"/limits/figures#row-{place}"
+
+
+def _named(report: Report | None, name: str, policy: str) -> Figure | None:
+    return metric(report, metric_id(name, policy), f"/changes/mornings?rule={policy}", "code")
+
+
+def _interval(
+    found: Figure, title: str, good_side: Literal["left", "right"], margin: float
+) -> Interval:
+    row = found.row
+    points = [v for v in (row.value, row.low, row.high) if v is not None]
+    reach = 1.15 * max([abs(margin), *map(abs, points)])
+
+    def x(value: float | None) -> float:
+        return round(50 + 50 * (value or 0.0) / reach, 2)
+
+    return Interval(found, title, good_side, x(0), x(margin), x(row.low), x(row.high), x(row.value))
+
+
+def _groups(demo: Demo, at: str, row: Comparison, sort: str) -> tuple[Group, ...]:
+    kinds: dict[str, list[PersonRow]] = {"worse": [], "better": [], "both": []}
+    for place, person in enumerate(row.people):
+        info = demo.people.get(person.person_id)
+        here = f"{at}/people/{place}"
+        jobs = tuple(_job(demo, person.person_id, o) for o in person.changed)
+        made = PersonRow(
+            person.person_id,
+            info.name if info else person.person_id,
+            Number(f"{here}/d_bad", signed(person.d_bad)),
+            Number(f"{here}/d_good", signed(person.d_good)),
+            jobs,
+            SOURCES[row.label_source],
+            (person.d_bad, person.d_good),
+            _morning_of(person.person_id, jobs),
+        )
+        harm = person.d_bad > 0 or person.d_good < 0
+        help_ = person.d_bad < 0 or person.d_good > 0
+        kinds["both" if harm == help_ else "worse" if harm else "better"].append(made)
+
+    def key(person: PersonRow) -> tuple[object, ...]:
+        bad, good = person.order
+        first = {"size": -abs(bad) - abs(good), "bad": -abs(bad), "good": -abs(good)}.get(sort, 0)
+        return (first, person.name, person.person_id)
+
+    titles = {"worse": "A worse morning", "better": "A better morning", "both": "Some of both"}
+    return tuple(
+        Group(name, titles[name], tuple(rows[:FIRST_SHOWN]), tuple(rows[FIRST_SHOWN:]))
+        for name, found in kinds.items()
+        for rows in [sorted(found, key=key)]
+    )
+
+
+def _morning_of(person_id: str, jobs: tuple[ChangedJob, ...]) -> str:
+    for job in jobs:
+        if job.morning is not None:
+            rule = NEW if job.added else OLD
+            return f"/morning/{person_id}?day={job.morning}&rule={rule}"
+    return f"/morning/{person_id}"
+
+
+def signed(value: int) -> str:
+    return f"{'\u2212' if value < 0 else '+' if value > 0 else ''}{abs(value)}"
+
+
+def _job(demo: Demo, person_id: str, opening_id: str) -> ChangedJob:
+    o = demo.corpus.index_of.get(opening_id)
+    if o is None:
+        return ChangedJob(opening_id, "A job no longer in this copy", "", None, None, None)
+    job = demo.corpus.openings[o]
+    old, new = demo.ruled[OLD].run, demo.ruled[NEW].run
+    morning, added = None, None
+    if old is not None and new is not None and person_id in demo.people:
+        p = demo.scene.panel.index_of[person_id]
+        before, after = int(old.first_sent[p, o]), int(new.first_sent[p, o])
+        if (before < 0) != (after < 0):
+            morning, added = max(before, after) + 1, after >= 0
+    label = demo.labels.get((person_id, opening_id))
+    return ChangedJob(opening_id, job.title, job.company, morning, added, label)
+
+
+# --------------------------------------------------------------------------------------
+# The self-test and the four numbers
+# --------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SelfTestView:
+    counts: tuple[tuple[str, Number, Number], ...]
+    """What was counted, how many, and of how many."""
+    changes: tuple[SelfTestChange, ...]
+
+
+def selftest(report: Report | None) -> SelfTestView | None:
+    found = report.selftest if report else None
+    if found is None:
+        return None
+
+    def line(title: str, name: str, total: str) -> tuple[str, Number, Number]:
+        return (
+            title,
+            count(f"/selftest/{name}", getattr(found, name)),
+            count(f"/selftest/{total}", getattr(found, total)),
+        )
+
+    return SelfTestView(
+        (
+            line("Harmful changes caught because a rule was broken", "caught_by_rule", "n_harmful"),
+            line("Harmful changes caught by statistics alone", "caught_by_statistics", "n_harmful"),
+            line("Harmful changes wrongly let through", "harmful_shipped", "n_harmful"),
+            line("Harmless changes wrongly blocked", "harmless_blocked", "n_harmless"),
+        ),
+        tuple(found.changes),
+    )
+
+
+@dataclass(frozen=True)
+class Measured:
+    """One of the four numbers. `figures` is empty while it has not been run."""
+
+    number: int
+    question: str
+    source: str
+    figures: tuple[tuple[str, Figure], ...]
+    selftest: SelfTestView | None
+    reason: str | None
+    target: str
+
+
+def four_numbers(report: Report | None) -> tuple[Measured, ...]:
+    """The numbers that test the claim, in the order of SPEC section 1."""
+    simulated = tuple(
+        (metric_title(name), found)
+        for name in ("false_block", "false_ship_bad", "false_ship_good")
+        if (found := own_line(report, name, "simulation"))
+    )
+    judged = find_comparison(report, NEW, "full")
+    effects: tuple[tuple[str, Figure], ...] = ()
+    if judged is not None:
+        at, row = judged
+        effects = tuple(
+            (title, figure(f"{at}/fixed/{name}", getattr(row.fixed, name), "/limits/figures", signed=True))
+            for name, title in (("d_bad", "Bad jobs sent"), ("d_good", "Good jobs sent"))
+        )  # fmt: skip
+    risk = own_line(report, "bad_morning_rate", "full")
+    planted = selftest(report)
+    return (
+        Measured(
+            1, "Does the check catch changes planted to do harm?", BY_CODE, (), planted,
+            None if planted else "No planted change has been put through the check yet.",
+            "Target: at least 9 of 12 harmful changes blocked, none let through, and none of the "
+            "6 harmless ones blocked.",
+        ),
+        Measured(
+            2, "How often is its verdict wrong by chance?", SOURCES["simulation"],
+            simulated, None, None if simulated else "Not in the report yet.",
+            "Target: at most 7% of harmless changes blocked, and at most 5% shipped when the harm is "
+            "exactly at one of two margins: 0.25 more bad jobs or 0.50 fewer good jobs per person "
+            "each week. The third condition for shipping, on empty mornings, has no such target.",
+        ),
+        Measured(
+            3, "How many mornings contain a bad job?", "To be judged by a model, until people grade",
+            (("Mornings with a bad job", risk),) if risk and risk.value else (), None,
+            _why_not(report, "bad_morning_rate"), words.STATED_RISK,
+        ),
+        Measured(
+            4, "Does the looser rule help or hurt, when fit is judged and not scored by code?",
+            "To be judged by a model, until people grade", effects, None,
+            None if effects else _why_not(report, f"d_bad:{NEW}"), "No target: which way it goes is not known in advance.",
+        ),
+    )  # fmt: skip
+
+
+def _why_not(report: Report | None, name: str) -> str:
+    found = find_metric(report, name, "full")
+    reason = found[1].reason if found else None
+    known = reason if reason != NOT_YET else None
+    return known or "The model judge has not graded any job yet."
+
+
+def own_line(report: Report | None, name: str, source: LabelSource | None = None) -> Figure | None:
+    found = find_metric(report, name, source)
+    return figure(*found, line_of(found[0].rpartition("/")[2])) if found else None
+
+
+# --------------------------------------------------------------------------------------
+# The rows behind the counts: what each person was sent on each morning
+# --------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PersonWeek:
+    person_id: str
+    name: str
+    sent: tuple[int, ...]
+    bad: tuple[int, ...] | None
+    """Of these, how many are bad as scored by code. None until the report has the comparison."""
+
+
+def mornings(demo: Demo, rule: str) -> tuple[PersonWeek, ...] | None:
+    """The 120 people tested, one line each. None while there is no model to rank with."""
+    ruled: Ruled = demo.ruled[rule]
+    if ruled.run is None:
+        return None
+    # How these people's jobs were scored is published by the report, not before it.
+    published = find_comparison(demo.report, NEW, "code") is not None
+    ids, index = demo.corpus.opening_ids, demo.scene.panel.index_of
+    lines = []
+    for person in sorted(demo.people.values(), key=lambda p: p.person_id):
+        if person.split != "evaluate":
+            continue
+        p = index[person.person_id]
+        sent = ruled.run.sent[p]
+        jobs = ruled.run.slates.openings[p]
+        bad = [
+            sum(
+                demo.labels.get((person.person_id, ids[int(jobs[m, s])])) != "good"
+                for s in np.flatnonzero(sent[m])
+            )
+            for m in range(len(sent))
+        ]
+        lines.append(
+            PersonWeek(
+                person.person_id, person.name, tuple(sent.sum(axis=1).tolist()),
+                tuple(bad) if published else None,
+            )
+        )  # fmt: skip
+    return tuple(lines)
+
+
+def all_figures(report: Report | None) -> list[Figure]:
+    """Every row of the report's table of metrics."""
+    return [
+        figure(f"/metrics/{place}", row, rows_behind(row.id, place))
+        for place, row in enumerate(report.metrics if report else [])
+    ]

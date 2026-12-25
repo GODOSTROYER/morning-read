@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}{{ view.week.person.name }}{% endblock %}
+{% block main %}
+{% set id = view.week.person.person_id %}
+<div class="facts">
+<form class="picker" action="/morning" method="get">
+  <label for="person">Invented person</label>
+  <select id="person" name="person">
+  {% for person in people %}<option value="{{ person.person_id }}"{% if person.person_id == id %} selected{% endif %}>{{ person.name }}</option>
+  {% endfor %}
+  </select>
+  <button type="submit">Show</button>
+</form>
+
+<h1>{{ view.week.person.name }}, {{ dates[view.number - 1] | day }}</h1>
+<nav class="tabs" aria-label="Mornings">
+{% for date in dates %}<a href="/morning/{{ id }}?day={{ loop.index }}&amp;rule={{ view.rule }}"{% if loop.index == view.number %} aria-current="true"{% endif %}>{{ date | day }}</a>
+{% endfor %}
+</nav>
+<nav class="tabs" aria-label="Rules">
+{% for rule in (old, new) %}<a href="/morning/{{ id }}?day={{ view.number }}&amp;rule={{ rule }}"{% if rule == view.rule %} aria-current="true"{% endif %}>{{ words.RULES[rule] }}</a>
+{% endfor %}
+</nav>
+<p class="quiet">{{ words.RULE_MEANS[view.rule] }}</p>
+
+<div class="two">
+<div>
+<section aria-labelledby="sent">
+  <h2 id="sent">Worth your time today</h2>
+  {% if not view.ranked %}
+  <p class="note">{{ no_model }}</p>
+  {% elif view.sent %}
+  <ul class="jobs">{% for card in view.sent %}{{ m.job(card, id, view.number) }}{% endfor %}</ul>
+  {% else %}
+  <p>Nothing today. No job was a safe enough pick.</p>
+  {% if view.closest %}
+  <h3>The closest miss</h3>
+  <ul class="jobs">{{ m.job(view.closest, id, view.number) }}</ul>
+  {% endif %}
+  {% endif %}
+</section>
+
+{% if view.asked and view.closest != view.asked %}
+<section aria-labelledby="asked">
+  <h2 id="asked">One question</h2>
+  <ul class="jobs">{{ m.job(view.asked, id, view.number) }}</ul>
+</section>
+{% endif %}
+
+<section aria-labelledby="aside">
+  <h2 id="aside">Set aside</h2>
+  {% if view.held %}
+  <h3>Held back</h3>
+  <p class="quiet">Each of these had one of the three places. The place stays empty.</p>
+  <ul class="jobs">{% for card in view.held %}{{ m.job(card, id, view.number) }}{% endfor %}</ul>
+  {% endif %}
+  {% if view.not_today %}
+  <details><summary>Next in line, not today</summary>
+  <ul class="jobs">{% for card in view.not_today %}{{ m.job(card, id, view.number) }}{% endfor %}</ul></details>
+  {% endif %}
+  {% if view.unsettled %}
+  <details><summary>Something is not settled</summary>
+  <ul class="jobs">{% for card in view.unsettled %}{{ m.job(card, id, view.number) }}{% endfor %}</ul></details>
+  {% endif %}
+  {% for group in view.ruled_out %}
+  <details><summary>{{ group.name }}: {{ group.total }} {{ "job" if group.total == 1 else "jobs" }}</summary>
+  {% if group.total > group.nearest | length %}<p class="quiet">The {{ group.nearest | length }} nearest matches are listed.</p>{% endif %}
+  <ul class="jobs">{% for card in group.nearest %}{{ m.job(card, id, view.number) }}{% endfor %}</ul></details>
+  {% else %}
+  <p class="quiet">No rule set a job aside this morning.</p>
+  {% endfor %}
+  {% if view.ruled_out %}<p class="quiet">A job that breaks several rules is counted under the first one.</p>{% endif %}
+  {% if view.repeats %}<p class="quiet">{{ view.repeats }} {{ "job was" if view.repeats == 1 else "jobs were" }} already considered on an earlier morning.</p>{% endif %}
+</section>
+</div>
+
+<section class="known" aria-labelledby="known">
+  <h2 id="known">What I know about you</h2>
+  {% if view.question %}<p class="check">{{ view.question }}</p>{% endif %}
+  <dl>
+  {% for fact in view.known %}
+    <div><dt>{{ fact.label }}</dt><dd>{{ fact.value }}
+      <span class="sources">{% for quote in fact.quotes %}<span class="said">{{ quote }}</span> {% endfor %}</span></dd></div>
+  {% endfor %}
+  </dl>
+  {% if view.not_known %}<p class="quiet">You have not told me: {{ view.not_known | join(", ") }}.</p>{% endif %}
+</section>
+</div>
+
+<details class="how"><summary>How these mornings were rebuilt</summary>
+<ul>{% for line in bias %}<li>{{ line }}</li>{% endfor %}</ul></details>
+</div>
+{% endblock %}

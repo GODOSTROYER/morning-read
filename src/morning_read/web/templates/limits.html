@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Limits{% endblock %}
+{% block main %}
+<h1>What is unproven, and what failed</h1>
+<section aria-labelledby="missed">
+  <h2 id="missed">Missed targets</h2>
+  {% if missed %}
+  <ul class="missed">{% for figure in missed %}
+    <li><strong data-fact>{{ figure.row.id | metric_title }}:</strong> {{ m.value(figure) }}
+      <span>{{ figure.row.reason }}</span> <span class="source">{{ figure.source }}</span></li>{% endfor %}</ul>
+  {% elif has_report %}<p>The report lists no missed target so far. Targets that have not been tested are in the full table.</p>
+  {% else %}<p class="note">There is no report in this copy yet, so no target has been checked.</p>{% endif %}
+</section>
+
+<section aria-labelledby="status">
+  <h2 id="status">Still to come</h2>
+  <dl class="cards" data-fact>
+  {% for title, state, detail in cards %}
+    <div><dt>{{ title }}</dt><dd><strong>{% if counted.get(title) %}{{ m.number(counted[title].value, counted[title].href) }} of {{ m.number(counted[title].n, counted[title].href) }} planned{% else %}{{ state }}{% endif %}</strong> {{ detail }}</dd></div>
+  {% endfor %}
+  </dl>
+</section>
+
+<section aria-labelledby="promise-title">
+  <h2 id="promise-title">What the stated risk promises</h2>
+  {{ m.promise() }}
+</section>
+
+<section id="measured" aria-labelledby="measured-title">
+  <h2 id="measured-title">Measured limits</h2>
+  <p>The second line belongs to the third condition for shipping, which uses a plain estimate with no allowance for chance. The last two show what the rule for skills does under each reading.</p>
+  <table class="stack plain">
+    <thead><tr><th scope="col">What was measured</th><th scope="col">Result</th><th scope="col">How it was scored</th></tr></thead>
+    <tbody>
+    {% for item in measured.values() if item.value or not item.key.startswith("employers_vary") %}
+    <tr id="{{ item.key }}"><th scope="row" data-fact>{{ item.title }}</th><td data-label="Result">{{ m.measured_value(item) }}</td><td data-label="How it was scored">{{ item.source }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<div data-fact>
+{% for title, lines in sections %}
+<section><h2>{{ title }}</h2><ul class="text">{% for line in lines %}<li>{{ line }}</li>{% endfor %}</ul></section>
+{% endfor %}
+</div>
+
+<p><a class="button" href="/limits/figures">See every figure in the report</a></p>
+{% endblock %}
