@@ -1,9 +1,9 @@
 {
   "checked_on": "2026-12-25",
   "hosts": {
-    "api.ashbyhq.com": "blocked",
-    "api.lever.co": "blocked",
-    "boards-api.greenhouse.io": "blocked",
-    "cdn.playwright.dev": "blocked"
+    "api.ashbyhq.com": "reachable",
+    "api.lever.co": "reachable",
+    "boards-api.greenhouse.io": "reachable",
+    "cdn.playwright.dev": "reachable"
   }
 }
