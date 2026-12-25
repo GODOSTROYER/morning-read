@@ -1,16 +1,15 @@
-"""Rows of the report worked out on paper, on the small invented world of `_hand.py`.
+"""Rows of the report worked out on paper, on the small invented world of `_hand.py`."""
 
-Letters are jobs. With the judge's grades, `base` (threshold 0.3) sends
-
-    P0  a good (day 1), b bad (day 1), c good (day 2)
-    P1  f bad (day 1), o bad (day 3)
-    P2  q good (day 1), h good (day 5)
-    P3  nothing
-    P4  l good (day 1), m good and n uncertain (day 2)
-
-and the new rule drops c, f and h and adds d and e (bad), g, i and j (good) and k (uncertain).
-By code o is good, and l, n and k are bad.
-"""
+# Letters are jobs. With the judge's grades, `base` (threshold 0.3) sends
+#
+#     P0  a good (day 1), b bad (day 1), c good (day 2)
+#     P1  f bad (day 1), o bad (day 3)
+#     P2  q good (day 1), h good (day 5)
+#     P3  nothing
+#     P4  l good (day 1), m good and n uncertain (day 2)
+#
+# and the new rule drops c, f and h and adds d and e (bad), g, i and j (good) and k (uncertain).
+# By code o is good, and l, n and k are bad.
 
 from __future__ import annotations
 
@@ -257,14 +256,13 @@ def test_violations_are_counted_among_the_jobs_sent() -> None:
 
 
 def test_mornings_with_nothing_although_a_good_job_was_open() -> None:
-    """Every job is open all week. A good job that was sent before is not missed any more.
-
-    Sending all: P1 has an empty day 2 with o still to come, P2 days 2 and 4 with h to come, and
-    P3 days 2 to 4 with i and j, which are never offered. P0 is empty on days 3 to 5 and P4 on
-    day 5, after everything good for them was sent: that is no miss.
-    The gate: P1 days 2, 4 and 5, P2 days 2 to 4, P3 all five, P4 days 3 to 5. Only on day 4 of
-    P4 were good jobs, s and v, on the slate and held.
-    """
+    # Every job is open all week. A good job that was sent before is not missed any more.
+    #
+    # Sending all: P1 has an empty day 2 with o still to come, P2 days 2 and 4 with h to come, and
+    # P3 days 2 to 4 with i and j, which are never offered. P0 is empty on days 3 to 5 and P4 on
+    # day 5, after everything good for them was sent: that is no miss.
+    # The gate: P1 days 2, 4 and 5, P2 days 2 to 4, P3 all five, P4 days 3 to 5. Only on day 4 of
+    # P4 were good jobs, s and v, on the slate and held.
     check(
         {
             "send_all.false_silence": 6 / MORNINGS,

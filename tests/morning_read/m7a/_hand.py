@@ -3,12 +3,12 @@
 EVERYTHING HERE IS SYNTHETIC: the people, the postings, the judge's answers and the grades.
 
 Five people are reported on, `P0` to `P4`, and 39 set the threshold. What is on each slate, its
-risk and its search similarity are written down below instead of being computed, so a test can say
-what the report must hold. Everything after the slates is the real code.
-
-`BASE` and `NEW` are the two slates. A job is sent when its risk is at most the threshold, which
-is 0.3 at the stated risk of 10%.
+risk and its similarity are written down below, so a test can say what the report must
+hold. Everything after the slates is the real code.
 """
+
+# `BASE` and `NEW` are the two slates. A job is sent when its risk is at most the threshold, which
+# is 0.3 at the stated risk of 10%.
 
 from __future__ import annotations
 
@@ -93,14 +93,12 @@ SPARE: Final = ("p1", "p2", "p3", "p4")
 
 
 def _calibration() -> list[Place]:
-    """Bad jobs only, one a morning at most, all of one employer in the first half.
-
-    Mornings with a bad job, by risk:   0.1025  0.2025  0.3025  0.4025  0.5025  0.6025
-      all five mornings, added up            4      14      24      34      54      94
-      mornings 1 to 3 alone                  1       4       7      11      21      41
-    A stated risk of A allows 5 * (40 A - 1) mornings: 5, 15, 25, 35 and 55 for 5, 10, 15, 20 and
-    30%. The thresholds are 0.2, 0.3, 0.4, 0.5 and 0.6. On three mornings, 10% allows 9: 0.4.
-    """
+    """Bad jobs only, one a morning at most, all of one employer in the first half."""
+    # Mornings with a bad job, by risk:   0.1025  0.2025  0.3025  0.4025  0.5025  0.6025
+    #   all five mornings, added up            4      14      24      34      54      94
+    #   mornings 1 to 3 alone                  1       4       7      11      21      41
+    # A stated risk of A allows 5 * (40 A - 1) mornings: 5, 15, 25, 35 and 55 for 5, 10, 15, 20 and
+    # 30%. The thresholds are 0.2, 0.3, 0.4, 0.5 and 0.6. On three mornings, 10% allows 9: 0.4.
     early, late, found = 0, 0, []
     for level, (first, rest) in enumerate(((1, 3), (3, 7), (3, 7), (4, 6), (10, 10), (20, 20)), 1):
         risk, similar = level / 10 + 0.0025, 1 - level / 10
