@@ -450,6 +450,13 @@ as the audit's; they were removed. No code, test or result depended on the first
   its earlier row, or has none. Without the file every opening is as captured.
   `mornings.refetch_status` reads it, since the web may not import `corpus`, which reaches
   `capture`. No status file exists yet, because the capture is from today.
+- **2026-12-25. `mr corpus-verify --texts`** recomputes the content hash of every frozen opening
+  from its two files under `data/raw/text/` and `data/raw/structured/`, and lists those that are
+  missing or altered. An altered one fails the command; a missing one fails it only with
+  `--require-all`. Both files count, since the hash covers both, and `mr fields build` reads
+  both. Without an option the command is unchanged and needs no raw text.
+- **2026-12-25. After `mr remove`** the command points to "After a removal" in `docs/HANDOVER.md`,
+  because `make report` stops once a scored input has changed.
 - **2026-12-25. A short page** holds fewer postings than it says (Greenhouse gives a total), or
   fewer than half of what the board listed at its last complete poll. Lever is read until an
   empty page. A board that really loses more than half its openings at once therefore closes

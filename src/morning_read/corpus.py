@@ -31,6 +31,7 @@ from morning_read.capture import (
     read_removals,
     read_snapshot,
     read_snapshots,
+    stored_hash,
     without_removed,
     write_file,
 )
@@ -320,6 +321,24 @@ def verify(settings: Settings) -> Verified:
         if not pool:
             found.problems.append(f"morning {number} has no opening")
     return found
+
+
+@dataclass(frozen=True)
+class Texts:
+    """Frozen openings by whether this disk holds the text and fields they were built from."""
+
+    matching: tuple[str, ...]
+    missing: tuple[str, ...]
+    altered: tuple[str, ...]
+
+
+def check_texts(settings: Settings) -> Texts:
+    groups: dict[str, list[str]] = {"matching": [], "missing": [], "altered": []}
+    for row in read_openings(settings):
+        held = stored_hash(row.content_hash, settings)
+        same = "matching" if held == row.content_hash else "altered"
+        groups["missing" if held is None else same].append(row.opening_id)
+    return Texts(**{name: tuple(ids) for name, ids in groups.items()})
 
 
 def _check_rows(found: Verified, rows: list[Opening], lock: CorpusLock, removed: set[str]) -> None:

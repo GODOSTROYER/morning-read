@@ -213,7 +213,10 @@ def _content(posting: RawPosting) -> tuple[str, dict[str, Any]]:
 
 def content_hash(posting: RawPosting) -> str:
     """SHA-256 of one version of a posting. No date or change time is part of it."""
-    text, about = _content(posting)
+    return _version_hash(*_content(posting))
+
+
+def _version_hash(text: str, about: object) -> str:
     return f"sha256:{_sha(dump_json({'text': text, 'about': about}))}"
 
 
@@ -233,6 +236,20 @@ def raw_structured(content_hash: str, settings: Settings) -> dict[str, Any] | No
     """`title`, `location_text` and every structured ATS field of a version, or None."""
     _, path = raw_paths(settings, content_hash)
     return cast(dict[str, Any], json.loads(path.read_text("utf-8"))) if path.is_file() else None
+
+
+def stored_hash(content_hash: str, settings: Settings) -> str | None:
+    """The hash of what this disk holds under a content hash. None if either file is missing.
+
+    Any other value than `content_hash` means that the files are not as they were captured.
+    """
+    if not all(path.is_file() for path in raw_paths(settings, content_hash)):
+        return None
+    try:
+        text, about = raw_text(content_hash, settings), raw_structured(content_hash, settings)
+        return _version_hash(text or "", about)
+    except ValueError:  # not UTF-8, or not JSON
+        return ""
 
 
 def _store(settings: Settings, posting: RawPosting) -> str:

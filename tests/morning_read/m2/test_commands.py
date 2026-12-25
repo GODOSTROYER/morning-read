@@ -53,7 +53,10 @@ def test_verify_lock_and_remove(root: Path) -> None:
     assert "corpus-verify: passed" in run("corpus-verify")
     assert "nothing new" in run("corpus-lock")
     gone = opening(7).opening_id
-    assert "make report" in run("remove", "--opening", gone, "--date", "2027-01-10")
+    output = run("remove", "--opening", gone, "--date", "2027-01-10")
+    # `make report` stops once a scored input has changed, so the steps are in the handover.
+    assert "'After a removal' in docs/HANDOVER.md" in output
+    assert "make report" not in output + run("remove", "--help")
     assert [r.opening_id for r in corpus.read_removals(settings)] == [gone]
     assert "corpus-verify: passed" in run("corpus-verify")
     assert "not in the corpus" in run("remove", "--opening", gone, code=2)

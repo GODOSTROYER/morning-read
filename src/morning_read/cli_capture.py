@@ -89,10 +89,30 @@ def refetch_command(date: DateOption = None) -> None:
 
 
 @app.command("corpus-verify")
-def corpus_verify_command() -> None:
+def corpus_verify_command(
+    texts: Annotated[
+        bool, typer.Option("--texts", help="Also check the raw texts on this disk.")
+    ] = False,
+    require_all: Annotated[
+        bool, typer.Option("--require-all", help="As --texts, and fail if a text is missing.")
+    ] = False,
+) -> None:
     """Check data/frozen/ against its lock and the floors of docs/DATA.md section 3."""
+    settings = load_settings()
     with explained():
-        found = corpus.verify(load_settings())
+        found = corpus.verify(settings)
+        if texts or require_all:
+            held = corpus.check_texts(settings)
+            for state in ("missing", "altered"):
+                found.notes += [f"{state}: {opening_id}" for opening_id in getattr(held, state)]
+            found.notes.append(
+                f"raw texts: {len(held.matching)} match, {len(held.missing)} missing, "
+                f"{len(held.altered)} altered"
+            )
+            if held.altered:
+                found.problems.append("a raw text is not the one the corpus was built from")
+            if held.missing and require_all:
+                found.problems.append("a raw text is missing")
     for line in (*found.notes, *(f"problem: {problem}" for problem in found.problems)):
         typer.echo(line)
     typer.echo("corpus-verify: FAILED" if found.problems else "corpus-verify: passed")
@@ -123,7 +143,7 @@ def remove_command(
     opening: Annotated[str, typer.Option("--opening", help="The opening id.")],
     date: DateOption = None,
 ) -> None:
-    """Delete an opening and its spans at its employer's request. Then run `make report`."""
+    """Delete an opening and its spans at its employer's request. See docs/HANDOVER.md."""
     with explained():
         done = corpus.remove(load_settings(), opening, _date(date))
     for path in done.changed:
@@ -131,4 +151,4 @@ def remove_command(
     for path in done.left_in:
         remedy = "run `mr build-db` again" if path.startswith("data/build/") else "rebuild it"
         typer.echo(f"still names it, {remedy}: {path}")
-    typer.echo(f"removed {opening}. Now run `mr build-db` and `make report`.")
+    typer.echo(f"removed {opening}. Now follow 'After a removal' in docs/HANDOVER.md.")
