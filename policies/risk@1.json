@@ -1,0 +1,61 @@
+{
+  "name": "risk@1",
+  "intercept": 0.2589799076,
+  "features": {
+    "exp_shortfall_years": {
+      "weight": 0.0780007047,
+      "mean": 0.0333333333,
+      "scale": 0.1554252001
+    },
+    "exp_over_years": {
+      "weight": 1.6477882836,
+      "mean": 0.6321171918,
+      "scale": 2.4911744708
+    },
+    "n_unknown": {
+      "weight": 0.4294137684,
+      "mean": 1.762299613,
+      "scale": 0.9812472838
+    },
+    "unknown_pay": {
+      "weight": -0.2107610048,
+      "mean": 0.6500829187,
+      "scale": 0.4769435161
+    },
+    "unknown_work_mode": {
+      "weight": -0.1182425287,
+      "mean": 0.226644555,
+      "scale": 0.4186607227
+    },
+    "unknown_experience": {
+      "weight": -0.173533522,
+      "mean": 0.3250414594,
+      "scale": 0.4683903384
+    },
+    "skill_overlap": {
+      "weight": -0.62408687,
+      "mean": 0.0932696227,
+      "scale": 0.0922344307
+    },
+    "bm25_percentile": {
+      "weight": -0.0891923984,
+      "mean": 0.7583135908,
+      "scale": 0.1991591677
+    },
+    "family_is_first_choice": {
+      "weight": 0.0,
+      "mean": 1.0,
+      "scale": 1.0
+    },
+    "posting_age_days": {
+      "weight": 0.005729048,
+      "mean": 56.5129906025,
+      "scale": 31.3656721082
+    },
+    "readers_disagree": {
+      "weight": -0.0871979899,
+      "mean": 0.1282476506,
+      "scale": 0.3343653552
+    }
+  }
+}
