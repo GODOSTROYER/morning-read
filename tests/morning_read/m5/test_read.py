@@ -7,6 +7,7 @@ import pytest
 
 from evals import score_prefs
 from evals.make_people import load_companies
+from evals.panel_use import NO_POLICY, PANEL_USE
 from morning_read.config import Settings, load_settings
 from morning_read.model_client import (
     TASKS,
@@ -15,11 +16,12 @@ from morning_read.model_client import (
     FixtureStore,
     fixture_key,
     make_client,
+    read_jsonl,
 )
 from morning_read.packs import to_stored
 from morning_read.prefs.read import PrefReader, message_refs, person_refs, prefs_text
 from morning_read.prefs.rules import Tidy
-from morning_read.schemas import ReadMessageAnswer, ReadPersonAnswer
+from morning_read.schemas import PanelUse, ReadMessageAnswer, ReadPersonAnswer
 from morning_read.text import Cities
 
 SETTINGS = load_settings()
@@ -132,14 +134,17 @@ def test_modules_import_only_what_the_table_allows() -> None:
 
 def test_the_preference_report_is_written_against_sealed_cards() -> None:
     path = score_prefs.output_path(SETTINGS)
-    if not path.exists():
-        pytest.skip("reports/prefs.json does not exist yet: readings not recorded")
     report = score_prefs.build(SETTINGS)
     assert path.read_text("utf-8") == score_prefs.to_json(report)
-    assert report["people"] == 240 and report["messages"] == 40
+    assert (report["people"], report["cue_texts"], report["messages"]) == (240, 80, 40)
+    uses = [PanelUse.model_validate(row) for row in read_jsonl(SETTINGS.root / PANEL_USE)]
+    assert any(use.policy == NO_POLICY and use.label_source == "code" for use in uses)
     ids = {row["id"] for row in report["metrics"]}
     for reader_name in ("recorded", "rules"):
         for name in ("home_city", "pay_floor_lpa", "people_losing_a_limit_silently"):
             assert f"{reader_name}_prefs.{name}" in ids
+            for split in score_prefs.SPLITS:
+                assert f"{reader_name}_prefs.{split}.{name}" in ids
+        assert f"{reader_name}_cues.changed" in ids
         for kind in ("all", "clear_change", "not_a_change"):
             assert f"{reader_name}_messages.{kind}.action" in ids

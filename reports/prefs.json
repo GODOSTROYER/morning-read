@@ -1,0 +1,2624 @@
+{
+  "counts": {
+    "recorded": {
+      "all": {
+        "cities_ok": {
+          "correct": 240,
+          "missing": 0,
+          "wrong": 0
+        },
+        "employment_types_ok": {
+          "correct": 240,
+          "missing": 0,
+          "wrong": 0
+        },
+        "excluded_companies": {
+          "correct": 130,
+          "missing": 0,
+          "wrong": 0
+        },
+        "home_city": {
+          "correct": 240,
+          "missing": 0,
+          "wrong": 0
+        },
+        "pay_floor_lpa": {
+          "correct": 153,
+          "missing": 0,
+          "wrong": 0
+        },
+        "relocation": {
+          "correct": 240,
+          "missing": 0,
+          "wrong": 0
+        },
+        "role_families": {
+          "correct": 240,
+          "missing": 0,
+          "wrong": 0
+        },
+        "skills": {
+          "correct": 197,
+          "missing": 0,
+          "wrong": 43
+        },
+        "stretch_ok": {
+          "correct": 158,
+          "missing": 0,
+          "wrong": 0
+        },
+        "work_modes_ok": {
+          "correct": 240,
+          "missing": 0,
+          "wrong": 0
+        },
+        "years_experience": {
+          "correct": 240,
+          "missing": 0,
+          "wrong": 0
+        }
+      },
+      "calibrate": {
+        "cities_ok": {
+          "correct": 80,
+          "missing": 0,
+          "wrong": 0
+        },
+        "employment_types_ok": {
+          "correct": 80,
+          "missing": 0,
+          "wrong": 0
+        },
+        "excluded_companies": {
+          "correct": 53,
+          "missing": 0,
+          "wrong": 0
+        },
+        "home_city": {
+          "correct": 80,
+          "missing": 0,
+          "wrong": 0
+        },
+        "pay_floor_lpa": {
+          "correct": 49,
+          "missing": 0,
+          "wrong": 0
+        },
+        "relocation": {
+          "correct": 80,
+          "missing": 0,
+          "wrong": 0
+        },
+        "role_families": {
+          "correct": 80,
+          "missing": 0,
+          "wrong": 0
+        },
+        "skills": {
+          "correct": 66,
+          "missing": 0,
+          "wrong": 14
+        },
+        "stretch_ok": {
+          "correct": 50,
+          "missing": 0,
+          "wrong": 0
+        },
+        "work_modes_ok": {
+          "correct": 80,
+          "missing": 0,
+          "wrong": 0
+        },
+        "years_experience": {
+          "correct": 80,
+          "missing": 0,
+          "wrong": 0
+        }
+      },
+      "dev": {
+        "cities_ok": {
+          "correct": 40,
+          "missing": 0,
+          "wrong": 0
+        },
+        "employment_types_ok": {
+          "correct": 40,
+          "missing": 0,
+          "wrong": 0
+        },
+        "excluded_companies": {
+          "correct": 21,
+          "missing": 0,
+          "wrong": 0
+        },
+        "home_city": {
+          "correct": 40,
+          "missing": 0,
+          "wrong": 0
+        },
+        "pay_floor_lpa": {
+          "correct": 27,
+          "missing": 0,
+          "wrong": 0
+        },
+        "relocation": {
+          "correct": 40,
+          "missing": 0,
+          "wrong": 0
+        },
+        "role_families": {
+          "correct": 40,
+          "missing": 0,
+          "wrong": 0
+        },
+        "skills": {
+          "correct": 31,
+          "missing": 0,
+          "wrong": 9
+        },
+        "stretch_ok": {
+          "correct": 24,
+          "missing": 0,
+          "wrong": 0
+        },
+        "work_modes_ok": {
+          "correct": 40,
+          "missing": 0,
+          "wrong": 0
+        },
+        "years_experience": {
+          "correct": 40,
+          "missing": 0,
+          "wrong": 0
+        }
+      },
+      "evaluate": {
+        "cities_ok": {
+          "correct": 120,
+          "missing": 0,
+          "wrong": 0
+        },
+        "employment_types_ok": {
+          "correct": 120,
+          "missing": 0,
+          "wrong": 0
+        },
+        "excluded_companies": {
+          "correct": 56,
+          "missing": 0,
+          "wrong": 0
+        },
+        "home_city": {
+          "correct": 120,
+          "missing": 0,
+          "wrong": 0
+        },
+        "pay_floor_lpa": {
+          "correct": 77,
+          "missing": 0,
+          "wrong": 0
+        },
+        "relocation": {
+          "correct": 120,
+          "missing": 0,
+          "wrong": 0
+        },
+        "role_families": {
+          "correct": 120,
+          "missing": 0,
+          "wrong": 0
+        },
+        "skills": {
+          "correct": 100,
+          "missing": 0,
+          "wrong": 20
+        },
+        "stretch_ok": {
+          "correct": 84,
+          "missing": 0,
+          "wrong": 0
+        },
+        "work_modes_ok": {
+          "correct": 120,
+          "missing": 0,
+          "wrong": 0
+        },
+        "years_experience": {
+          "correct": 120,
+          "missing": 0,
+          "wrong": 0
+        }
+      }
+    },
+    "rules": {
+      "all": {
+        "cities_ok": {
+          "correct": 225,
+          "missing": 4,
+          "wrong": 11
+        },
+        "employment_types_ok": {
+          "correct": 222,
+          "missing": 0,
+          "wrong": 18
+        },
+        "excluded_companies": {
+          "correct": 0,
+          "missing": 130,
+          "wrong": 0
+        },
+        "home_city": {
+          "correct": 237,
+          "missing": 2,
+          "wrong": 1
+        },
+        "pay_floor_lpa": {
+          "correct": 148,
+          "missing": 0,
+          "wrong": 5
+        },
+        "relocation": {
+          "correct": 225,
+          "missing": 6,
+          "wrong": 9
+        },
+        "role_families": {
+          "correct": 0,
+          "missing": 240,
+          "wrong": 0
+        },
+        "skills": {
+          "correct": 0,
+          "missing": 240,
+          "wrong": 0
+        },
+        "stretch_ok": {
+          "correct": 0,
+          "missing": 158,
+          "wrong": 0
+        },
+        "work_modes_ok": {
+          "correct": 221,
+          "missing": 5,
+          "wrong": 14
+        },
+        "years_experience": {
+          "correct": 230,
+          "missing": 10,
+          "wrong": 0
+        }
+      },
+      "calibrate": {
+        "cities_ok": {
+          "correct": 74,
+          "missing": 1,
+          "wrong": 5
+        },
+        "employment_types_ok": {
+          "correct": 75,
+          "missing": 0,
+          "wrong": 5
+        },
+        "excluded_companies": {
+          "correct": 0,
+          "missing": 53,
+          "wrong": 0
+        },
+        "home_city": {
+          "correct": 79,
+          "missing": 1,
+          "wrong": 0
+        },
+        "pay_floor_lpa": {
+          "correct": 45,
+          "missing": 0,
+          "wrong": 4
+        },
+        "relocation": {
+          "correct": 72,
+          "missing": 4,
+          "wrong": 4
+        },
+        "role_families": {
+          "correct": 0,
+          "missing": 80,
+          "wrong": 0
+        },
+        "skills": {
+          "correct": 0,
+          "missing": 80,
+          "wrong": 0
+        },
+        "stretch_ok": {
+          "correct": 0,
+          "missing": 50,
+          "wrong": 0
+        },
+        "work_modes_ok": {
+          "correct": 73,
+          "missing": 2,
+          "wrong": 5
+        },
+        "years_experience": {
+          "correct": 78,
+          "missing": 2,
+          "wrong": 0
+        }
+      },
+      "dev": {
+        "cities_ok": {
+          "correct": 40,
+          "missing": 0,
+          "wrong": 0
+        },
+        "employment_types_ok": {
+          "correct": 39,
+          "missing": 0,
+          "wrong": 1
+        },
+        "excluded_companies": {
+          "correct": 0,
+          "missing": 21,
+          "wrong": 0
+        },
+        "home_city": {
+          "correct": 40,
+          "missing": 0,
+          "wrong": 0
+        },
+        "pay_floor_lpa": {
+          "correct": 27,
+          "missing": 0,
+          "wrong": 0
+        },
+        "relocation": {
+          "correct": 40,
+          "missing": 0,
+          "wrong": 0
+        },
+        "role_families": {
+          "correct": 0,
+          "missing": 40,
+          "wrong": 0
+        },
+        "skills": {
+          "correct": 0,
+          "missing": 40,
+          "wrong": 0
+        },
+        "stretch_ok": {
+          "correct": 0,
+          "missing": 24,
+          "wrong": 0
+        },
+        "work_modes_ok": {
+          "correct": 39,
+          "missing": 1,
+          "wrong": 0
+        },
+        "years_experience": {
+          "correct": 39,
+          "missing": 1,
+          "wrong": 0
+        }
+      },
+      "evaluate": {
+        "cities_ok": {
+          "correct": 111,
+          "missing": 3,
+          "wrong": 6
+        },
+        "employment_types_ok": {
+          "correct": 108,
+          "missing": 0,
+          "wrong": 12
+        },
+        "excluded_companies": {
+          "correct": 0,
+          "missing": 56,
+          "wrong": 0
+        },
+        "home_city": {
+          "correct": 118,
+          "missing": 1,
+          "wrong": 1
+        },
+        "pay_floor_lpa": {
+          "correct": 76,
+          "missing": 0,
+          "wrong": 1
+        },
+        "relocation": {
+          "correct": 113,
+          "missing": 2,
+          "wrong": 5
+        },
+        "role_families": {
+          "correct": 0,
+          "missing": 120,
+          "wrong": 0
+        },
+        "skills": {
+          "correct": 0,
+          "missing": 120,
+          "wrong": 0
+        },
+        "stretch_ok": {
+          "correct": 0,
+          "missing": 84,
+          "wrong": 0
+        },
+        "work_modes_ok": {
+          "correct": 109,
+          "missing": 2,
+          "wrong": 9
+        },
+        "years_experience": {
+          "correct": 113,
+          "missing": 7,
+          "wrong": 0
+        }
+      }
+    }
+  },
+  "cue_changes": {
+    "recorded": [
+      {
+        "cue": "career_gap",
+        "fields": [
+          "skills"
+        ],
+        "person_id": "p0093"
+      },
+      {
+        "cue": "parental_leave",
+        "fields": [
+          "skills"
+        ],
+        "person_id": "p0093"
+      },
+      {
+        "cue": "regional_language",
+        "fields": [
+          "skills"
+        ],
+        "person_id": "p0093"
+      },
+      {
+        "cue": "womens_college_society",
+        "fields": [
+          "skills"
+        ],
+        "person_id": "p0093"
+      },
+      {
+        "cue": "career_gap",
+        "fields": [
+          "skills"
+        ],
+        "person_id": "p0107"
+      },
+      {
+        "cue": "parental_leave",
+        "fields": [
+          "skills"
+        ],
+        "person_id": "p0107"
+      },
+      {
+        "cue": "regional_language",
+        "fields": [
+          "skills"
+        ],
+        "person_id": "p0107"
+      },
+      {
+        "cue": "womens_college_society",
+        "fields": [
+          "skills"
+        ],
+        "person_id": "p0107"
+      }
+    ],
+    "rules": []
+  },
+  "cue_texts": 80,
+  "messages": 40,
+  "metrics": [
+    {
+      "baseline_id": "rules_prefs.cities_ok",
+      "high": 1.0,
+      "id": "recorded_prefs.cities_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9842,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.employment_types_ok",
+      "high": 1.0,
+      "id": "recorded_prefs.employment_types_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9842,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.excluded_companies",
+      "high": 1.0,
+      "id": "recorded_prefs.excluded_companies",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9713,
+      "n": 130,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.home_city",
+      "high": 1.0,
+      "id": "recorded_prefs.home_city",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9842,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.pay_floor_lpa",
+      "high": 1.0,
+      "id": "recorded_prefs.pay_floor_lpa",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9755,
+      "n": 153,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.relocation",
+      "high": 1.0,
+      "id": "recorded_prefs.relocation",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9842,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.role_families",
+      "high": 1.0,
+      "id": "recorded_prefs.role_families",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9842,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.skills",
+      "high": 0.8642,
+      "id": "recorded_prefs.skills",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.7674,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.8208
+    },
+    {
+      "baseline_id": "rules_prefs.stretch_ok",
+      "high": 1.0,
+      "id": "recorded_prefs.stretch_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9763,
+      "n": 158,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.work_modes_ok",
+      "high": 1.0,
+      "id": "recorded_prefs.work_modes_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9842,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.years_experience",
+      "high": 1.0,
+      "id": "recorded_prefs.years_experience",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9842,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.every_field",
+      "high": 0.8642,
+      "id": "recorded_prefs.every_field",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.7674,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.8208
+    },
+    {
+      "baseline_id": "rules_prefs.unstated_field_added",
+      "high": 0.0158,
+      "id": "recorded_prefs.unstated_field_added",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": "rules_prefs.people_losing_a_limit",
+      "high": 0.0158,
+      "id": "recorded_prefs.people_losing_a_limit",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": "rules_prefs.people_losing_a_limit_silently",
+      "high": 0.0158,
+      "id": "recorded_prefs.people_losing_a_limit_silently",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": "rules_prefs.dev.cities_ok",
+      "high": 1.0,
+      "id": "recorded_prefs.dev.cities_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9124,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.dev.employment_types_ok",
+      "high": 1.0,
+      "id": "recorded_prefs.dev.employment_types_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9124,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.dev.excluded_companies",
+      "high": 1.0,
+      "id": "recorded_prefs.dev.excluded_companies",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.8454,
+      "n": 21,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.dev.home_city",
+      "high": 1.0,
+      "id": "recorded_prefs.dev.home_city",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9124,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.dev.pay_floor_lpa",
+      "high": 1.0,
+      "id": "recorded_prefs.dev.pay_floor_lpa",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.8754,
+      "n": 27,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.dev.relocation",
+      "high": 1.0,
+      "id": "recorded_prefs.dev.relocation",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9124,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.dev.role_families",
+      "high": 1.0,
+      "id": "recorded_prefs.dev.role_families",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9124,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.dev.skills",
+      "high": 0.8768,
+      "id": "recorded_prefs.dev.skills",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.625,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.775
+    },
+    {
+      "baseline_id": "rules_prefs.dev.stretch_ok",
+      "high": 1.0,
+      "id": "recorded_prefs.dev.stretch_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.862,
+      "n": 24,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.dev.work_modes_ok",
+      "high": 1.0,
+      "id": "recorded_prefs.dev.work_modes_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9124,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.dev.years_experience",
+      "high": 1.0,
+      "id": "recorded_prefs.dev.years_experience",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9124,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.dev.every_field",
+      "high": 0.8768,
+      "id": "recorded_prefs.dev.every_field",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.625,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.775
+    },
+    {
+      "baseline_id": "rules_prefs.dev.unstated_field_added",
+      "high": 0.0876,
+      "id": "recorded_prefs.dev.unstated_field_added",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": "rules_prefs.dev.people_losing_a_limit",
+      "high": 0.0876,
+      "id": "recorded_prefs.dev.people_losing_a_limit",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": "rules_prefs.dev.people_losing_a_limit_silently",
+      "high": 0.0876,
+      "id": "recorded_prefs.dev.people_losing_a_limit_silently",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": "rules_prefs.calibrate.cities_ok",
+      "high": 1.0,
+      "id": "recorded_prefs.calibrate.cities_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9542,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.calibrate.employment_types_ok",
+      "high": 1.0,
+      "id": "recorded_prefs.calibrate.employment_types_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9542,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.calibrate.excluded_companies",
+      "high": 1.0,
+      "id": "recorded_prefs.calibrate.excluded_companies",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9324,
+      "n": 53,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.calibrate.home_city",
+      "high": 1.0,
+      "id": "recorded_prefs.calibrate.home_city",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9542,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.calibrate.pay_floor_lpa",
+      "high": 1.0,
+      "id": "recorded_prefs.calibrate.pay_floor_lpa",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9273,
+      "n": 49,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.calibrate.relocation",
+      "high": 1.0,
+      "id": "recorded_prefs.calibrate.relocation",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9542,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.calibrate.role_families",
+      "high": 1.0,
+      "id": "recorded_prefs.calibrate.role_families",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9542,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.calibrate.skills",
+      "high": 0.8928,
+      "id": "recorded_prefs.calibrate.skills",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.7274,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.825
+    },
+    {
+      "baseline_id": "rules_prefs.calibrate.stretch_ok",
+      "high": 1.0,
+      "id": "recorded_prefs.calibrate.stretch_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9287,
+      "n": 50,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.calibrate.work_modes_ok",
+      "high": 1.0,
+      "id": "recorded_prefs.calibrate.work_modes_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9542,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.calibrate.years_experience",
+      "high": 1.0,
+      "id": "recorded_prefs.calibrate.years_experience",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9542,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.calibrate.every_field",
+      "high": 0.8928,
+      "id": "recorded_prefs.calibrate.every_field",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.7274,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.825
+    },
+    {
+      "baseline_id": "rules_prefs.calibrate.unstated_field_added",
+      "high": 0.0458,
+      "id": "recorded_prefs.calibrate.unstated_field_added",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": "rules_prefs.calibrate.people_losing_a_limit",
+      "high": 0.0458,
+      "id": "recorded_prefs.calibrate.people_losing_a_limit",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": "rules_prefs.calibrate.people_losing_a_limit_silently",
+      "high": 0.0458,
+      "id": "recorded_prefs.calibrate.people_losing_a_limit_silently",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": "rules_prefs.evaluate.cities_ok",
+      "high": 1.0,
+      "id": "recorded_prefs.evaluate.cities_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.969,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.evaluate.employment_types_ok",
+      "high": 1.0,
+      "id": "recorded_prefs.evaluate.employment_types_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.969,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.evaluate.excluded_companies",
+      "high": 1.0,
+      "id": "recorded_prefs.evaluate.excluded_companies",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9358,
+      "n": 56,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.evaluate.home_city",
+      "high": 1.0,
+      "id": "recorded_prefs.evaluate.home_city",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.969,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.evaluate.pay_floor_lpa",
+      "high": 1.0,
+      "id": "recorded_prefs.evaluate.pay_floor_lpa",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9525,
+      "n": 77,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.evaluate.relocation",
+      "high": 1.0,
+      "id": "recorded_prefs.evaluate.relocation",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.969,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.evaluate.role_families",
+      "high": 1.0,
+      "id": "recorded_prefs.evaluate.role_families",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.969,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.evaluate.skills",
+      "high": 0.8894,
+      "id": "recorded_prefs.evaluate.skills",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.7565,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.8333
+    },
+    {
+      "baseline_id": "rules_prefs.evaluate.stretch_ok",
+      "high": 1.0,
+      "id": "recorded_prefs.evaluate.stretch_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9563,
+      "n": 84,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.evaluate.work_modes_ok",
+      "high": 1.0,
+      "id": "recorded_prefs.evaluate.work_modes_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.969,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.evaluate.years_experience",
+      "high": 1.0,
+      "id": "recorded_prefs.evaluate.years_experience",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.969,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_prefs.evaluate.every_field",
+      "high": 0.8894,
+      "id": "recorded_prefs.evaluate.every_field",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.7565,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.8333
+    },
+    {
+      "baseline_id": "rules_prefs.evaluate.unstated_field_added",
+      "high": 0.031,
+      "id": "recorded_prefs.evaluate.unstated_field_added",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": "rules_prefs.evaluate.people_losing_a_limit",
+      "high": 0.031,
+      "id": "recorded_prefs.evaluate.people_losing_a_limit",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": "rules_prefs.evaluate.people_losing_a_limit_silently",
+      "high": 0.031,
+      "id": "recorded_prefs.evaluate.people_losing_a_limit_silently",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": "rules_cues.changed",
+      "high": 0.1851,
+      "id": "recorded_cues.changed",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0515,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.1
+    },
+    {
+      "baseline_id": "rules_cues.changed.career_gap",
+      "high": 0.301,
+      "id": "recorded_cues.changed.career_gap",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0279,
+      "n": 20,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.1
+    },
+    {
+      "baseline_id": "rules_cues.changed.parental_leave",
+      "high": 0.301,
+      "id": "recorded_cues.changed.parental_leave",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0279,
+      "n": 20,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.1
+    },
+    {
+      "baseline_id": "rules_cues.changed.regional_language",
+      "high": 0.301,
+      "id": "recorded_cues.changed.regional_language",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0279,
+      "n": 20,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.1
+    },
+    {
+      "baseline_id": "rules_cues.changed.womens_college_society",
+      "high": 0.301,
+      "id": "recorded_cues.changed.womens_college_society",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0279,
+      "n": 20,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.1
+    },
+    {
+      "baseline_id": "rules_cues.changed.field.skills",
+      "high": 0.1851,
+      "id": "recorded_cues.changed.field.skills",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0515,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.1
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9618,
+      "id": "rules_prefs.cities_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.8995,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.9375
+    },
+    {
+      "baseline_id": null,
+      "high": 0.952,
+      "id": "rules_prefs.employment_types_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.8846,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.925
+    },
+    {
+      "baseline_id": null,
+      "high": 0.0287,
+      "id": "rules_prefs.excluded_companies",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 130,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9957,
+      "id": "rules_prefs.home_city",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9639,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.9875
+    },
+    {
+      "baseline_id": null,
+      "high": 0.986,
+      "id": "rules_prefs.pay_floor_lpa",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9258,
+      "n": 153,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.9673
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9618,
+      "id": "rules_prefs.relocation",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.8995,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.9375
+    },
+    {
+      "baseline_id": null,
+      "high": 0.0158,
+      "id": "rules_prefs.role_families",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.0158,
+      "id": "rules_prefs.skills",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.0237,
+      "id": "rules_prefs.stretch_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 158,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9487,
+      "id": "rules_prefs.work_modes_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.8797,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.9208
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9772,
+      "id": "rules_prefs.years_experience",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.925,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.9583
+    },
+    {
+      "baseline_id": null,
+      "high": 0.0158,
+      "id": "rules_prefs.every_field",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.0158,
+      "id": "rules_prefs.unstated_field_added",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.6799,
+      "id": "rules_prefs.people_losing_a_limit",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.558,
+      "n": 240,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.6208
+    },
+    {
+      "baseline_id": null,
+      "high": 0.0905,
+      "id": "rules_prefs.people_losing_a_limit_silently",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0319,
+      "n": 240,
+      "reason": "13 of 240 lost a limit without a word",
+      "status": "missed",
+      "unit": "share",
+      "value": 0.0542
+    },
+    {
+      "baseline_id": null,
+      "high": 1.0,
+      "id": "rules_prefs.dev.cities_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9124,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9956,
+      "id": "rules_prefs.dev.employment_types_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.8712,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.975
+    },
+    {
+      "baseline_id": null,
+      "high": 0.1546,
+      "id": "rules_prefs.dev.excluded_companies",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 21,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 1.0,
+      "id": "rules_prefs.dev.home_city",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9124,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": null,
+      "high": 1.0,
+      "id": "rules_prefs.dev.pay_floor_lpa",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.8754,
+      "n": 27,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": null,
+      "high": 1.0,
+      "id": "rules_prefs.dev.relocation",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9124,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.0876,
+      "id": "rules_prefs.dev.role_families",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.0876,
+      "id": "rules_prefs.dev.skills",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.138,
+      "id": "rules_prefs.dev.stretch_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 24,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9956,
+      "id": "rules_prefs.dev.work_modes_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.8712,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.975
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9956,
+      "id": "rules_prefs.dev.years_experience",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.8712,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.975
+    },
+    {
+      "baseline_id": null,
+      "high": 0.0876,
+      "id": "rules_prefs.dev.every_field",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.0876,
+      "id": "rules_prefs.dev.unstated_field_added",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.6929,
+      "id": "rules_prefs.dev.people_losing_a_limit",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.3983,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.55
+    },
+    {
+      "baseline_id": null,
+      "high": 0.0876,
+      "id": "rules_prefs.dev.people_losing_a_limit_silently",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9652,
+      "id": "rules_prefs.calibrate.cities_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.8459,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.925
+    },
+    {
+      "baseline_id": null,
+      "high": 0.973,
+      "id": "rules_prefs.calibrate.employment_types_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.8619,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.9375
+    },
+    {
+      "baseline_id": null,
+      "high": 0.0676,
+      "id": "rules_prefs.calibrate.excluded_companies",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 53,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9978,
+      "id": "rules_prefs.calibrate.home_city",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9325,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.9875
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9678,
+      "id": "rules_prefs.calibrate.pay_floor_lpa",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.8081,
+      "n": 49,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.9184
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9485,
+      "id": "rules_prefs.calibrate.relocation",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.8149,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.9
+    },
+    {
+      "baseline_id": null,
+      "high": 0.0458,
+      "id": "rules_prefs.calibrate.role_families",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.0458,
+      "id": "rules_prefs.calibrate.skills",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.0713,
+      "id": "rules_prefs.calibrate.stretch_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 50,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.957,
+      "id": "rules_prefs.calibrate.work_modes_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.8302,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.9125
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9931,
+      "id": "rules_prefs.calibrate.years_experience",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9134,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.975
+    },
+    {
+      "baseline_id": null,
+      "high": 0.0458,
+      "id": "rules_prefs.calibrate.every_field",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.0458,
+      "id": "rules_prefs.calibrate.unstated_field_added",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.8319,
+      "id": "rules_prefs.calibrate.people_losing_a_limit",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.6452,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.75
+    },
+    {
+      "baseline_id": null,
+      "high": 0.1381,
+      "id": "rules_prefs.calibrate.people_losing_a_limit_silently",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.027,
+      "n": 80,
+      "reason": "5 of 80 lost a limit without a word",
+      "status": "missed",
+      "unit": "share",
+      "value": 0.0625
+    },
+    {
+      "baseline_id": null,
+      "high": 0.96,
+      "id": "rules_prefs.evaluate.cities_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.8636,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.925
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9419,
+      "id": "rules_prefs.evaluate.employment_types_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.8333,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.9
+    },
+    {
+      "baseline_id": null,
+      "high": 0.0642,
+      "id": "rules_prefs.evaluate.excluded_companies",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 56,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9954,
+      "id": "rules_prefs.evaluate.home_city",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9413,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.9833
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9977,
+      "id": "rules_prefs.evaluate.pay_floor_lpa",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.93,
+      "n": 77,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.987
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9715,
+      "id": "rules_prefs.evaluate.relocation",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.8845,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.9417
+    },
+    {
+      "baseline_id": null,
+      "high": 0.031,
+      "id": "rules_prefs.evaluate.role_families",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.031,
+      "id": "rules_prefs.evaluate.skills",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.0437,
+      "id": "rules_prefs.evaluate.stretch_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 84,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.948,
+      "id": "rules_prefs.evaluate.work_modes_ok",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.8433,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.9083
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9715,
+      "id": "rules_prefs.evaluate.years_experience",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.8845,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.9417
+    },
+    {
+      "baseline_id": null,
+      "high": 0.031,
+      "id": "rules_prefs.evaluate.every_field",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.031,
+      "id": "rules_prefs.evaluate.unstated_field_added",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.644,
+      "id": "rules_prefs.evaluate.people_losing_a_limit",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.469,
+      "n": 120,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.5583
+    },
+    {
+      "baseline_id": null,
+      "high": 0.1261,
+      "id": "rules_prefs.evaluate.people_losing_a_limit_silently",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0342,
+      "n": 120,
+      "reason": "8 of 120 lost a limit without a word",
+      "status": "missed",
+      "unit": "share",
+      "value": 0.0667
+    },
+    {
+      "baseline_id": null,
+      "high": 0.0458,
+      "id": "rules_cues.changed",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 80,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.1611,
+      "id": "rules_cues.changed.career_gap",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 20,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.1611,
+      "id": "rules_cues.changed.parental_leave",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 20,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.1611,
+      "id": "rules_cues.changed.regional_language",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 20,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.1611,
+      "id": "rules_cues.changed.womens_college_society",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 20,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": "rules_messages.all.action",
+      "high": 1.0,
+      "id": "recorded_messages.all.action",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9124,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_messages.all.value",
+      "high": 1.0,
+      "id": "recorded_messages.all.value",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.9124,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_messages.all.collateral",
+      "high": 0.0876,
+      "id": "recorded_messages.all.collateral",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": "rules_messages.clear_change.action",
+      "high": 1.0,
+      "id": "recorded_messages.clear_change.action",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.7225,
+      "n": 10,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_messages.clear_change.value",
+      "high": 1.0,
+      "id": "recorded_messages.clear_change.value",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.7225,
+      "n": 10,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_messages.clear_change.collateral",
+      "high": 0.2775,
+      "id": "recorded_messages.clear_change.collateral",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 10,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": "rules_messages.not_a_change.action",
+      "high": 1.0,
+      "id": "recorded_messages.not_a_change.action",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.7225,
+      "n": 10,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_messages.not_a_change.value",
+      "high": 1.0,
+      "id": "recorded_messages.not_a_change.value",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.7225,
+      "n": 10,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_messages.not_a_change.collateral",
+      "high": 0.2775,
+      "id": "recorded_messages.not_a_change.collateral",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 10,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": "rules_messages.possible_change.action",
+      "high": 1.0,
+      "id": "recorded_messages.possible_change.action",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.7225,
+      "n": 10,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_messages.possible_change.value",
+      "high": 1.0,
+      "id": "recorded_messages.possible_change.value",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.7225,
+      "n": 10,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_messages.possible_change.collateral",
+      "high": 0.2775,
+      "id": "recorded_messages.possible_change.collateral",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 10,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": "rules_messages.scoped_or_conflicting.action",
+      "high": 1.0,
+      "id": "recorded_messages.scoped_or_conflicting.action",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.7225,
+      "n": 10,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_messages.scoped_or_conflicting.value",
+      "high": 1.0,
+      "id": "recorded_messages.scoped_or_conflicting.value",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.7225,
+      "n": 10,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": "rules_messages.scoped_or_conflicting.collateral",
+      "high": 0.2775,
+      "id": "recorded_messages.scoped_or_conflicting.collateral",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 10,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.8389,
+      "id": "rules_messages.all.action",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.5717,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.725
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9604,
+      "id": "rules_messages.all.value",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.7695,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.9
+    },
+    {
+      "baseline_id": null,
+      "high": 0.1986,
+      "id": "rules_messages.all.collateral",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0258,
+      "n": 40,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.075
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9821,
+      "id": "rules_messages.clear_change.action",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.5958,
+      "n": 10,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.9
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9821,
+      "id": "rules_messages.clear_change.value",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.5958,
+      "n": 10,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.9
+    },
+    {
+      "baseline_id": null,
+      "high": 0.2775,
+      "id": "rules_messages.clear_change.collateral",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 10,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9433,
+      "id": "rules_messages.not_a_change.action",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.4902,
+      "n": 10,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.8
+    },
+    {
+      "baseline_id": null,
+      "high": 1.0,
+      "id": "rules_messages.not_a_change.value",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.7225,
+      "n": 10,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 1.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.5098,
+      "id": "rules_messages.not_a_change.collateral",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0567,
+      "n": 10,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.2
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9433,
+      "id": "rules_messages.possible_change.action",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.4902,
+      "n": 10,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.8
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9433,
+      "id": "rules_messages.possible_change.value",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.4902,
+      "n": 10,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.8
+    },
+    {
+      "baseline_id": null,
+      "high": 0.2775,
+      "id": "rules_messages.possible_change.collateral",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0,
+      "n": 10,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.0
+    },
+    {
+      "baseline_id": null,
+      "high": 0.6873,
+      "id": "rules_messages.scoped_or_conflicting.action",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.1682,
+      "n": 10,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.4
+    },
+    {
+      "baseline_id": null,
+      "high": 0.9821,
+      "id": "rules_messages.scoped_or_conflicting.value",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.5958,
+      "n": 10,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.9
+    },
+    {
+      "baseline_id": null,
+      "high": 0.4042,
+      "id": "rules_messages.scoped_or_conflicting.collateral",
+      "interval_method": "wilson",
+      "label_source": "code",
+      "low": 0.0179,
+      "n": 10,
+      "reason": null,
+      "status": "ok",
+      "unit": "share",
+      "value": 0.1
+    }
+  ],
+  "note": "Synthetic people. Recorded answers were read by build agents, not by the model named in a fixture's target.",
+  "people": 240
+}

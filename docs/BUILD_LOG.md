@@ -234,6 +234,31 @@ order they happened. Each milestone writes under its own heading. Entries are da
   EVAL_PLAN section 1 says "every scored run" and SCHEMAS has no key to merge on. The scorer writes
   the line itself, with policy `none` since readings use no matching policy, and refuses to run
   when what it scores is not committed. Tests that rebuild a report add no line.
+- **2026-12-25. Full run of `python -m evals.score_prefs`** at commit `b3da58f`, one line in
+  `evals/panel_use.jsonl`. All numbers are in `reports/prefs.json`; shares as printed there.
+  No prompt, parser rule or scoring rule changed after it.
+  - Recorded reader, 240 people: every field 1.0 except skills 0.8208 (dev 0.775, calibrate 0.825,
+    evaluate 0.8333). No limit lost, silently or not: target met.
+  - Rules reader, 240 people: cities 0.9375, employment types 0.925, home city 0.9875, pay floor
+    0.9673, relocation 0.9375, work modes 0.9208, years 0.9583. Dev, on which it was tuned, is at
+    or above these. Excluded companies, skills, kind of work and appetite are not read at all: 0.0.
+  - **MISSED, rules reader:** people losing a hard limit without a visible "did not understand"
+    0.0542 of 240 (dev 0.0, calibrate 0.0625, evaluate 0.0667); the target is none.
+  - Change messages, 40: recorded action 1.0, value 1.0, unrelated edits 0.0. Rules 0.725, 0.9 and
+    0.075; weakest on scoped or conflicting messages, action 0.4.
+  - Added cues, 80 texts: the recorded reading differs in 0.1, always in skills only. Rules 0.0.
+- **2026-12-25. For `/limits`: what the cue result can and cannot say.** All changes come from two
+  people, each with the same change under all four cues. The four texts of a person were read in one
+  pack by one agent, the original by another, so this looks like two readers naming skills
+  differently, not an effect of a cue. The design cannot separate the two, the four readings of a
+  person are not independent, and the Wilson interval over 80 is therefore too narrow.
+- **2026-12-25. For `/limits`: why the recorded scores are so high.** The conversations were written
+  from the cards with an instruction to state every fact, by agents of the same kind that then read
+  them. Real people are vaguer. The skills score needs the exact list of names; the usual miss is
+  "product specs" for "writing product specs".
+- **2026-12-25. Known gaps of the rules reader, left as they are:** excluded companies are never
+  applied, only quoted; a job type, work mode or city it reads wrongly can pass without a remark
+  (the 0.0542 above); conditions wait for an answer; skills, kind of work and appetite are ignored.
 
 ## M2
 
