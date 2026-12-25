@@ -1,0 +1,21 @@
+{
+  "after": {
+    "fields.jsonl": "sha256:e2393a44a75d1aff64a4c4ebf4238cb35cbe66a0814d77daa1c8e34f2c216ee9",
+    "reader_fields.jsonl": "sha256:f6c6ecc053d79e234539a707613b043fa0b2bb89fd48fc9c981898b682a87b46"
+  },
+  "before": {
+    "fields.jsonl": "sha256:42b8ed7b583835a127d8228a13f293c3802987b6a8876ac10588c6c317a655d3",
+    "reader_fields.jsonl": "sha256:57e6d68305ef981135680ecce35623a1bcdd5c227aa1abbc9a67e7960d9bae59"
+  },
+  "merged_fields": 4900,
+  "merged_values_changed": {
+    "experience_years": 5
+  },
+  "missing_answers": 0,
+  "reader_rows_changed": {
+    "reference experience_years": 1,
+    "rules experience_years": 7
+  },
+  "third_readings_not_in_their_quote": 1,
+  "version": 1
+}

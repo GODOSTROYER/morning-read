@@ -46,26 +46,26 @@
           "value": null
         },
         "posting": {
-          "high": 0.9756938342375052,
-          "hits": 675,
-          "low": 0.9478095937775098,
+          "high": 0.9780073389769341,
+          "hits": 677,
+          "low": 0.951179187056635,
           "n": 700,
-          "reference_not_stated": 1,
-          "reference_says_otherwise": 24,
-          "value": 0.9642857142857143
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 23,
+          "value": 0.9671428571428572
         }
       },
-      "high": 0.9756938342375052,
-      "hits": 675,
-      "low": 0.9478095937775098,
+      "high": 0.9780073389769341,
+      "hits": 677,
+      "low": 0.951179187056635,
       "n": 700,
-      "value": 0.9642857142857143,
+      "value": 0.9671428571428572,
       "when_stated": {
-        "high": 0.9729296094980442,
+        "high": 0.9742363936534989,
         "hits": 575,
-        "low": 0.9410752120646455,
-        "n": 599,
-        "value": 0.9599332220367279
+        "low": 0.9429486754536406,
+        "n": 598,
+        "value": 0.9615384615384616
       }
     },
     "location": {
@@ -289,26 +289,26 @@
           "value": null
         },
         "posting": {
-          "high": 0.9951477266546971,
-          "hits": 693,
-          "low": 0.9795035835273033,
+          "high": 0.9960658861157791,
+          "hits": 694,
+          "low": 0.9814269730754985,
           "n": 700,
           "reference_not_stated": 0,
-          "reference_says_otherwise": 7,
-          "value": 0.99
+          "reference_says_otherwise": 6,
+          "value": 0.9914285714285714
         }
       },
-      "high": 0.9951477266546971,
-      "hits": 693,
-      "low": 0.9795035835273033,
+      "high": 0.9960658861157791,
+      "hits": 694,
+      "low": 0.9814269730754985,
       "n": 700,
-      "value": 0.99,
+      "value": 0.9914285714285714,
       "when_stated": {
-        "high": 0.9943279440861444,
+        "high": 0.9953936971819525,
         "hits": 592,
-        "low": 0.9760764490430272,
-        "n": 599,
-        "value": 0.988313856427379
+        "low": 0.9782846551672935,
+        "n": 598,
+        "value": 0.9899665551839465
       }
     },
     "location": {
@@ -536,8 +536,8 @@
           "hits": 667,
           "low": 0.9345337788411806,
           "n": 700,
-          "reference_not_stated": 1,
-          "reference_says_otherwise": 32,
+          "reference_not_stated": 0,
+          "reference_says_otherwise": 33,
           "value": 0.9528571428571428
         }
       },
@@ -547,11 +547,11 @@
       "n": 700,
       "value": 0.9528571428571428,
       "when_stated": {
-        "high": 0.9674635586727901,
-        "hits": 571,
-        "low": 0.933270775462492,
-        "n": 599,
-        "value": 0.9532554257095158
+        "high": 0.9674088194348865,
+        "hits": 570,
+        "low": 0.933160578130457,
+        "n": 598,
+        "value": 0.9531772575250836
       }
     },
     "location": {
@@ -754,7 +754,7 @@
   },
   "findings": [
     "The rules alone agree with the reference more often than the merged fields on: work_mode (615 against 500 of 700), pay (699 against 687 of 700), employment_type (696 against 349 of 700).",
-    "The model reads alone agree with the reference more often than the merged fields on: location (690 against 661 of 700), work_mode (678 against 500 of 700), experience_years (693 against 675 of 700), pay (700 against 687 of 700), employment_type (700 against 349 of 700).",
+    "The model reads alone agree with the reference more often than the merged fields on: location (690 against 661 of 700), work_mode (678 against 500 of 700), experience_years (694 against 677 of 700), pay (700 against 687 of 700), employment_type (700 against 349 of 700).",
     "The merged fields take a value from a structured field of the listing before anything in the text. The reference readers never saw those fields, only the text with the title and the location line.",
     "work_mode: in 15 jobs the listing field contradicts the text (2 with listing field hybrid, text remote; 12 with listing field onsite, text hybrid; 1 with listing field onsite, text remote). The merge keeps the listing field, so such a job can be wrongly rejected for someone who accepts only what the text says.",
     "The system's read agrees with one reference read on 4829 of 4900 fields, and the two reference reads agree on 4851 of 4900. So this agreement shows that the readings are repeatable, not that they are right.",
@@ -793,8 +793,8 @@
     },
     "experience_years": {
       "ambiguous": 27,
-      "not_stated": 96,
-      "stated": 577
+      "not_stated": 97,
+      "stated": 576
     },
     "location": {
       "ambiguous": 0,
@@ -950,15 +950,10 @@
     "missed": [
       "s048",
       "s063",
-      "s089",
-      "s097",
       "s103",
-      "s105",
       "s106",
-      "s107",
       "s113",
       "s119",
-      "s120",
       "s125",
       "s131",
       "s133",
@@ -975,7 +970,7 @@
       "s189",
       "s197"
     ],
-    "note": "Held out, the reader gave 33 of 40 open-ended sentences no ceiling (gate FAIL) and read 117 of the other 160 exactly (MISSED against 152). Bugs seen in those misses were then fixed, and later more that real postings showed. So the present 40 of 40 and 134 of 160 (MISSED against 152) are not held out.",
+    "note": "Held out, the reader gave 33 of 40 open-ended sentences no ceiling (gate FAIL) and read 117 of the other 160 exactly (MISSED against 152). Bugs seen in those misses were then fixed, and later more that real postings showed. So the present 40 of 40 and 139 of 160 (MISSED against 152) are not held out.",
     "open_ended": {
       "baseline_exact": 23,
       "exact": 40,
@@ -1002,15 +997,15 @@
         "alternatives": 30,
         "range": 38,
         "silent": 35,
-        "skill_level": 31
+        "skill_level": 36
       },
-      "high": 0.8866263483909296,
-      "hits": 134,
-      "low": 0.7725474698683045,
+      "high": 0.9125271624034547,
+      "hits": 139,
+      "low": 0.8076812686575604,
       "n": 160,
       "result": "MISSED",
       "target": 152,
-      "value": 0.8375
+      "value": 0.86875
     },
     "runs": [
       {
@@ -1040,6 +1035,13 @@
         "open_ended": 40,
         "other": 134,
         "run": 4
+      },
+      {
+        "commit": "a9a0dfb",
+        "held_out": false,
+        "open_ended": 40,
+        "other": 139,
+        "run": 5
       }
     ]
   },
