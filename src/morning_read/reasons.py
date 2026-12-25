@@ -277,8 +277,9 @@ _ASKS: Final[Mapping[CheckName, str]] = {
 
 def _question(name: CheckName, fields: Fields) -> str:
     lead = _ASKS[name]
-    if name == "location" and _is_stated(name, fields):
-        lead = "The posting does not settle which city the job is in."
+    if _is_stated(name, fields):
+        reason = _stated_but_unsettled(name, fields)
+        lead = f"{reason[0].upper()}{reason[1:]}."
     return f"{lead} Would you still like to see it?"
 
 

@@ -152,3 +152,19 @@ def test_every_decision_has_plain_words_and_a_fixed_hash() -> None:
             hashed = reasons.shown_hash(row, text)
             assert (hashed is None) == (row.action == "HOLD")
             assert hashed == reasons.shown_hash(row, words(row))
+
+
+def test_a_question_says_what_is_really_missing() -> None:
+    """The posting asks for 5 years. What is not known is how many the person has."""
+
+    def question(asked: Any) -> str:
+        values = {} if asked is None else {"experience_years": asked}
+        corpus = build_corpus([(opening(1, "Acme", "Backend Engineer"), values)])
+        return reasons._question("experience", corpus.fields[0])
+
+    still = " Would you still like to see it?"
+    assert question(years(5)) == "I do not know your years of experience." + still
+    assert question(years(5, None, "with a degree")) == (
+        "The years of experience asked for come with a condition: with a degree." + still
+    )
+    assert question(None) == "The posting does not settle how many years it asks for." + still

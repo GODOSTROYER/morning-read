@@ -19,7 +19,7 @@ import yaml
 
 from morning_read.engine import Ledger, Run
 from morning_read.fields.rules import SkillNames
-from morning_read.hashing import canonical_json, hash_text
+from morning_read.hashing import canonical_json, hash_json, hash_text
 from morning_read.schemas import (
     CANARIES,
     DecisionEvent,
@@ -126,6 +126,19 @@ RUN = sa.Table(
     _text("input_hash"),
 )  # fmt: skip
 
+# A guard in the file itself. SQL for triggers differs between databases, so another one would
+# need its own: `add_rows` never rewrites a row anywhere.
+for _table in (RUN, DECISION_EVENT, STAGE_COUNT):
+    for _change in ("UPDATE", "DELETE"):
+        sa.event.listen(
+            _table,
+            "after_create",
+            sa.DDL(  # type: ignore[no-untyped-call]
+                f"CREATE TRIGGER {_table.name}_no_{_change.lower()} BEFORE {_change} ON {_table.name} "
+                f"BEGIN SELECT RAISE(ABORT, '{_table.name} is append-only'); END"
+            ).execute_if(dialect="sqlite"),
+        )
+
 
 def connect(database: Path | str) -> sa.Engine:
     """An engine for a file, or for any database URL."""
@@ -179,12 +192,11 @@ def write_ledger(database: sa.Engine, result: Run, given: Ledger) -> int:
     Returns the number of new events.
     """
     slates = result.slates
-    label_source = {event.label_source for event in given.events}
-    if len(label_source) != 1:
-        raise ValueError("a ledger holds the decisions of one run on one label source")
+    if given.run_id != result.run_id(given.label_source):
+        raise ValueError("the ledger belongs to another run")
     run = {
         "run_id": given.run_id, "policy_id": slates.policy.id, "policy_hash": result.policy_hash,
-        "label_source": label_source.pop(), "lambda": result.lam, "seed": result.seed,
+        "label_source": given.label_source, "lambda": result.lam, "seed": result.seed,
         "input_hash": result.input_hash,
     }  # fmt: skip
     counts = [
@@ -243,10 +255,12 @@ def load_corpus(database: sa.Engine, data: Path) -> Corpus:
     pools: dict[int, list[str]] = {n: [] for n in range(1, len(about["mornings"]) + 1)}
     for row in _rows(database, sa.select(POOL_DAY)):
         pools[row["morning"]].append(row["opening_id"])
-    skills = SkillNames(yaml.safe_load((data / "skills.yaml").read_text("utf-8")))
+    tables = [(data / name).read_text("utf-8") for name in ("cities.yaml", "skills.yaml")]
+    skills = SkillNames(yaml.safe_load(tables[1]))
     return make_corpus(
         openings, fields, about["mornings"], pools, Cities.load(data / "cities.yaml").resolve,
         tidy_skills=skills.tidy, disagree=frozenset(about["readers_disagree"]),
+        names_hash=hash_json(tables),
     )  # fmt: skip
 
 

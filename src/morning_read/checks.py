@@ -1,8 +1,8 @@
 """Three-state checks of one policy: `pass`, `fail` or `unknown`. `unknown` is never `pass`.
 
 The meaning of every check is the check rulebook in docs/BUILD_LOG.md under M6, with its
-amendments. Each check is split in three: what it reads of the person (`_person_key`), what it reads of the posting
-(`_posting_key`) and one judge that compares the two. A single check and a table over a whole
+amendments. Each check is split in three: what it reads of the person (`_person_key`), what it
+reads of the posting (`_posting_key`) and one judge that compares the two. A single check and a table over a whole
 panel use the same judge; the table judges each distinct pair of keys once.
 """
 
@@ -33,7 +33,8 @@ PASS: Final = 0
 FAIL: Final = 1
 UNKNOWN: Final = 2
 DEPENDS: Final = 3
-"""The readings of an unconfirmed change disagree. Stored as `unknown`, and always held."""
+"""Fails under one reading of an unconfirmed change and not under another. Stored as `unknown`,
+and always held."""
 
 CHECKS: Final[tuple[CheckName, ...]] = get_args(CheckName)
 FIELD_OF: Final[Mapping[CheckName, FieldName]] = {
@@ -105,6 +106,11 @@ def _where(place: Place, resolve: Resolve) -> tuple[str | None, str | None, bool
     if country is not None:
         found = resolve(country)
         country = found.country if found is not None and found.city is None else country
+    elif place.city is not None:
+        # A country's name in the place of the city is that country and no city.
+        found = resolve(place.city)
+        if found is not None and found.city is None:
+            return None, _plain(found.country or ""), False
     if place.city is not None:
         city, known = _city(place.city, resolve)
         listed, country = known is not None, country or known
@@ -226,8 +232,10 @@ def _judge_location(
             return PASS
         if city in accepted:
             return PASS
-        # An unlisted place may be a suburb of the person's own city, so it settles nothing.
-        if not listed and not abroad and city not in ruled_out:
+        # An unlisted place may be a suburb of the person's own city, so it settles nothing. Nor
+        # does any city if the person would move within a home country that is not known.
+        unplaced = any_at_home and home_country is None
+        if (not listed or unplaced) and not abroad and city not in ruled_out:
             unresolved = True
     return UNKNOWN if unresolved and (accepted or any_at_home) else FAIL
 
@@ -308,7 +316,13 @@ def tables(
     found: dict[CheckName, Codes] = {}
     for name in CHECKS:
         row_keys = tuple(_person_key(name, prefs, policy, resolve) for prefs in people)
-        column_keys = tuple(_posting_key(name, posting, resolve) for posting in postings)
+        # Postings compare by identity, so changed fields never meet the keys of the old ones.
+        read = ("postings", name, resolve, tuple(postings))
+        column_keys = None if memo is None else memo.get(read)
+        if column_keys is None:
+            column_keys = tuple(_posting_key(name, posting, resolve) for posting in postings)
+            if memo is not None:
+                memo[read] = column_keys
         limits = (rule.over_rule, rule.over_tolerance_years) if name == "experience" else None
         key = ("check", name, limits, row_keys, column_keys)
         table = None if memo is None else memo.get(key)
@@ -333,14 +347,19 @@ def _distinct(keys: Sequence[Hashable]) -> tuple[list[Hashable], npt.NDArray[np.
 
 
 def both_ways_codes(codes: Codes, ways: Sequence[int]) -> Codes:
-    """Join the rows of each person's readings, as `prefs.state.both_ways` does for one check:
-    where they agree the result stands, and where they differ it is `DEPENDS`.
+    """Join the rows of each person's readings of an unconfirmed change.
+
+    A check that fails under every reading fails, and one that fails under some is `DEPENDS`: the
+    job may be sent only if all readings allow it. Without a fail, one `unknown` makes the check
+    `unknown`, which the policy flags or holds like any other.
 
     `ways` says how many consecutive rows belong together.
     """
     if all(count == 1 for count in ways):
         return codes
     starts = np.cumsum([0, *ways[:-1]])
-    low = np.minimum.reduceat(codes, starts, axis=0)
-    high = np.maximum.reduceat(codes, starts, axis=0)
-    return np.where(low == high, low, DEPENDS).astype(np.int8)
+    fails = np.add.reduceat((codes == FAIL).astype(np.int64), starts, axis=0)
+    every = fails == np.array(ways)[:, None]
+    highest = np.maximum.reduceat(codes, starts, axis=0)  # UNKNOWN is above PASS and FAIL
+    joined = np.where(every, FAIL, np.where(fails > 0, DEPENDS, highest))
+    return np.asarray(joined, dtype=np.int8)

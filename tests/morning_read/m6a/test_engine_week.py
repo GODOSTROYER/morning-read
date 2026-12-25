@@ -13,6 +13,7 @@ from hypothesis import strategies as st
 from morning_read import checks, engine, gate, risk
 from morning_read.engine import Transforms
 from morning_read.exposure import CODE, STAGES
+from morning_read.hashing import number
 from morning_read.prefs.state import current_state, record
 from morning_read.schemas import Policy
 from morning_read.world import Scene, panel_from_events
@@ -259,10 +260,11 @@ def test_while_a_change_is_pending_only_jobs_good_both_ways_are_sent() -> None:
     run = week(rows, events)
     assert [stages(run, n)[0] for n in range(3)] == ["unknown_hold", "unknown_hold", "sent"]
     scene = run.slates.scene
-    assert engine.answer_changes_list(scene, "p0001", 1, BASE, MODEL, 1.0)
-    assert not engine.answer_changes_list(scene, "p0001", 1, BASE, MODEL, None)
+    assert engine.answer_changes_list(run, "p0001", 1)
+    assert not engine.answer_changes_list(engine.decide(run.slates, None, seed=1), "p0001", 1)
     remote_only = Scene(build_corpus(rows[2:]), scene.panel)
-    assert not engine.answer_changes_list(remote_only, "p0001", 1, BASE, MODEL, 1.0)
+    fits_anyway = engine.run(remote_only, BASE, MODEL, 1.0, seed=1)
+    assert not engine.answer_changes_list(fits_anyway, "p0001", 1)
 
 
 @settings(max_examples=20, deadline=None)
@@ -455,11 +457,174 @@ def test_withholding_at_random_only_removes_sends() -> None:
 def test_a_wide_panel_takes_seconds() -> None:
     corpus = build_corpus(random_rows(9, 700, companies=48))
     people = panel(random_people(9, 2000, prefix="w"))
-    start = time.perf_counter()
+    start = time.process_time()
     scene = Scene(corpus, people)
     engine.run(scene, BASE, MODEL, 0.4, seed=1)
-    first = time.perf_counter() - start
+    first = time.process_time() - start
     engine.run(scene, STRETCH, MODEL, 0.4, seed=1)
-    second = time.perf_counter() - start - first
+    second = time.process_time() - start - first
     print(f"2,000 people: first run {first:.1f} s, next {second:.1f} s")
     assert first < 30 and second < 15
+
+
+# --- An unconfirmed change (ARCHITECTURE section 9) --------------------------------------------
+
+SILENT = JOB | {"pay": None, "employment_type": None}
+
+
+def with_floor(floor: float = 20.0) -> Any:
+    known = person_events("p0001", ME | {"employment_types_ok": ["full_time"]})
+    return (*known, event("p0001", 50, "pay_floor_lpa", floor, status="pending"))
+
+
+def test_a_change_that_only_makes_a_check_unknown_does_not_hold_a_job() -> None:
+    rows = [(opening(0, "C", "Engineer"), SILENT)]
+    run = week(rows, with_floor())
+    assert stages(run, 0) == ["sent", *["repeat"] * 4]
+    assert run.slates.feature("n_unknown")[0, 0, 0] == 2
+    assert run.slates.feature("unknown_pay")[0, 0, 0] == 1
+    [row] = engine.ledger(run, "code", lambda e: None).events
+    assert row.checks["pay"].result == "unknown"
+    careful = changed(BASE, checks__pay__on_unknown="hold")
+    assert set(stages(week(rows, with_floor(), careful), 0)) == {"unknown_hold"}
+
+
+def test_a_change_that_would_rule_a_job_out_holds_it_and_is_asked_about() -> None:
+    low = {"min": 10e5, "max": 12e5, "currency": "INR", "period": "year"}
+    rows = [(opening(0, "C", "Engineer"), JOB | {"pay": low, "employment_type": "full_time"})]
+    run = week(rows, with_floor())
+    assert set(stages(run, 0)) == {"unknown_hold"}
+    assert run.ask_row[0, 0] >= 0 and engine.answer_changes_list(run, "p0001", 1)
+
+
+def test_each_reading_is_compared_with_the_list_of_today() -> None:
+    """If the change is refused the job goes out; as things stand, at this threshold, it waits."""
+    rows = [(opening(0, "C", "Engineer"), JOB | {"pay": None, "employment_type": "full_time"})]
+    settled = week(rows, person_events("p0001", ME)).slates.mornings[0].risk[0]
+    waiting = week(rows, with_floor()).slates.mornings[0].risk[0]
+    assert settled < waiting
+    held = week(rows, with_floor(), lam=float(settled + waiting) / 2)
+    assert not held.sent.any()
+    assert engine.answer_changes_list(held, "p0001", 1)
+    assert not engine.answer_changes_list(week(rows, with_floor()), "p0001", 1)
+
+
+def test_no_question_about_a_change_when_the_list_stays_the_same() -> None:
+    """The waiting job would come fourth, so no answer puts it on today's list."""
+    full = {"employment_type": "full_time"}
+    better = [(opening(n, f"C{n}", "Engineer"), JOB | full) for n in range(3)]
+    worse = JOB | full | {"location": place("Jaipur"), "skills": ["excel"]}
+    move = event("p0001", 50, "cities_ok", ["Jaipur"], op="add", status="pending")
+    rows = [*better, (opening(3, "C3", "Clerk"), worse)]
+    run = week(rows, (*person_events("p0001", ME), move))
+    assert stages(run, 3)[0] == "unknown_hold" and run.sent[0, 0].sum() == 3
+    assert not engine.answer_changes_list(run, "p0001", 1) and run.ask_row[0, 0] == -1
+    # On Tuesday the three are repeats, and the answer would bring the job in.
+    assert engine.answer_changes_list(run, "p0001", 2) and run.ask_row[0, 1] >= 0
+
+
+PENDING = st.sampled_from(
+    [
+        ("pay_floor_lpa", 20.0), ("work_modes_ok", ["remote"]), ("home_city", "Mumbai"),
+        ("role_families", ["product"]), ("employment_types_ok", ["contract"]),
+        ("excluded_companies", ["Company 1"]), ("relocation", True), ("years_experience", 2.0),
+    ]
+)  # fmt: skip
+
+
+@settings(max_examples=30, deadline=None)
+@given(st.integers(0, 10_000), PENDING, st.sampled_from([BASE, STRETCH, HOLDS]), st.floats(0.2, 1))
+def test_a_job_is_held_for_a_change_exactly_when_one_reading_would_not_allow_it(
+    seed: int, change: tuple[str, Any], policy: Policy, lam: float
+) -> None:
+    people = {
+        name: (*events, event(name, 91, change[0], change[1], status="pending"))
+        for name, events in random_people(seed, 5).items()
+    }
+    scene = Scene(small_corpus(), panel(people))
+    run = engine.run(scene, policy, MODEL, lam, seed=1)
+    pairs = run.slates.pairs
+    where = zip(pairs.view.tolist(), pairs.opening.tolist(), strict=True)
+    held = dict(zip(where, pairs.held.tolist(), strict=True))
+
+    def allows(name: Any, result: str) -> bool:
+        flagged = getattr(policy.checks, name).on_unknown == "flag"
+        return result == "pass" or (result == "unknown" and flagged)
+
+    for v, view in enumerate(scene.panel.views):
+        for o, posting in enumerate(scene.corpus.postings):
+            ways = [checks.evaluate(policy, posting, s, CITIES.resolve) for s in view.readings]
+            allowed = all(allows(n, r.result) for way in ways for n, r in way.items())
+            assert allowed == (held.get((v, o)) is False)
+    for p, m in np.argwhere(run.ask_row >= 0).tolist():
+        rows, asked = run.slates.mornings[m], run.ask_row[p, m]
+        table = run.slates.codes[checks.CHECKS[rows.lone[asked]]]
+        if table[pairs.view[rows.pair[asked]], rows.opening[asked]] == checks.DEPENDS:
+            assert engine.answer_changes_list(run, scene.panel.person_ids[p], m + 1)
+
+
+# --- Ties, search ranks, exposure counts and training rows -------------------------------------
+
+
+def test_equal_risks_are_ordered_by_the_seeded_hash() -> None:
+    flat = model(**dict.fromkeys(risk.FEATURES, 0.0))
+    rows = [(opening(n, f"C{n}", "Engineer"), JOB) for n in range(12)]
+    seen = set()
+    for seed in (1, 2, 3):
+        scene = Scene(build_corpus(rows), panel({"p0001": person_events("p0001", ME)}))
+        slates = engine.run_slates(scene, changed(BASE, tie_seed=seed), flat)
+        keys = [number(seed, "p0001", opening_id) for opening_id in scene.corpus.opening_ids]
+        best = np.argsort(np.array(keys, dtype=np.uint64))[:3].tolist()
+        assert slates.openings[0, 0].tolist() == best
+        seen.add(tuple(best))
+    assert len(seen) == 3
+
+
+def test_an_answered_question_clears_the_flag_of_its_check() -> None:
+    gated = [(opening(0, "E", "Engineer"), JOB | {"work_mode": None})]
+    known = [(opening(0, "E", "Engineer"), JOB)]
+    flagged = model(unknown_work_mode=2.0, n_unknown=0.0)
+    me = panel({"p0001": person_events("p0001", ME)})
+    asked, answered = (
+        engine.run_slates(Scene(build_corpus(rows), me), BASE, flagged).mornings[0]
+        for rows in (gated, known)
+    )
+    assert asked.if_answered[0] == answered.risk[0] < asked.risk[0]
+
+
+def test_search_ranks_are_taken_within_the_pool_of_the_morning() -> None:
+    scene = Scene(build_corpus(random_rows(4, 80)), panel(random_people(4, 3)))
+    live = scene.corpus.live
+    assert live[0].sum() < live[4].sum()
+    for m in (0, 4):
+        pool = np.flatnonzero(live[m])
+        for view in range(len(scene.panel.views)):
+            scores = scene._bm25[view, pool]
+            expected = [((scores < s).sum() + (scores <= s).sum()) / 2 / len(pool) for s in scores]
+            found = scene.bm25_percentile(m, np.full(len(pool), view), pool)
+            assert found == pytest.approx(expected)
+
+
+def test_earlier_slates_of_the_same_job_are_counted() -> None:
+    rows = [(opening(0, "C", "Engineer"), JOB)]
+    run = week(rows, person_events("p0001", ME), SHORT_WINDOW)
+    assert stages(run, 0) == ["sent", "repeat", "sent", "repeat", "sent"]
+    events = engine.ledger(run, "code", lambda e: None).events
+    assert [e.slates_14d for e in events] == [0, 1, 2]
+
+
+def test_training_rows_are_drawn_by_the_seed() -> None:
+    scene = Scene(small_corpus(1, 120), panel(random_people(1, 20)))
+    people = scene.panel.person_ids
+    every = engine.training_set(scene, BASE, people, seed=1, cap=1000)
+    drawn = {}
+    for seed in (1, 2):
+        rows = engine.training_set(scene, BASE, people, seed=seed, cap=5)
+        drawn[seed] = set(zip(rows.person_ids, rows.opening_ids, strict=True))
+        expected = set()
+        for person_id in people:
+            pairs = zip(every.person_ids, every.opening_ids, strict=True)
+            mine = {number("train", seed, p, o): o for p, o in pairs if p == person_id}
+            expected |= {(person_id, mine[key]) for key in sorted(mine)[:5]}
+        assert drawn[seed] == expected
+    assert drawn[1] != drawn[2]

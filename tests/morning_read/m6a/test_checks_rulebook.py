@@ -379,3 +379,34 @@ def test_single_limits_hold_whatever_their_strength(strength: str) -> None:
     posting = checks.Posting(HASH, "Acme", {})
     found = checks.evaluate(BASE, posting, state(excluded_companies=["Acme"]), CITIES.resolve)
     assert found["excluded_company"].result == "fail"
+
+
+def test_amendment_13_willing_to_move_within_a_country_that_is_not_known() -> None:
+    moves = {"home_city": "Whitefield", "relocation": True}
+    for where in (place("Pune"), place("New York", "United States"), place("Pune", None)):
+        assert result("location", moves, {"location": where}) == "unknown"
+    assert result("location", moves, {"location": place("Whitefield", None)}) == "pass"
+    out = after(moves, ("cities_ok", ["Kochi"]))
+    assert judged("location", out, {"location": place("Kochi")}) == "fail"
+    assert judged("location", out, {"location": place("Pune")}) == "unknown"
+    # Not willing to go anywhere: a city that is not accepted stays a miss.
+    for limits in ({"relocation": False}, {}, {"relocation": True, "cities_ok": ["Mumbai"]}):
+        prefs = {"home_city": "Whitefield"} | limits
+        assert result("location", prefs, {"location": place("Pune")}) == "fail"
+    country = {"home_city": "India", "relocation": True}  # a country is not a home city
+    assert result("location", country, {"location": place("Pune")}) == "unknown"
+
+
+@pytest.mark.parametrize("country", ["India", "United States", "USA", " united  states "])
+def test_amendment_14_a_city_that_is_a_country_name_is_that_country(country: str) -> None:
+    people = [
+        PUNE, PUNE | {"relocation": False}, {"home_city": "Pune", "relocation": True}, {},
+        {"home_city": "Whitefield", "relocation": True}, {"cities_ok": ["Pune"]},
+    ]  # fmt: skip
+    for prefs in people:
+        for mode in ({}, {"work_mode": "remote"}, {"work_mode": "onsite"}):
+            as_city = mode | {"location": place(country, None)}
+            as_country = mode | {"location": place(None, country)}
+            assert result("location", prefs, as_city) == result("location", prefs, as_country)
+    expected = "unknown" if country == "India" else "fail"
+    assert result("location", PUNE, {"location": place(country, None)}) == expected

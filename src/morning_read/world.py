@@ -60,6 +60,8 @@ class Corpus:
     tidy_skills: Callable[[Iterable[str]], list[str]]
     disagree: Floats
     """1 where the rules reader and the model read a posting differently."""
+    names_hash: str = ""
+    """The hash of the tables behind `resolve` and `tidy_skills`."""
 
     @cached_property
     def opening_ids(self) -> tuple[str, ...]:
@@ -115,7 +117,9 @@ class Corpus:
             [o.row(), [f.row() for _, f in sorted(fields.items())]]
             for o, fields in zip(self.openings, self.fields, strict=True)
         ]
-        return hash_json([rows, self.dates, self.live.tolist(), self.disagree.tolist()])
+        return hash_json(
+            [rows, self.dates, self.live.tolist(), self.disagree.tolist(), self.names_hash]
+        )
 
     def with_fields(self, change: FieldsHook) -> Corpus:
         """The same openings with every posting's fields passed through `change`."""
@@ -136,11 +140,13 @@ def make_corpus(
     *,
     tidy_skills: Callable[[Iterable[str]], list[str]] = _lower,
     disagree: Container[str] | None = None,
+    names_hash: str = "",
 ) -> Corpus:
     """`fields` are merged fields by content hash and `pools` opening ids by morning, 1 to 5.
 
     `disagree` holds the content hashes that two readers read differently. Without it, a posting
     counts if its experience or pay is `ambiguous`, which is what a disagreement leaves behind.
+    `names_hash` stands for the tables of place and skill names in the hash of a run's input.
     """
     rows = tuple(sorted(openings, key=lambda opening: opening.opening_id))
     by_name: list[Fields] = [{f.name: f for f in fields.get(o.content_hash, ())} for o in rows]
@@ -161,7 +167,9 @@ def make_corpus(
     for morning, pool in pools.items():
         live[morning - 1, [index[opening_id] for opening_id in pool]] = True
     differs = np.array([float(o.content_hash in disagree) for o in rows], dtype=np.float64)
-    return Corpus(rows, tuple(by_name), tuple(dates), live, resolve, tidy_skills, differs)
+    return Corpus(
+        rows, tuple(by_name), tuple(dates), live, resolve, tidy_skills, differs, names_hash
+    )
 
 
 # --------------------------------------------------------------------------------------
@@ -256,6 +264,10 @@ def first_family(state: PrefState) -> str | None:
     return fact.value[0]
 
 
+def _kind(key: Hashable) -> object:
+    return key[0] if isinstance(key, tuple) else key
+
+
 # --------------------------------------------------------------------------------------
 # Pairs
 # --------------------------------------------------------------------------------------
@@ -279,12 +291,17 @@ class Scene:
         return self._memo[key]
 
     def check_codes(self, policy: Policy) -> dict[CheckName, Codes]:
-        """Each check under every reading of an unconfirmed change (`prefs.state.both_ways`)."""
+        """Each check under every reading of an unconfirmed change (`both_ways_codes`)."""
         views = self.panel.views
         states = [state for view in views for state in view.readings]
         ways = [len(view.readings) for view in views]
         found = tables(policy, states, self.corpus.postings, self.corpus.resolve, self._memo)
         return {name: both_ways_codes(codes, ways) for name, codes in found.items()}
+
+    def with_panel(self, panel: Panel) -> Scene:
+        """Other people on the same corpus. What was read of the postings is shared."""
+        shared = {k: v for k, v in self._memo.items() if _kind(k) in ("postings", "index")}
+        return Scene(self.corpus, panel, shared)
 
     @cached_property
     def _states(self) -> tuple[PrefState, ...]:
@@ -340,12 +357,13 @@ class Scene:
     def _bm25(self) -> Ints:
         """Search scores in millionths, whole numbers, so that equal scores are equal."""
 
+        key = ("bm25", self.corpus.families, self.corpus.skills)
+
         def make() -> Ints:
-            index = MemoryIndex(self.documents)
+            index = self._once(("index", *key[1:]), lambda: MemoryIndex(self.documents))
             queries = [self.search_words(state) for state in self._states]
             return np.asarray(np.round(index.scores(queries) * 1e6), dtype=np.int64)
 
-        key = ("bm25", self.corpus.families, self.corpus.skills)
         return self._once(key, make)  # type: ignore[no-any-return]
 
     @property

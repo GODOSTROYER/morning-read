@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
+import shutil
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -16,11 +18,14 @@ from morning_read.world import Scene
 
 from ._engine_world import (
     BASE,
+    DAYS,
+    ROOT,
     STRETCH,
     build_corpus,
     changed,
     made_up_labels,
     model,
+    opening,
     panel,
     person_events,
     random_people,
@@ -151,7 +156,7 @@ def test_a_stored_row_is_never_rewritten(empty: sa.Engine) -> None:
     result, given = make()
     db.write_ledger(empty, result, given)
     first = given.events[0].model_copy(update={"reason_code": "something_else"})
-    broken = engine.Ledger(given.run_id, (first,), (), ())
+    broken = dataclasses.replace(given, events=(first,), risks=(), counts=())
     with pytest.raises(db.RowChanged):
         db.write_ledger(empty, result, broken)
     assert {e.event_id: e for e in db.read_ledger(empty, given.run_id)}[
@@ -218,3 +223,64 @@ def test_two_readers_disagree_only_when_both_state_a_value() -> None:
         row("rules", "skills", ["java"], "d"), row("model", "skills", ["sql"], "d"),
     ]  # fmt: skip
     assert build_db.readers_disagree(rows) == {"sha256:" + "a" * 64}
+
+
+def test_a_run_without_events_is_stored_too(empty: sa.Engine) -> None:
+    """Impossible preferences: nothing passes, and the counts by stage say why."""
+    engineer = {"p0001": person_events("p0001", {"role_families": ["software"]})}
+    rows = [(opening(0, "Acme", "Account Executive"), {"role_family": "gtm"})]
+    result = engine.run(Scene(build_corpus(rows), panel(engineer)), BASE, MODEL, 0.35, seed=1)
+    given = engine.ledger(result, "code", lambda e: None)
+    assert given.events == () and given.label_source == "code"
+    assert [db.write_ledger(empty, result, given) for _ in range(2)] == [0, 0]
+    assert (count(empty, db.RUN), count(empty, db.STAGE_COUNT)) == (1, 5)
+    assert db.read_ledger(empty, given.run_id) == ()
+
+
+@pytest.mark.parametrize("name", ["run", "decision_event", "stage_count"])
+@pytest.mark.parametrize("change", ["UPDATE {0} SET run_id = 'x'", "DELETE FROM {0}"])
+def test_the_database_refuses_to_change_the_ledger(
+    empty: sa.Engine, name: str, change: str
+) -> None:
+    db.write_ledger(empty, *make())
+    before = count(empty, db.metadata.tables[name])
+    with pytest.raises(sa.exc.IntegrityError, match="append-only"), empty.begin() as connection:
+        connection.execute(sa.text(change.format(name)))
+    assert count(empty, db.metadata.tables[name]) == before > 0
+
+
+def test_the_run_id_covers_everything_a_run_is_made_from() -> None:
+    result, given = make()
+    other = Scene(build_corpus(random_rows(2, 60)), SCENE.panel)
+    fewer = Scene(SCENE.corpus, panel(random_people(1, 11)))
+    runs = [
+        engine.run(other, BASE, MODEL, 0.35, seed=1), engine.run(fewer, BASE, MODEL, 0.35, seed=1),
+        engine.run(SCENE, BASE, model(n_unknown=0.4), 0.35, seed=1),
+        engine.run(SCENE, BASE, MODEL, 0.35, seed=1, transforms=engine.Transforms("planted")),
+        engine.run(SCENE, BASE, MODEL, 0.35, seed=2), result,
+    ]  # fmt: skip
+    ids = [run.run_id("code") for run in runs]
+    assert len({*ids, result.run_id("full")}) == 7 and ids[-1] == given.run_id
+
+
+@pytest.mark.parametrize("name", ["cities.yaml", "skills.yaml"])
+def test_a_change_to_a_name_table_gives_another_run_id(tmp_path: Path, name: str) -> None:
+    for table in ("cities.yaml", "skills.yaml"):
+        shutil.copy(ROOT / "data" / table, tmp_path / table)
+    database = db.connect(tmp_path / "world.sqlite")
+    db.metadata.create_all(database)
+    about = {"mornings": DAYS, "readers_disagree": []}
+    with database.begin() as connection:
+        db.add_rows(
+            connection, db.META, [{"key": k, "value": json.dumps(v)} for k, v in about.items()]
+        )
+
+    def input_hash() -> str:
+        scene = Scene(db.load_corpus(database, tmp_path), SCENE.panel)
+        return engine.run(scene, BASE, MODEL, 0.35, seed=1).input_hash
+
+    before = input_hash()
+    assert input_hash() == before
+    with (tmp_path / name).open("a", encoding="utf-8") as file:
+        file.write("\n# changed\n")
+    assert input_hash() != before

@@ -11,7 +11,7 @@ risk, and last the threshold.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import Any, Final
 
@@ -464,6 +464,7 @@ def decide(slates: Slates, lam: float | None, *, seed: int) -> Run:
     if slates.transforms.lambda_override is not None:
         lam = slates.transforms.lambda_override(lam)
     allowed = gate.passes(slates.risks, lam)
+    waiting = _Waiting(slates, lam, allowed)
     withheld = _withheld(slates, allowed)
     asks = np.full(slates.openings.shape[:2], -1, dtype=np.int64)
     asked: dict[tuple[int, int, int], int] = {}
@@ -471,6 +472,7 @@ def decide(slates: Slates, lam: float | None, *, seed: int) -> Run:
         action = gate.decide(rows.risk, rows.if_answered, rows.n_unknown, place > 0, lam)
         # Only a place in the slate, or an opening set aside for an unknown, may be asked about.
         worth = np.flatnonzero((action == gate.ASK) & ((place > 0) | rows.held))
+        worth = worth[waiting.worth_asking(m, worth)]
         day = int(slates.scene.corpus.days[m])
         questions = _questions(rows, worth)
         fresh = [day - asked[q] >= ASK_AGAIN_DAYS if q in asked else True for q in questions]
@@ -528,21 +530,66 @@ def losses(slates: Slates, bad: npt.NDArray[Any], people: Ints) -> Floats:
 # --------------------------------------------------------------------------------------
 
 
-def answer_changes_list(
-    scene: Scene, person_id: str, morning: int, policy: Policy, model: RiskModel, lam: float | None
-) -> bool:
+def answer_changes_list(result: Run, person_id: str, morning: int) -> bool:
     """Whether to ask the person about an unconfirmed change: only if one of its readings, taken
-    as true, would give a different list this morning (1 to 5)."""
-    panel = scene.panel
-    view = panel.views[int(panel.view_of[panel.index_of[person_id], morning - 1])]
-    lists = set()
-    for reading in view.readings:
-        alone = View(person_id, (reading,), hash_json(reading.content()))
-        one = Scene(scene.corpus, make_panel({person_id: [alone] * len(scene.corpus.dates)}))
-        result = run(one, policy, model, lam, seed=0)
-        slots = np.flatnonzero(result.sent[0, morning - 1])
-        lists.add(frozenset(result.slates.openings[0, morning - 1, slots].tolist()))
-    return len(lists) > 1
+    as true, would give another list this morning (1 to 5) than the one they got."""
+    slates = result.slates
+    allowed = gate.passes(slates.risks, result.lam)
+    person = slates.scene.panel.index_of[person_id]
+    return _Waiting(slates, result.lam, allowed).matters(person, morning - 1)
+
+
+class _Waiting:
+    """What the lists of a morning would be if an unconfirmed change were settled."""
+
+    def __init__(self, slates: Slates, lam: float | None, allowed: Bools) -> None:
+        self._slates, self._lam, self._allowed = slates, lam, allowed
+        self._settled: dict[tuple[int, int], tuple[Scene, _Pairs]] = {}
+        # The fields hook has already run on this scene.
+        self._transforms = replace(slates.transforms, fields=None, lambda_override=None)
+
+    def worth_asking(self, morning: int, rows: Ints) -> Bools:
+        """False for a job that waits for a change whose answer leaves the list as it is."""
+        slates = self._slates
+        found, pairs = slates.mornings[morning], slates.pairs
+        keep = np.ones(len(rows), dtype=np.bool_)
+        for n, row in enumerate(rows.tolist()):
+            codes = slates.codes[CHECKS[int(found.lone[row])]]
+            if codes[pairs.view[found.pair[row]], found.opening[row]] == DEPENDS:
+                keep[n] = self.matters(int(found.person[row]), morning)
+        return keep
+
+    def matters(self, person: int, morning: int) -> bool:
+        view = int(self._slates.scene.panel.view_of[person, morning])
+        readings = self._slates.scene.panel.views[view].readings
+        if len(readings) == 1:
+            return False
+        slots = self._allowed[person, morning]
+        today = set(self._slates.openings[person, morning, slots].tolist())
+        return any(
+            self._list(person, morning, view, reading) != today for reading in range(len(readings))
+        )
+
+    def _list(self, person: int, morning: int, view: int, reading: int) -> set[int]:
+        """The jobs allowed under one reading. What was slated on earlier mornings, or went to as
+        many people as allowed, stays out: an answer today does not undo it."""
+        slates = self._slates
+        if (view, reading) not in self._settled:
+            person_id = slates.scene.panel.person_ids[person]
+            state = slates.scene.panel.views[view].readings[reading]
+            alone = View(person_id, (state,), hash_json(state.content()))
+            days = len(slates.scene.corpus.dates)
+            one = slates.scene.with_panel(make_panel({person_id: [alone] * days}))
+            codes = _checked(one, slates.policy, self._transforms)
+            self._settled[view, reading] = one, _pairs(one, slates.policy, codes)
+        one, pairs = self._settled[view, reading]
+        stage = slates.stage[person, morning]
+        out = (stage == CODE["repeat"]) | (stage == CODE["panel_cap"])
+        usable = np.flatnonzero((one.corpus.live[morning] & ~out)[pairs.opening])
+        rows = _scored(one, slates.policy, slates.model, self._transforms, pairs, usable, morning)
+        place, _ = _allocated(one.corpus, slates.policy, rows)
+        good = (place > 0) & gate.passes(rows.risk, self._lam)
+        return set(rows.opening[good].tolist())
 
 
 # --------------------------------------------------------------------------------------
@@ -607,6 +654,7 @@ def training_set(
 @dataclass(frozen=True, eq=False)
 class Ledger:
     run_id: str
+    label_source: LabelSource
     events: tuple[DecisionEvent, ...]
     risks: tuple[RiskScore, ...]
     """The features and risk behind each event."""
@@ -652,7 +700,7 @@ def ledger(
             counts += [
                 (m + 1, people[p], stage, totals[n]) for n, stage in enumerate(STAGES) if totals[n]
             ]
-    return Ledger(run_id, tuple(events), tuple(scores), tuple(counts))
+    return Ledger(run_id, label_source, tuple(events), tuple(scores), tuple(counts))
 
 
 def _next_survivors(person: Ints, survivor: Bools) -> Bools:

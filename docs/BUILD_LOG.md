@@ -784,7 +784,12 @@ where they differ, and both implementations follow them.
   gate held counts as slated. A new content hash or changed preferences make it new again.
 - **2026-12-25. Unknowns.** The control for unknowns on `/changes` switches experience, pay, way of
   working and kind of employment. Location, kind of role and company keep the setting of `base`.
-  A check that depends on an unconfirmed change is stored as `unknown` and is always held.
+- **2026-12-25. Unconfirmed changes.** A job is held if a check fails, or is an unknown that the
+  policy holds, under any reading. If one reading gives `pass` and another a flagged `unknown`, both
+  allow the job, so it stays in play as a flagged unknown. (An earlier version held it, against
+  ARCHITECTURE section 9; the independent review found it.) Each reading is compared with the list
+  the person really got, with earlier slates left as they were. A question about a change is
+  asked only if one of them differs.
 - **2026-12-25. ASK.** Only a slated job or a set-aside one can be asked about. The recomputed risk
   sets the count of unknowns and the flag of that check to 0 and passes through the `risk` hook.
 - **2026-12-25. The stage for the week** is the furthest one a pair reached on any morning, not the
@@ -806,9 +811,12 @@ where they differ, and both implementations follow them.
   ways) and `stage_count` (openings with no event of their own). The build writes a new file and
   swaps it in, which also drops labels and decisions. The 80 cue variants are left out, since they
   repeat other people. `slates_14d` counts earlier slates of the same opening for the same person.
-  The features behind each risk are returned with the ledger and not stored.
-- **2026-12-25. Run id.** It covers corpus, people, risk model, policy, threshold, label source, seed
-  and the name of the transforms. A planted change needs a name of its own.
+  The features behind each risk are returned with the ledger and not stored. SQLite triggers refuse
+  UPDATE and DELETE on `run`, `decision_event` and `stage_count`. Another database would need its
+  own guard, and nothing stops a person from replacing the whole file.
+- **2026-12-25. Run id.** It covers corpus, the tables of place and skill names, people, risk model,
+  policy, threshold, label source, seed and the name of the transforms. A planted change needs a
+  name of its own.
 
 ### Evaluation pipeline
 
