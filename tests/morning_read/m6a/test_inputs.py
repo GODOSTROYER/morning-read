@@ -94,16 +94,15 @@ def test_every_excuse_is_needed_and_has_a_reason() -> None:
         assert not listed(inputs.SCORED, path.relative_to(ROOT).as_posix()), module
 
 
-OPENED = """
+WATCH = """
 import os, sys
-root = os.getcwd()
 seen = set()
 def hook(event, args):
     if event == "open" and isinstance(args[0], (str, bytes, os.PathLike)):
-        path = os.path.abspath(os.fsdecode(args[0]))
-        if path.startswith(root + os.sep):
-            seen.add(os.path.relpath(path, root).replace(os.sep, "/"))
+        seen.add(os.path.abspath(os.fsdecode(args[0])))
 sys.addaudithook(hook)
+"""
+LOAD = """
 from evals import pipeline
 from morning_read.config import load_settings
 pipeline.load_world(load_settings({}), ("dev", "calibrate"))
@@ -113,13 +112,12 @@ print("\\n".join(sorted(seen)))
 
 def test_every_file_that_the_pipeline_opens_is_listed() -> None:
     """Data files, which no import statement names. Dev and calibration people only."""
-    done = subprocess.run([sys.executable, "-c", OPENED], cwd=ROOT, capture_output=True, text=True)
+    command = [sys.executable, "-c", WATCH + LOAD]
+    done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
-    data = [
-        name
-        for name in done.stdout.split()
-        if not name.endswith((".py", ".pyc")) and not name.startswith(".")
-    ]
+    opened = [Path(line) for line in done.stdout.splitlines()]
+    names = [path.relative_to(ROOT).as_posix() for path in opened if path.is_relative_to(ROOT)]
+    data = [n for n in names if not n.endswith((".py", ".pyc")) and not n.startswith(".")]
     assert "data/frozen/openings.jsonl" in data
     allowed = (*inputs.CORE, *inputs.EXCUSED_DATA)
     assert [name for name in data if not listed(allowed, name)] == []
