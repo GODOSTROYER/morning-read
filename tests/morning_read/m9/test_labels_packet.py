@@ -256,3 +256,23 @@ def test_the_page_works_by_keyboard_and_saves_a_file(
     with pytest.raises(ValueError, match="invented"):
         read_file(out["file"], key, today)
     assert read_file(out["file"], key, today, accept_synthetic=True).pairs == 2
+
+
+@pytest.mark.browser
+def test_grades_outlast_a_reload_on_which_the_browser_store_comes_back_empty(
+    world: Settings,
+) -> None:
+    env = _playwright()
+    if env is None:
+        pytest.skip("no node with playwright")
+    script = Path(__file__).with_name("labels_page_reload.cjs")
+    done = subprocess.run(
+        ["node", str(script), str(pages(world)["r1"])],
+        env=env, capture_output=True, text=True, timeout=240,
+    )  # fmt: skip
+    assert done.returncode == 0, done.stderr
+    out = json.loads(done.stdout)
+    assert out["before"].startswith("1 of")
+    assert out["blank"][0] and out["blank"][1].startswith("1 of")
+    assert out["graded_there"].startswith("2 of")
+    assert out["store_back"][0] and out["store_back"][1].startswith("2 of")

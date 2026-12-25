@@ -149,15 +149,21 @@ h1:focus { outline: none; }
   const say = (text) => { $("message").textContent = text; };
   const done = () => items.filter((i) => state.grades[i.id]).length;
 
+  // Kept twice. On a busy machine a browser can reload the page with an empty store although the grades are still on
+  // the disk. The tab's own history entry survives a reload, and the later of the two copies counts.
   function remember() {
+    state.saved_at = Date.now();
+    try { history.replaceState({ store, state }, ""); } catch { /* the store below is the main copy */ }
     try { localStorage.setItem(store, JSON.stringify(state)); remembered = true; }
     catch { remembered = false; }
   }
   function recall() {
-    try {
-      const old = JSON.parse(localStorage.getItem(store));
-      if (old && old.consent_date && old.grades) state = old;
-    } catch { remembered = false; }
+    const copies = history.state && history.state.store === store ? [history.state.state] : [];
+    try { copies.unshift(JSON.parse(localStorage.getItem(store))); }
+    catch { remembered = false; }
+    for (const old of copies) {
+      if (old && old.consent_date && old.grades && (old.saved_at || 0) > (state.saved_at ?? -1)) state = old;
+    }
     if (!(state.at >= 0 && state.at < items.length)) state.at = 0;
   }
   function today() {
