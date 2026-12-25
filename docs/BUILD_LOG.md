@@ -53,6 +53,10 @@ as the audit's; they were removed. No code, test or result depended on the first
   package, run as `python -m evals.NAME`), `tests/morning_read/<milestone>/`, `scripts/`,
   `prompts/`, `policies/`, `fixtures/`, `data/frozen/`, `reports/`. `pytest` puts the repo
   root on the path so tests can import `evals`; the package itself never does.
+- **A setting with two keys.** ARCHITECTURE section 6 says that every shipped policy differs from
+  `base` in exactly one setting, and also names `stretch-1y-opt-in`, which needs two keys (one
+  year of tolerance, and only for people who opted in). Reading chosen: the experience shortfall
+  is one setting in two keys, for this named pair and no other. Details are under M7.
 - **Build backend.** `hatchling`, a build-time tool only. Not a runtime dependency.
 - **Dev tools** (not runtime dependencies): `pytest`, `hypothesis`, `ruff`, `mypy`,
   `types-pyyaml`.
@@ -995,6 +999,34 @@ where they differ, and both implementations follow them.
   table stay as they are and the suffix follows as its own sentence. If the judge fails the clear
   set (section 2.3, last row), that comes before every row and no rate is shown. A gate that kept
   as many good sends as the similarity cut-off is not "fewer". Intervals print as "[5.2% to 11.3%]".
+
+### What the judge is asked
+
+- **2026-12-25. `evals/judge_plan.py` draws all ten groups once, into `evals/judge_plan.json`,** which
+  must be committed before `items` writes anything for `mr packs`. It holds ids and hashes and no
+  text, so answers can be matched to questions in a clone without raw postings. Once an answer is
+  stored the plan can gain questions but not lose or change one. The fit policy's hash is in the key
+  of every question of all ten groups, so an edit to it before the freeze means drawing again.
+- **2026-12-25. "Groups 1 to 4 first with the slates they need"** (`items --first`) is every question about
+  the people of those groups. Repeats and cue swaps need the first grade of the same pair, and a
+  removed job sent out alone would make a pack of one posting. Cue swaps still do, because each cue
+  changes the person's words.
+- **2026-12-25. Removed jobs** are drawn evenly from all pairs that `base` ruled out for evaluation people
+  while the job was open. Cue swaps take another slate job for each cue of a person, never one that
+  is plainly bad by code. Pairs whose posting text is gone are not drawn in groups 3 and 4.
+- **2026-12-25. With 60 calibration people, the judged threshold is chosen on those 60.** The other 20 have
+  no grades, and counting all their jobs as bad would decide the threshold.
+- **2026-12-25. Shares of slate jobs that are plainly bad are not in the plan or its table,** since they
+  would show a result about evaluation people before the scored run.
+- **2026-12-25. `stretch-1y-opt-in` and the "one setting" rule contradict each other in the specification.**
+  SPEC section 2 defines the policy as the same change "only for people who said they want a
+  stretch", which needs `short_tolerance_years` 1.0 and `short_tolerance_who` `opted_in`. With years
+  at 0 the second key does nothing. Reading chosen: a setting is one rule as a reader would name it,
+  and the experience shortfall is one rule in two parts, how many years and for whom. The M6a test
+  counted keys; it now counts this one named pair as one setting, and no other pair, and it refuses
+  a policy that names who while the years stay 0. It also states the exact keys that differ from
+  `base` and from `stretch-1y`. The parent is `base`, because every comparison is against `base`. The
+  owner can overrule this by dropping the policy and judge group 9.
 
 ### The report path
 
