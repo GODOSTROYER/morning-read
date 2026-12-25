@@ -500,6 +500,22 @@ OWN_BLOCKS: Final = ("posting_text", "read_a", "read_b")
 to the rules, and its hash must never lead to a deletion."""
 
 
+_EDITED: Final = re.compile(
+    r"data/frozen/(LOCK\.json|(openings|fields|reader_fields)\.jsonl)"
+    r"|data/(removals|near_duplicates|refetch_status)\.jsonl"
+    r"|evals/human/.*\.jsonl"
+    r"|fixtures/(?!read_person/|read_message/|write_).*\.jsonl"
+)
+
+
+def edited_by_removal(name: str) -> bool:
+    """Whether `remove` may edit this file of the repository, given relative to the root.
+
+    Answers about people and messages name no posting, and the people are never touched.
+    """
+    return _EDITED.fullmatch(name) is not None
+
+
 def remove(settings: Settings, opening_id: str, date: str) -> Removed:
     """Take out an opening, its spans, its raw text and its answers, at its employer's request.
 
@@ -529,13 +545,18 @@ def remove(settings: Settings, opening_id: str, date: str) -> Removed:
     removals = [*earlier, Removal(opening_id=opening_id, removed_at=date)]
     lines = (dump_json(r.row()) + "\n" for r in sorted(removals, key=lambda r: r.opening_id))
     write_file(settings.data / "removals.jsonl", "".join(lines))
+    changed = [settings.data / "removals.jsonl", settings.frozen / "LOCK.json"]
 
-    changed = _remove_from_raw(settings, opening_id, versions, trace)
+    changed += _remove_from_raw(settings, opening_id, versions, trace)
     changed += _remove_from_work(settings, trace)
     human = settings.root / "evals" / "human"
-    paths = [*settings.fixtures.rglob("*.jsonl"), *human.rglob("*.jsonl")]
-    frozen = [path for path in settings.frozen.glob("*.jsonl") if path.name != "people.jsonl"]
-    changed += [path for path in sorted([*paths, *frozen]) if _remove_from(path, trace)]
+    found = [
+        path
+        for folder in (settings.fixtures, human, settings.frozen)
+        for path in sorted(folder.rglob("*.jsonl"))
+        if edited_by_removal(path.relative_to(settings.root).as_posix())
+    ]
+    changed += [path for path in found if _remove_from(path, trace)]
     status = settings.data / REFETCH_STATUS
     if status.exists() and _remove_from(status, trace):
         changed.append(status)
