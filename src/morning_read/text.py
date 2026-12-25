@@ -42,6 +42,8 @@ __all__ = [
 _TAG: Final = re.compile(r"</?([a-zA-Z][a-zA-Z0-9]*)[^<>]*>")
 _COMMENT: Final = re.compile(r"<!--.*?-->", re.S)
 _HIDDEN: Final = re.compile(r"<(script|style)\b[^<>]*>.*?</\1\s*>", re.S | re.I)
+_BETWEEN_DIGITS: Final = re.compile("(?<=\\d)[\u200b-\u200d\u2060\ufeff\u00ad]+(?=\\d)")
+"""Such a character in "8 10 years" stands for a dash that is not shown."""
 _INVISIBLE: Final = re.compile("[\u200b\u2060\ufeff\u00ad\ud800-\udfff]")
 _BLOCKS: Final = frozenset(
     "address article aside blockquote br dd div dl dt figcaption figure footer form h1 h2 h3 h4 "
@@ -61,7 +63,8 @@ def canonical_text(raw: str) -> str:
         raw = _HIDDEN.sub(" ", _COMMENT.sub(" ", raw))
         raw = re.sub(r"\s+", " ", raw)
         raw = html.unescape(_TAG.sub(_break_or_nothing, raw))
-    text = _INVISIBLE.sub("", unicodedata.normalize("NFC", raw))
+    text = _BETWEEN_DIGITS.sub("-", unicodedata.normalize("NFC", raw))
+    text = _INVISIBLE.sub("", text)
     lines = (" ".join(line.split()) for line in text.splitlines())
     # Removing or joining characters can expose a new composition, so normalise once more.
     return unicodedata.normalize("NFC", "\n".join(line for line in lines if line))
