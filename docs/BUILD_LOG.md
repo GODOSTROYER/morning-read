@@ -108,8 +108,12 @@ order they happened. Each milestone writes under its own heading. Entries are da
 - **2026-12-25. The socket block had a hole, now closed.** Loopback stays open for local servers,
   and this session's proxy listens on loopback, so one test run of `mr preflight` sent its four
   requests through the proxy, which refused them. `conftest.py` now removes proxy settings.
-- **2026-12-25. Commit messages carry the session link and no model name,** as the orchestrating
-  session asked. Its own first commits name one.
+- **2026-12-25. Commit messages carry the session link.** Many also end with a `Co-Authored-By`
+  line that the session's own tooling adds and that names the assistant that wrote the commit
+  (68 of the first 119 commits). An earlier version of this line said that no commit names a
+  model; that was not true, and history is never rewritten here. The line says who typed the
+  commit and nothing about the quality, speed or cost of any model. No model name is used in
+  code, data, reports or pages except where SPEC asks for one (`prices.yaml`, the live mode).
 - **2026-12-25. Every block needs its hash in the key.** For each block of a work item,
   `hash_text` of the exact text must be one of the values in `input_refs`; the names are free.
   Otherwise a changed field guide or fit policy would replay old answers.
