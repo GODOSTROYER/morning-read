@@ -254,8 +254,8 @@ def test_skew_correction_moves_the_percentiles() -> None:
 
 
 def test_normal_interval_uses_the_standard_error() -> None:
-    draws = np.array([-1.0, 1.0] * 50)  # standard deviation 1
-    normal = stats.Effect(2.0, draws, "x", normal=True)
+    draws = np.zeros(100)
+    normal = stats.Effect(2.0, draws, "x", standard_error=1.0)
     assert normal.interval() == pytest.approx((2 - 1.959964, 2 + 1.959964))
     assert normal.bound(0.95) == pytest.approx(2 + 1.644854)
 
@@ -264,9 +264,16 @@ def test_h1_is_corrected_for_skew_and_h2_is_normal() -> None:
     rows = ([0, 1, 2, 3], [1, 0, 0, 1], [1, 0, NAN, NAN], [0.5] * 4)
     h1 = stats.h1_estimates(*rows, n_people=6, draws=300, seed=1)
     h2 = stats.h2_estimates(*rows, n_people=6, draws=300, seed=1)
-    assert not h1.human_only.normal and h1.human_only.acceleration != 0
+    assert h1.human_only.standard_error is None and h1.human_only.acceleration != 0
     for effect in (h2.judge_only, h2.human_only, h2.combined):
-        assert effect.normal and effect.acceleration == 0
+        assert effect.acceleration == 0 and effect.standard_error is not None
+        assert effect.standard_error >= effect.draws.std()
+
+
+def test_jackknife_error_of_a_mean_is_the_textbook_one() -> None:
+    x = np.array([1.0, 4.0, 4.0, 7.0])
+    left_out = (x.sum() - x) / 3
+    assert stats._jackknife_error(left_out) == pytest.approx(x.std(ddof=1) / 2)
 
 
 def test_margin_share() -> None:

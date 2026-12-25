@@ -41,8 +41,8 @@ class Effect:
     """A point estimate with its bootstrap draws. Bounds are percentiles of the draws.
 
     Two kinds of label estimate differ. ``bias`` and ``acceleration`` move the percentiles to
-    allow for a skewed rate (the standard BCa correction, used for H1). ``normal`` replaces the
-    percentiles by the estimate plus or minus normal multiples of the bootstrap standard error
+    allow for a skewed rate (the standard BCa correction, used for H1). ``standard_error``,
+    when given, replaces the percentiles by the estimate plus or minus normal multiples of it
     (used for H2, where a handful of non-zero labels makes the percentiles too narrow).
     """
 
@@ -51,7 +51,7 @@ class Effect:
     method: str
     bias: float = 0.0
     acceleration: float = 0.0
-    normal: bool = False
+    standard_error: float | None = None
 
     def _percentile(self, level: float) -> float:
         if self.bias == 0.0 and self.acceleration == 0.0:
@@ -61,13 +61,13 @@ class Effect:
         return normal.cdf(self.bias + shifted / (1.0 - self.acceleration * shifted))
 
     def bound(self, level: float) -> float:
-        if self.normal:
-            return self.estimate + NormalDist().inv_cdf(level) * float(self.draws.std())
+        if self.standard_error is not None:
+            return self.estimate + NormalDist().inv_cdf(level) * self.standard_error
         return float(np.quantile(self.draws, self._percentile(level)))
 
     def interval(self, level: float = 0.95) -> tuple[float, float]:
         tail = (1.0 - level) / 2.0
-        if self.normal:
+        if self.standard_error is not None:
             return self.bound(tail), self.bound(1.0 - tail)
         levels = [self._percentile(tail), self._percentile(1.0 - tail)]
         low, high = np.quantile(self.draws, levels)
@@ -317,7 +317,9 @@ def _label_estimates(
     tuning on the same few labels is itself a source of error.
 
     ``is_rate`` picks the interval: BCa for a rate, which is skewed, and the normal interval
-    for a signed effect. Each covers better than the other in its own case.
+    for a signed effect. Each covers better than the other in its own case. The normal interval
+    takes the larger of the bootstrap and the leave-one-person-out standard error, because the
+    bootstrap one is about 5% too small when the judge's weight is tuned.
     """
     labelled = ~np.isnan(human)
     if not labelled.any():
@@ -362,7 +364,8 @@ def _label_estimates(
     def effect(row: int, method: str) -> Effect:
         point, again = float(points[row][0]), drawn_again[row]
         if not is_rate:
-            return Effect(point, again, method, normal=True)
+            error = max(float(again.std()), _jackknife_error(left_out[row]))
+            return Effect(point, again, method, standard_error=error)
         if row == 0:  # every morning is judged, so a plain bootstrap is enough
             return Effect(point, again, method)
         return Effect(point, again, method, *_skew(point, again, left_out[row]))
@@ -373,6 +376,12 @@ def _label_estimates(
         combined=effect(2, "ppi_plus_plus"),
         judge_weight=float(points[3][0]),
     )
+
+
+def _jackknife_error(left_out: Floats) -> float:
+    """Standard error from leaving out one person at a time."""
+    n = len(left_out)
+    return math.sqrt((n - 1) / n * float(((left_out - left_out.mean()) ** 2).sum()))
 
 
 def _skew(point: float, draws: Floats, left_out: Floats) -> tuple[float, float]:
