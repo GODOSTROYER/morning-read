@@ -500,6 +500,16 @@ OWN_BLOCKS: Final = ("posting_text", "read_a", "read_b")
 to the rules, and its hash must never lead to a deletion."""
 
 
+def scored(settings: Settings) -> bool:
+    """Whether the evaluation people have been scored with a policy, by the record of use.
+
+    The self-test counts. Lines with the policy `none` do not: they are about reading only.
+    """
+    path = settings.root / "evals" / "panel_use.jsonl"
+    lines = _lines(path) if path.is_file() else []
+    return any(json.loads(line)["policy"] != "none" for line in lines)
+
+
 _EDITED: Final = re.compile(
     r"data/frozen/(LOCK\.json|(openings|fields|reader_fields)\.jsonl)"
     r"|data/(removals|near_duplicates|refetch_status)\.jsonl"
