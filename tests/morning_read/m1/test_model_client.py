@@ -13,6 +13,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from morning_read import model_client as mc
+from morning_read import packs
 from morning_read.config import Settings, load_settings
 from morning_read.schemas import Fixture, JudgeGrade, JudgeGradeStored, ReadPostingAnswer
 
@@ -78,19 +79,42 @@ def test_key_is_the_documented_hash() -> None:
     assert mc.fixture_key("judge_fit", "judge_fit@1", REFS) == expected
 
 
+_opened: list[str] = []
+_watching = False
+
+
+def _watch(event: str, args: tuple[Any, ...]) -> None:
+    if _watching and event == "open":
+        _opened.append(str(args[0]))
+
+
+sys.addaudithook(_watch)  # a hook cannot be removed, so it listens only while asked to
+
+
 def test_same_key_and_answer_with_and_without_raw_text_on_disk(tmp_path: Path) -> None:
+    global _watching
     config = settings(tmp_path)
-    raw = tmp_path / "data" / "raw" / "posting.txt"
-    raw.parent.mkdir(parents=True)
-    raw.write_text(POSTING)
+    raw = [tmp_path / "data" / "raw" / "x.json", tmp_path / "work" / "packs" / "judge-0001.json"]
+    for path in raw:
+        path.parent.mkdir(parents=True)
+        path.write_text(POSTING)
     mc.FixtureStore(config.fixtures).add([fixture()])
 
     def ask() -> mc.ModelResult:
         client = mc.make_client(settings(tmp_path))
         return client.complete("judge_fit", "judge_fit@1", REFS, JudgeGrade, never)
 
-    with_text = ask()
-    raw.unlink()
+    _opened.clear()
+    _watching = True
+    try:
+        with_text = ask()
+    finally:
+        _watching = False
+    ours = [name for name in _opened if name.startswith(str(tmp_path))]
+    assert ours == [str(config.fixtures / "judge_fit" / f"{fixture().key[0]}.jsonl")]
+
+    for path in raw:
+        path.unlink()
     without_text = ask()
     assert with_text.key == without_text.key == fixture().key
     assert with_text == without_text
@@ -163,6 +187,42 @@ def test_duplicate_key_with_another_response_is_rejected(tmp_path: Path) -> None
 def test_a_fixture_whose_key_does_not_match_its_inputs_is_rejected(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="key"):
         mc.FixtureStore(tmp_path).add([fixture(replicate=0).model_copy(update={"replicate": 1})])
+
+
+def damaged(tmp_path: Path, *rows: dict[str, Any]) -> mc.FixtureStore:
+    path = tmp_path / "judge_fit" / f"{fixture().key[0]}.jsonl"
+    path.parent.mkdir(parents=True)
+    path.write_text("".join(mc.canonical_json(row) + "\n" for row in rows))
+    return mc.FixtureStore(tmp_path)
+
+
+def test_a_committed_file_with_one_key_twice_is_refused(tmp_path: Path) -> None:
+    store = damaged(tmp_path, fixture().row(), fixture(why="Another answer.").row())
+    with pytest.raises(mc.DuplicateKey, match=fixture().key):
+        store.get("judge_fit", fixture().key)
+
+
+def test_a_committed_row_edited_by_hand_is_refused(tmp_path: Path) -> None:
+    store = damaged(tmp_path, {**fixture().row(), "prompt_version": "judge_fit@2"})
+    with pytest.raises(ValueError, match="does not match its inputs"):
+        store.get("judge_fit", fixture().key)
+
+
+def test_a_committed_row_in_the_wrong_file_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "judge_fit" / ("0.jsonl" if fixture().key[0] != "0" else "1.jsonl")
+    path.parent.mkdir(parents=True)
+    path.write_text(mc.canonical_json(fixture().row()) + "\n")
+    with pytest.raises(ValueError, match="wrong file"):
+        mc.FixtureStore(tmp_path).rows("judge_fit")
+
+
+def test_every_committed_fixture_loads_and_answers_in_its_stored_shape() -> None:
+    store = mc.FixtureStore(REPO / "fixtures")
+    folders = {path.name for path in (REPO / "fixtures").glob("*") if path.is_dir()}
+    assert folders <= set(mc.TASKS)
+    for task, spec in mc.TASKS.items():
+        for row in store.rows(task):
+            spec.stored_model.model_validate(row.response)
 
 
 def test_two_replays_of_a_task_are_byte_identical(tmp_path: Path) -> None:
@@ -270,30 +330,43 @@ def test_live_mode_needs_a_key(tmp_path: Path) -> None:
 
 
 class FakeSdk:
-    """Records the request and returns what the test asked for. Never opens a socket."""
+    """Answers like the SDK, which parses the text before anyone can see the stop reason."""
 
-    def __init__(self, stop_reason: str = "end_turn", parsed: Any = None, error: Any = None):
+    def __init__(self, text: str | None, stop_reason: str = "end_turn") -> None:
         self.calls: list[dict[str, Any]] = []
-        self.stop_reason, self.parsed, self.error = stop_reason, parsed, error
+        self.text, self.stop_reason = text, stop_reason
+        self.body_is_json = True
 
     def install(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        def parse(**request: Any) -> Any:
-            self.calls.append(request)
-            if self.error:
-                raise self.error
-            return types.SimpleNamespace(
-                stop_reason=self.stop_reason,
-                parsed_output=self.parsed,
-                usage=types.SimpleNamespace(input_tokens=900, output_tokens=60),
-            )
-
-        client = types.SimpleNamespace(messages=types.SimpleNamespace(parse=parse))
         module = types.ModuleType("anthropic")
-        module.Anthropic = lambda **_: client  # type: ignore[attr-defined]
+
+        def http_client(event_hooks: dict[str, list[Any]]) -> Any:
+            return types.SimpleNamespace(event_hooks=event_hooks)
+
+        def client(http_client: Any) -> Any:
+            def parse(**request: Any) -> Any:
+                self.calls.append(request)
+                body = json.dumps({"stop_reason": self.stop_reason})
+                text = body if self.body_is_json else "<html>"
+                reply = types.SimpleNamespace(read=lambda: b"", json=lambda: json.loads(text))
+                for hook in http_client.event_hooks["response"]:
+                    hook(reply)
+                parsed = None
+                if self.text is not None:
+                    parsed = request["output_format"].model_validate_json(self.text)
+                usage = types.SimpleNamespace(input_tokens=900, output_tokens=60)
+                return types.SimpleNamespace(
+                    stop_reason=self.stop_reason, parsed_output=parsed, usage=usage
+                )
+
+            return types.SimpleNamespace(messages=types.SimpleNamespace(parse=parse))
+
+        module.Anthropic = client  # type: ignore[attr-defined]
+        module.DefaultHttpxClient = http_client  # type: ignore[attr-defined]
         monkeypatch.setitem(sys.modules, "anthropic", module)
 
 
-GRADE = JudgeGrade(grade=2, cannot_tell=False, quote="hybrid", why="It suits.")
+GOOD = JudgeGrade(grade=2, cannot_tell=False, quote="hybrid", why="It suits.").model_dump_json()
 
 
 def live(root: Path, key: bool = True, hashes: Mapping[str, str] = REFS) -> mc.ModelClient:
@@ -303,17 +376,10 @@ def live(root: Path, key: bool = True, hashes: Mapping[str, str] = REFS) -> mc.M
     mc.lock_prompt(root / "prompts", "write_person@1")
     env = {"MR_MODEL_MODE": "live"} | ({"ANTHROPIC_API_KEY": "not-a-real-key"} if key else {})
 
-    def to_stored(task: str, answer: Any, text: str | None) -> JudgeGradeStored:
-        assert (task, text) == ("judge_fit", POSTING)
-        ref = fixture().response["quote_ref"]
-        row = answer.row()
-        del row["quote"]
-        return JudgeGradeStored.model_validate({**row, "quote_ref": ref})
-
     return mc.make_client(
         settings(root, **env),
         load_inputs=lambda task, refs: mc.LiveInputs(hashes=hashes, quote_text=POSTING),
-        to_stored=to_stored,
+        to_stored=packs.to_stored,
         today="2026-12-26",
     )
 
@@ -321,7 +387,7 @@ def live(root: Path, key: bool = True, hashes: Mapping[str, str] = REFS) -> mc.M
 def test_live_request_follows_the_rules_and_writes_only_to_work_live(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    sdk = FakeSdk(parsed=GRADE)
+    sdk = FakeSdk(GOOD)
     sdk.install(monkeypatch)
     config = settings(tmp_path)
     mc.FixtureStore(config.fixtures).add([fixture(why="Committed answer.")])
@@ -342,38 +408,71 @@ def test_live_request_follows_the_rules_and_writes_only_to_work_live(
     assert [path.parent.parent for path in config.live.rglob("*.jsonl")] == [config.live]
 
 
-@pytest.mark.parametrize("stop", ["refusal", "max_tokens", "schema_enforcement_failed"])
-def test_a_stopped_reply_is_recorded_once_and_not_retried(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stop: str
+@pytest.mark.parametrize(
+    ("text", "stop", "reason"),
+    [
+        ("I can't help with that.", "refusal", "refusal"),
+        (None, "refusal", "refusal"),
+        (GOOD[:12], "max_tokens", "max_tokens"),
+        (GOOD, "max_tokens", "max_tokens"),
+        (GOOD[:12], "schema_enforcement_failed", "schema_enforcement_failed"),
+        (GOOD[:12], "end_turn", "invalid_answer"),
+        (None, "end_turn", "empty_answer"),
+    ],
+)
+def test_an_unusable_reply_is_recorded_once_under_its_real_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str | None, stop: str, reason: str
 ) -> None:
-    sdk = FakeSdk(stop_reason=stop)
+    sdk = FakeSdk(text, stop)
     sdk.install(monkeypatch)
     client = live(tmp_path)
-    with pytest.raises(mc.LiveFailure, match=stop):
+    with pytest.raises(mc.LiveFailure, match=reason):
         client.complete("judge_fit", "judge_fit@1", REFS, JudgeGrade, lambda: "PROMPT")
     assert len(sdk.calls) == 1
-    [row] = (settings(tmp_path).live / "failures.jsonl").read_text().splitlines()
-    assert json.loads(row)["reason"] == stop
-    assert json.loads(row)["key"] == fixture().key
+    assert failures(tmp_path) == [(fixture().key, reason)]
 
 
-def test_cut_short_json_is_a_recorded_failure(
+def failures(root: Path) -> list[tuple[str, str]]:
+    rows = mc.read_jsonl(settings(root).live / "failures.jsonl")
+    return [(row["key"], row["reason"]) for row in rows]
+
+
+def test_a_reply_that_is_not_json_is_left_for_the_sdk_to_report(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    with pytest.raises(ValueError) as broken:
-        JudgeGrade.model_validate_json('{"grade": 2')
-    sdk = FakeSdk(error=broken.value)
+    sdk = FakeSdk(GOOD)
+    sdk.body_is_json = False
     sdk.install(monkeypatch)
+    client = live(tmp_path)
+    assert client.complete("judge_fit", "judge_fit@1", REFS, JudgeGrade, lambda: "PROMPT")
+
+
+def test_an_answer_that_may_not_be_stored_is_a_recorded_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    FakeSdk(GOOD.replace("hybrid", "not in the text")).install(monkeypatch)
     client = live(tmp_path)
     with pytest.raises(mc.LiveFailure, match="invalid_answer"):
         client.complete("judge_fit", "judge_fit@1", REFS, JudgeGrade, lambda: "PROMPT")
-    assert len(sdk.calls) == 1
+    assert failures(tmp_path) == [(fixture().key, "invalid_answer")]
+
+
+def test_live_mode_refuses_a_template_that_changed_after_it_was_locked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sdk = FakeSdk(GOOD)
+    sdk.install(monkeypatch)
+    client = live(tmp_path)
+    write_prompt(tmp_path / "prompts", "judge_fit@1", "Grade harder.")
+    with pytest.raises(mc.PromptChanged):
+        client.complete("judge_fit", "judge_fit@1", REFS, JudgeGrade, lambda: "PROMPT")
+    assert sdk.calls == []
 
 
 def test_live_mode_refuses_changed_raw_text(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    sdk = FakeSdk(parsed=GRADE)
+    sdk = FakeSdk(GOOD)
     sdk.install(monkeypatch)
     client = live(tmp_path, hashes={**REFS, "posting": mc.hash_text("edited")})
     with pytest.raises(mc.InputChanged, match="posting"):
@@ -382,7 +481,7 @@ def test_live_mode_refuses_changed_raw_text(
 
 
 def test_live_mode_refuses_write_tasks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    sdk = FakeSdk()
+    sdk = FakeSdk(GOOD)
     sdk.install(monkeypatch)
     client = live(tmp_path)
     schema = mc.TASKS["write_person"].answer_model

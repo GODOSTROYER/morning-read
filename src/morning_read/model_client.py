@@ -110,6 +110,8 @@ class TaskSpec:
     target_model: str | None = None
     effort: str | None = None
     cap: int | None = None
+    mix_groups: bool = False
+    """Whether items of different priority groups may share a pack."""
     schema_version: int = 1
 
     @property
@@ -213,6 +215,7 @@ TASKS: Final[Mapping[str, TaskSpec]] = {
         target_model=_OPUS,
         effort="medium",
         cap=4000,
+        mix_groups=True,
     ),
 }
 
@@ -240,8 +243,8 @@ def fixture_key(
 ) -> str:
     """The key of one request. It is built from hashes, so it needs no raw text.
 
-    Anything that changes the request but is not in the prompt template (a field guide, a fit
-    policy) needs its own hash in `input_refs`, or an old answer would replay for a new question.
+    Every block of the request needs a hash in `input_refs`, or an old answer would replay for a
+    new question. `packs` checks this for each item.
     """
     spec = TASKS[task]
     for name, ref in input_refs.items():
@@ -290,6 +293,12 @@ class DuplicateKey(ValueError):
     """The same request already has a different answer."""
 
 
+def _check_key(row: Fixture) -> None:
+    expected = fixture_key(row.task, row.prompt_version, row.input_refs, row.replicate)
+    if row.key != expected:
+        raise ValueError(f"key {row.key} does not match its inputs ({expected})")
+
+
 class FixtureStore:
     """Recorded answers under one folder: `{task}/{first hex digit of the key}.jsonl`."""
 
@@ -301,10 +310,25 @@ class FixtureStore:
         return self.root / task / f"{key[0]}.jsonl"
 
     def _load(self, path: Path) -> dict[str, Fixture]:
+        """One file, checked: every key fits its inputs, its file, and only one answer."""
         if path not in self._files:
-            rows = [Fixture.model_validate(row) for row in read_jsonl(path)]
-            self._files[path] = {row.key: row for row in rows}
+            found: dict[str, Fixture] = {}
+            for line in read_jsonl(path):
+                row = Fixture.model_validate(line)
+                _check_key(row)
+                if self._path(row.task, row.key) != path:
+                    raise ValueError(f"key {row.key} of {row.task} is in the wrong file: {path}")
+                if row.key in found:
+                    raise DuplicateKey(f"key {row.key} appears twice in {path}")
+                found[row.key] = row
+            self._files[path] = found
         return self._files[path]
+
+    def rows(self, task: str) -> list[Fixture]:
+        """Every recorded answer of a task, in key order."""
+        paths = sorted((self.root / task).glob("*.jsonl"))
+        found = [row for path in paths for row in self._load(path).values()]
+        return sorted(found, key=lambda row: row.key)
 
     def find(self, task: str, key: str) -> Fixture | None:
         return self._load(self._path(task, key)).get(key)
@@ -319,9 +343,7 @@ class FixtureStore:
         """Add answers. Nothing is written if any key already has a different response."""
         new: dict[Path, dict[str, Fixture]] = {}
         for row in fixtures:
-            expected = fixture_key(row.task, row.prompt_version, row.input_refs, row.replicate)
-            if row.key != expected:
-                raise ValueError(f"key {row.key} does not match its inputs ({expected})")
+            _check_key(row)
             path = self._path(row.task, row.key)
             batch = new.setdefault(path, {})
             existing = batch.get(row.key) or self._load(path).get(row.key)
@@ -551,17 +573,28 @@ class LiveClient:
         # Optional extra, imported here so that nothing else ever needs it.
         import anthropic
 
+        # `messages.parse` raises on text that is not the wanted JSON before it shows the stop
+        # reason, so the reply is also kept as it arrived.
+        arrived: list[Any] = []
+
+        def keep(response: Any) -> None:
+            response.read()
+            arrived.append(response)
+
+        http_client = anthropic.DefaultHttpxClient(event_hooks={"response": [keep]})
         # No temperature, no prefill, no `thinking` setting: effort is the only control.
         try:
-            reply = anthropic.Anthropic().messages.parse(
+            reply = anthropic.Anthropic(http_client=http_client).messages.parse(
                 model=cast(Any, spec.target_model),
                 max_tokens=self.MAX_TOKENS,
                 messages=[{"role": "user", "content": prompt}],
                 output_config={"effort": cast(Any, spec.effort)},
                 output_format=schema,
             )
-        except ValidationError as error:  # the SDK parses first, so cut-short JSON lands here
-            raise self._failure(task, key, "invalid_answer") from error
+        except ValidationError as error:
+            stop = arrived[-1].json().get("stop_reason") if arrived else None
+            reason = "invalid_answer" if stop in (None, "end_turn") else str(stop)
+            raise self._failure(task, key, reason) from error
         if reply.stop_reason != "end_turn":
             raise self._failure(task, key, str(reply.stop_reason))
         if reply.parsed_output is None:
