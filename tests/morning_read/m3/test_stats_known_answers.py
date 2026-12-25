@@ -511,3 +511,149 @@ def test_a_rater_who_withdraws_does_not_make_the_result_look_better() -> None:
     assert abs(np.mean(humans) - truth) < LOST_TOLERANCE
     assert abs(np.mean(combined) - truth) < LOST_TOLERANCE
     assert np.mean(as_good) < truth - 3 * LOST_TOLERANCE  # what the old code reported
+
+
+def test_lost_grades_are_made_up_for_by_weight_and_not_by_count() -> None:
+    """Weights 1, 1, 5 and 5 were drawn, 12 in all. One 5 is lost, so 7 returned stand for 12.
+
+    H2, one pair for each of 4 people: the two bad pairs that came back weigh 1 + 5, and
+    6 * 12/7 / 4 = 18/7. By count, 3 of 4, it would be 6 * 4/3 / 4 = 2. H1 divides by five
+    mornings as well.
+    """
+    rows = ([0, 1, 2, 3], [0, 1, 0, 1], [1, 0, 1, NAN], [1.0, 1.0, 0.2, 0.2], 4, 200, 1)
+    rule = {"drawn": [True] * 4, "lost_grades": stats.USE_RETURNED}
+    assert stats.h2_estimates(*rows, **rule).human_only.estimate == pytest.approx(18 / 7)
+    assert stats.h1_estimates(*rows, **rule).human_only.estimate == pytest.approx(18 / 35)
+    chance, counts = stats._returned_grades(
+        np.array(rows[2], dtype=float), rows[3], [True] * 4, stats.USE_RETURNED, None
+    )
+    assert (1 / chance[:3]).sum() == pytest.approx(12)
+    assert counts == (4, 3, 1)
+
+
+# --- The label estimators, worked out one redraw at a time by their definition ---
+
+
+def _sample(kind: str, seed: int, n: int = 25) -> dict[str, Any]:
+    """Rows with unequal chances of being drawn; some people have no row or no drawn one."""
+    rng = np.random.default_rng(seed)
+    person = np.sort(rng.integers(0, n - 3, 60))
+    chance = rng.choice([0.3, 0.6, 0.9], 60)
+    drawn = rng.random(60) < chance
+    sign = np.where(rng.random(60) < 0.5, 1.0, -1.0) if kind == "h2" else np.ones(60)
+    bad = rng.random(60) < 0.4
+    judge = np.where(rng.random(60) < 0.8, bad, ~bad)
+    return {
+        "person": person, "judge": sign * judge, "human": np.where(drawn, sign * bad, NAN),
+        "inclusion": chance, "drawn": drawn, "n_people": n,
+    }  # fmt: skip
+
+
+def _by_definition(kind: str, rows: dict[str, Any], people: list[int]) -> tuple[float, ...]:
+    """Judge only, humans only, combined and the judge's weight, for the people in a list.
+
+    The human total is scaled so that the sampled units stand for the same share of the units
+    that could be drawn as in the full data. Units are people for H1 and pairs for H2.
+    """
+    n = rows["n_people"]
+    mine = [np.flatnonzero(rows["person"] == who) for who in range(n)]
+    weight = [np.where(rows["drawn"][i], 1 / rows["inclusion"][i], 0.0) for i in mine]
+    judged = [float(rows["judge"][i].sum()) for i in mine]
+    seen = [float((rows["judge"][i] * w).sum()) for i, w in zip(mine, weight, strict=True)]
+    graded = [
+        float((np.nan_to_num(rows["human"][i]) * w).sum())
+        for i, w in zip(mine, weight, strict=True)
+    ]
+    if kind == "h1":
+        units = [float(len(i) > 0) for i in mine]
+        sampled = [float(rows["drawn"][i].sum()) for i in mine]
+    else:
+        units = [float(len(i)) for i in mine]
+        sampled = [float(w.sum()) for w in weight]
+    size = len(people) * (5 if kind == "h1" else 1)
+    share = sum(sampled) / sum(units)
+    factor = share * sum(units[k] for k in people) / sum(sampled[k] for k in people)
+    by_judge = sum(judged[k] for k in people) / size
+    by_human = factor * sum(graded[k] for k in people) / size
+    gaps = [judged[k] - seen[k] for k in people]
+    spread = np.cov(gaps, [graded[k] for k in people], bias=True)
+    tuned = min(max(-spread[0, 1] / spread[0, 0], 0.0), 1.0)
+    correction = by_judge - factor * sum(seen[k] for k in people) / size
+    return by_judge, by_human, by_human + tuned * correction, tuned
+
+
+@pytest.mark.parametrize("kind", ["h1", "h2"])
+@pytest.mark.parametrize("seed", range(3))
+def test_label_estimates_and_errors_follow_their_definition(kind: str, seed: int) -> None:
+    rows, draws = _sample(kind, seed), 60
+    estimator = {"h1": stats.h1_estimates, "h2": stats.h2_estimates}[kind]
+    found = estimator(**rows, draws=draws, seed=9)
+    n = rows["n_people"]
+    everyone = list(range(n))
+    point = _by_definition(kind, rows, everyone)
+    counts = stats.resample_counts(n, draws, 9).astype(int)
+    again = [_by_definition(kind, rows, np.repeat(everyone, row).tolist()) for row in counts]
+    without = [_by_definition(kind, rows, [k for k in everyone if k != one]) for one in everyone]
+    assert found.judge_weight == pytest.approx(point[3])
+    for place, name in enumerate(("judge_only", "human_only", "combined")):
+        effect = getattr(found, name)
+        redraws = np.array([row[place] for row in again])
+        assert effect.estimate == pytest.approx(point[place])
+        assert effect.draws == pytest.approx(redraws)
+        left_out = np.array([row[place] for row in without])
+        if kind == "h2":
+            jackknife = math.sqrt((n - 1) / n * ((left_out - left_out.mean()) ** 2).sum())
+            assert effect.standard_error == pytest.approx(max(redraws.std(), jackknife))
+        elif name != "judge_only":
+            tied = np.isclose(redraws, point[place], rtol=0, atol=1e-9)
+            below = ((redraws < point[place]) & ~tied).sum() + tied.sum() / 2
+            assert effect.bias == pytest.approx(NormalDist().inv_cdf(below / draws))
+            away = left_out.mean() - left_out
+            assert effect.acceleration == pytest.approx(
+                (away**3).sum() / (6 * (away**2).sum() ** 1.5)
+            )
+
+
+def test_the_h2_error_is_the_larger_of_two_and_each_can_be_it() -> None:
+    larger = set()
+    for seed in range(12):
+        rows = _sample("h2", seed)
+        found = stats.h2_estimates(**rows, draws=60, seed=9).combined
+        assert found.standard_error is not None
+        larger.add(found.standard_error > float(found.draws.std()) * (1 + 1e-9))
+    assert larger == {True, False}
+
+
+def test_the_weight_of_the_judge_stays_between_0_and_1() -> None:
+    """A judge who is always wrong gets no weight; one who says too little gets at most 1."""
+    person, drawn = np.arange(12), np.arange(12) < 6
+    human = np.where(drawn, np.arange(12) % 2, NAN).astype(float)
+
+    def weight(judge: Any) -> stats.LabelEstimates:
+        return stats.h2_estimates(person, judge, human, np.full(12, 0.5), 12, 100, 1, drawn=drawn)
+
+    wrong = weight(1.0 - np.arange(12) % 2)
+    assert wrong.judge_weight == 0.0
+    assert wrong.combined.estimate == wrong.human_only.estimate
+    timid = weight(0.2 * (np.arange(12) % 2))
+    assert timid.judge_weight == 1.0
+
+
+def test_a_redraw_equal_to_the_estimate_but_for_rounding_is_a_tie() -> None:
+    """4 of 10 below, 4 the same but for the last bits, 2 above: 4 + 4/2 = 6 of 10.
+
+    Which way the last bits fall depends on the processor, so they may not move a bound. A
+    redraw that is a billionth away is not a tie.
+    """
+    point, just_below, just_above = 0.3, math.nextafter(0.3, 0), 0.1 + 0.2
+    assert just_below < point < just_above
+    leave_one_out = np.array([0.2, 0.3, 0.4])
+
+    def bias(middle: list[float]) -> float:
+        redraws = np.array([0.1] * 4 + middle + [0.5] * 2)
+        return stats._skew(point, redraws, leave_one_out)[0]
+
+    for same in (point, just_below, just_above):
+        assert bias([same] * 4) == pytest.approx(NormalDist().inv_cdf(0.6))
+    assert bias([0.3 - 1e-9] * 4) == pytest.approx(NormalDist().inv_cdf(0.8))
+    assert bias([0.3 + 1e-9] * 4) == pytest.approx(NormalDist().inv_cdf(0.4))

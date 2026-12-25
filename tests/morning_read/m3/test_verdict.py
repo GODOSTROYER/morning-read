@@ -173,6 +173,12 @@ IMPOSSIBLE_VERSIONS = [
     replace(CALM, d_good=Effect(0.0, np.array([0.0, NAN]), "x")),
     replace(CALM, d_empty3=Effect(float("inf"), np.zeros(10), "x")),
     replace(CALM, d_bad=Effect(0.0, np.array([]), "x")),
+    # Clear harm whose error or correction is missing or impossible.
+    replace(CALM, d_bad=replace(effect(5.0, 0.1), standard_error=NAN)),
+    replace(CALM, d_bad=replace(effect(5.0, 0.1), standard_error=float("inf"))),
+    replace(CALM, d_good=replace(effect(-5.0, 0.1), standard_error=-0.1)),
+    replace(CALM, d_empty3=replace(effect(0.5, 0.1), bias=NAN)),
+    replace(CALM, d_bad=replace(effect(5.0, 0.1), acceleration=NAN)),
 ]
 IMPOSSIBLE_FACTS: list[dict[str, Any]] = [
     {"label_coverage": NAN},
@@ -474,6 +480,32 @@ def test_secondary_counts_a_streak_change_of_exactly_5_in_100() -> None:
     six = stats.secondary_p_values(RULE, replace(CALM, d_empty3=effect(6 / 120, 0.01)))
     five = stats.secondary_p_values(RULE, replace(CALM, d_empty3=effect(5 / 120, 0.01)))
     assert six[0] < 0.01 and five[0] > 0.5
+
+
+def test_secondary_streak_change_needs_evidence_and_not_only_size() -> None:
+    """6 in 100 more people with an error of 5 in 100: 1.2 errors above zero."""
+    weak = replace(CALM, d_empty3=effect(0.06, 0.05))
+    harm, _ = stats.secondary_p_values(RULE, weak)
+    assert harm == pytest.approx(3 * (1 - NORMAL.cdf(1.2)), abs=3 * 2e-4)
+    assert labels(a=secondary(weak)) == {"a": "within the margins"}
+
+
+def test_secondary_must_survive_the_worst_and_the_best_case_of_missing_labels() -> None:
+    cases = RULE["label_uncertainty"]["unlabelled"]
+
+    def found(harmful: set[str]) -> stats.SecondaryResult:
+        versions = [
+            replace(HARM if case in harmful else CALM, cannot_tell=coding, unlabelled=case)
+            for coding in ("bad", "good")
+            for case in cases
+        ]
+        policy = stats.SecondaryInputs(0, "full", 0.97, versions)
+        return stats.secondary_results(RULE, {"a": policy})["a"]
+
+    for one in cases:  # either way round, so that neither case can stand for both
+        assert found({one}).label == "Secondary: not enough evidence"
+        assert found({one}).reason == "uncertain labels change the result"
+    assert found(set(cases)).label == "Secondary: harm found"
 
 
 # --- Harm at very few employers ---
