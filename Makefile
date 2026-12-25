@@ -53,8 +53,9 @@ m6b:
 
 m6: m6a m6b
 
+# The first release in a real browser, where the system allows it with no network but loopback.
 r1:
-	$(PYTEST) $(T)/r1
+	$(RUN) python $(T)/r1/offline.py python -m pytest -q $(T)/r1
 
 m7a:
 	$(PYTEST) $(T)/m7a
@@ -81,8 +82,11 @@ sim:
 report:
 	@echo "not built yet (arrives with M7)"; exit 1
 
+PORT ?= 8000
 demo:
-	@echo "not built yet (arrives with M6)"; exit 1
+	$(RUN) mr build-db
+	$(RUN) python -m evals.build_labels
+	$(RUN) python -m morning_read.web --port $(PORT)
 
 verify:
 	@echo "not built yet (arrives with M9)"; exit 1
