@@ -97,13 +97,15 @@ as the audit's; they were removed. No code, test or result depended on the first
   fix had added the same day) all failed, and both CI jobs were red. This breaks the rule that
   `make check` passes before each push; it is recorded here and in the pull request. The repairs
   are the commits that follow it: cabd1e2 for the first-release pages, lint and types.
-- **2026-12-25. `make check` runs the test folders of finished milestones only** (`FINISHED` in the
-  `Makefile`), as CLAUDE.md defines it ("tests for finished milestones"). Before, it ran all of
-  `tests/morning_read`, so M8's tests, written before their code, turned it red. M8 stands in
-  `UNFINISHED` and has its own command, `make m8`. A test fails if a test folder is in neither
-  list (`tests/morning_read/m1/test_makefile.py`). `make verify` is still a stand-in at this
-  point; when it is built it runs every folder and fails while any folder is outside `FINISHED`,
-  so the build cannot be called done with one left out.
+- **2026-12-25. `make check` runs the test folders named in `IN_CHECK`** (`Makefile`). Before, it
+  ran all of `tests/morning_read`, so M8's tests, written before their code, turned it red. M8
+  stands in `BEING_BUILT` and has its own command, `make m8`. Being in `IN_CHECK` does not mean
+  a milestone is accepted; its own command decides that. A test fails if a test folder is in
+  neither list (`tests/morning_read/m1/test_makefile.py`). The lists were first called
+  `FINISHED` and `UNFINISHED` (c9e45ee); that name claimed too much, because `m6b`, `m7a`, `m7b`
+  and `r1` only wait for the freeze and the judging, and it was changed in 11c41a8. `make verify`
+  is still a stand-in at this point; when it is built it runs every folder and fails while
+  `BEING_BUILT` is not empty, so the build cannot be called done with a folder left out.
 
 ## M1
 
