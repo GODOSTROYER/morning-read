@@ -34,7 +34,8 @@ from .test_reference_checks import AT, CITIES, LAKH, ZERO, event, merged, place,
 
 SETTINGS = load_settings()
 SEED = 20261225
-PEOPLE, POSTINGS = (150, 150) if os.environ.get("MR_FAST") == "1" else (400, 400)
+FAST = os.environ.get("MR_FAST") == "1"
+PEOPLE, POSTINGS = (150, 150) if FAST else (400, 400)
 SHIPPED = load_policies(SETTINGS.root / "policies")
 
 Fields = Mapping[str, MergedField] | Mapping[str, ReaderField]
@@ -333,5 +334,5 @@ def test_the_two_checkers_agree_on_the_dev_people(name: str, record: Any) -> Non
     assert {one.person.split for one in readings} == {"dev"}
     assert (len(cards), len(readings)) == (40, 80)
     people = [card_state(card, AT) for card in cards] + [one.state for one in readings]
-    found = disagreements(people, frozen_jobs(name, record))
+    found = disagreements(people, frozen_jobs(name, record)[:: 5 if FAST else 1])
     assert not found, report(found)
