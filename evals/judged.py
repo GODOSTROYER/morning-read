@@ -149,8 +149,11 @@ def _corrected(
     bad = sends.of(bad_table(world, "full")[who])
     person, morning, _ = np.nonzero(sends.sent)
     specificity, sensitivity = judge.quality
+    # The judge's errors say nothing about a job it never judged. It counts as bad, for certain.
+    never = sends.of(world.labels["full"][who] == replay.UNLABELLED)
+    certain = sends.of(world.plainly_bad[who]) | never
     found = stats.corrected_range(
-        person, morning, bad[sends.sent], sends.of(world.plainly_bad[who])[sends.sent], len(who),
+        person, morning, bad[sends.sent], certain[sends.sent], len(who),
         (sensitivity, judge_quality.PER_ANSWER), (specificity, judge_quality.PER_ANSWER),
         draws.rates, draws.seed,
     )  # fmt: skip
@@ -161,7 +164,8 @@ def _corrected(
         name, m.bad_morning_rate(sends, bad), n=len(who), unit=m.MORNINGS, source="full",
         interval=(found.low, found.high), method="judge_error_corrected",
         reason="the value is as observed; the range is what it would be if the judge errs as it "
-        f"did on planted pairs; {found.draws_skipped} of {draws.rates} draws skipped",
+        f"did on planted pairs; {int((never & sends.sent).sum())} jobs sent were never judged and "
+        f"count as certainly bad; {found.draws_skipped} of {draws.rates} draws skipped",
     )  # fmt: skip
 
 
