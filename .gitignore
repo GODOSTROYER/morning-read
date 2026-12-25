@@ -1,5 +1,15 @@
-# Private research notes stay local; curated material lives in docs/
+# Private notes stay local and are never tracked
 research/
+
+# A separate local workstream shares this folder. It is not part of this
+# repository: see docs/MILESTONES.md section 1. Do not track these paths.
+/docs/literature/
+/docs/reviews/
+/src/elip_match/
+/bench/
+/tests/elip_match/
+/tests/test_*.py
+/pyproject.elip-match.toml
 
 # Secrets and local config
 .env
@@ -15,6 +25,7 @@ venv/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.hypothesis/
 *.egg-info/
 dist/
 build/
@@ -22,9 +33,13 @@ build/
 # Node
 node_modules/
 
-# Data and caches
+# Data that must not enter git: raw posting text, licensed data, working packs
 data/raw/
 data/cache/
+data/build/
+data/licensed/
+work/
+reports/private/
 *.sqlite
 *.duckdb
 *.parquet
