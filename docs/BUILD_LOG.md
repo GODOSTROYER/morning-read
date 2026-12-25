@@ -350,6 +350,21 @@ both-ways rule's business). Numbers are compared with a tolerance of 1e-9.
   bad; names are compared after the alias table in `data/skills.yaml`. A `not_stated` or
   `ambiguous` reference field never makes a pair bad.
 
+### Reference checker and code labels
+
+- **2026-12-25. A minimum for one skill makes no code label.** The rulebook says to ignore a
+  `skill` scope for labels, which can be read two ways. ARCHITECTURE section 4 outranks it and
+  says that a skill minimum never becomes the job's minimum, so such a field adds no shortfall
+  and no excess, just as it gives `unknown` in a check.
+- **2026-12-25. Skills are counted as distinct names** after the alias table: "LLM" and "large
+  language models" are one skill, for both the minimum of 3 and the 30%.
+- **2026-12-25. When the person's home city is not in `data/cities.yaml`,** their home country is
+  not known. A posting that names only a country is then `unknown`, and the remote rule cannot apply.
+- **2026-12-25. An empty list of accepted values counts as "none on record"** and passes. A person
+  who excluded no company passes that check even when the opening has no company name.
+- **2026-12-25. An opening with no reference rows at all is an error** in `score.postings`, since
+  it would otherwise be labelled good for everyone.
+
 ## R1
 
 ## M7
