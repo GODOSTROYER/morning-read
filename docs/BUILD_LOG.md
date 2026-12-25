@@ -671,6 +671,36 @@ where they differ, and both implementations follow them.
 - **2026-12-25. Run id.** It covers corpus, people, risk model, policy, threshold, label source, seed
   and the name of the transforms. A planted change needs a name of its own.
 
+### Evaluation pipeline
+
+- **2026-12-25. One shared layer.** `evals/pipeline.py` turns committed files into runs and
+  comparisons, with `build_labels.py`, `invented.py` and `variances.py` beside it. It builds its
+  database in a temporary folder each time (about 1 second), so an old `data/build` cannot matter.
+- **2026-12-25. Evaluation people cannot be loaded before the freeze.** `load_world` refuses them
+  until `evals/GATE_FROZEN.json` exists. The caller of a scored run adds the line to
+  `evals/panel_use.jsonl`; the pipeline does not.
+- **2026-12-25. A run always covers the whole loaded panel,** because a panel cap acts on everyone.
+  Comparisons and thresholds take the people they are about.
+- **2026-12-25. Labels of the wide panel stay in memory.** The `label` table holds recorded people
+  only. `python -m evals.build_labels` prints how many rows it wrote and not how they fall.
+- **2026-12-25. The threshold for the wide panel** is that of `base` on the recorded calibration
+  people. The wide panel has none of its own, and a comparison there without one is an error.
+- **2026-12-25. The risk model file is rounded to 10 decimals,** so that the last bits of a matrix
+  library do not change it. Until the file is committed, the model is fitted on each load.
+- **2026-12-25. Invented world.** 72 people, 160 postings and 24 employers, drawn from the tables that
+  cards come from. Its people are other people, but a card allows only the ids `p0001` to `p0240`.
+  The default seed was picked from four so that `stretch-1y` changes some jobs. Merged fields
+  miss about 4% of the values that are stated and may misread another 4%.
+- **2026-12-25. Variances for the simulation** come from the slates of `base` for dev and calibration
+  people under code labels, by covariance between pairs of jobs. Eight settings are measured.
+  `touch_shape` and `quality_shift` need a policy change, and code labels never say `cannot_tell`,
+  so these keep their assumed values. Tested on the simulation's own model, the measures are right
+  on average. From 46 employers the spread between employers is imprecise: standard error about
+  0.17 for a true value of 0.5.
+- **2026-12-25. `stretch-1y` was compared with `base` before the freeze** on dev people and once on the
+  wide panel, both with code labels, while the pipeline was being timed. The verdicts were seen. No
+  rule, margin, policy or label was changed because of them, and no evaluation person was loaded.
+
 ## R1
 
 ## M7
