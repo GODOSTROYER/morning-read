@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from evals import inputs
 from evals.card_prefs import card_values, load_cards
 from evals.freeze_people import repeat_people, says, stored_people
 from evals.make_people import TRUTH, load_companies
@@ -50,19 +51,7 @@ NOTES = {
     "softened": "The value was read but noted as a wish. No check may relax on a wish.",
 }
 SPLITS = ("dev", "calibrate", "evaluate")
-SCORED = (
-    "data/cities.yaml",
-    "data/colleges.yaml",
-    "data/frozen/people.jsonl",
-    "evals/card_prefs.py",
-    "evals/messages.jsonl",
-    "evals/score_prefs.py",
-    "evals/truth",
-    "fixtures/read_message",
-    "fixtures/read_person",
-    "src/morning_read/prefs",
-    "src/morning_read/text.py",
-)
+SCORED = inputs.PREFS
 """What decides the numbers. It must be committed, or the logged commit would be untrue."""
 READ_PERSON, READ_MESSAGE = "read_person@1", "read_message@1"
 AT = "2026-12-25"

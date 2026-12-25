@@ -40,7 +40,14 @@ def data(written: Path) -> Any:
 
 
 def test_the_file_has_the_schema_and_the_pages_can_read_it(written: Path, data: Any) -> None:
-    assert set(data) <= {"metrics", "comparisons", "selftest", "opening_example", "synthetic"}
+    assert set(data) <= {
+        "metrics",
+        "comparisons",
+        "selftest",
+        "opening_example",
+        "synthetic",
+        "scored",
+    }
     for row in data["metrics"]:
         MetricRow.model_validate(row)
     stored = [Comparison.model_validate(row) for row in data["comparisons"]]

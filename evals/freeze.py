@@ -54,8 +54,12 @@ def hashes(root: Path) -> dict[str, str]:
 
 
 def changed(root: Path) -> list[str]:
-    """Closed files that are not as the newest entry has them."""
-    latest = entries(root)[-1].files
+    """Closed files that are not as the newest entry has them. None are closed before the first
+    freeze, so a caller that needs one looks at `entries` too."""
+    found = entries(root)
+    if not found:
+        return []
+    latest = found[-1].files
     now = hashes(root)
     return sorted(name for name in latest.keys() | now.keys() if latest.get(name) != now.get(name))
 
@@ -92,6 +96,11 @@ def first_commit(root: Path, path: str) -> str | None:
 def last_commit(root: Path, path: str) -> str | None:
     """The newest commit that touched a file. For the freeze file, it added the newest entry."""
     return _git(root, "log", "-1", "--format=%H", "--", path) or None
+
+
+def commits(root: Path, path: str) -> list[str]:
+    """Every commit that touched a file, newest first."""
+    return _git(root, "log", "--format=%H", "--", path).split()
 
 
 def is_ancestor(root: Path, older: str, newer: str) -> bool:

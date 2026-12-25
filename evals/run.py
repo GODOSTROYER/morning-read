@@ -8,7 +8,8 @@ can: with `code` labels, and with `full` labels once the judge has answered and 
 on the planted pairs. Every metric of docs/EVAL_PLAN.md section 3 becomes a row with a value, or
 a row that says why there is none.
 
-The command refuses to start before the freeze, or with uncommitted inputs. It adds its lines to
+The command refuses to start before the freeze, with a closed file that has changed since, with
+a self-test made from other inputs, or with uncommitted inputs. It adds its lines to
 `evals/panel_use.jsonl` before it shows anything. `make report` rebuilds the same files later
 without a new line (`evals.report`).
 """
@@ -19,12 +20,12 @@ import argparse
 import datetime as dt
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any, Final, cast
 
 import numpy as np
 
-from evals import judge_quality, labels_sample, pipeline, secondary
+from evals import inputs, judge_quality, labels_sample, pipeline, secondary
 from evals import metrics as m
 from evals.effects import DESCRIPTIVE, comparison_record, effect_rows, empty
 from evals.freeze import FROZEN
@@ -77,6 +78,14 @@ INVENTED: Final = "the postings are invented, so nothing can be said about real 
 ALPHAS: Final = (0.05, 0.10, 0.15, 0.20, 0.30)
 BANDS: Final = (("0-2", 0.0, 3.0), ("3-6", 3.0, 7.0), ("7-12", 7.0, 13.0), ("13+", 13.0, 99.0))
 FAMILIES: Final = ("software", "data_ml", "product", "gtm")
+REMOVED: Final = "removed_after_scoring"
+AS_BEFORE_REMOVAL: Final = (
+    "removed at the employer's request after the evaluation people were first scored; the risk "
+    "model, the self-test on planted changes and every threshold that a result had used are as "
+    "they were before the removal, because choosing them again would move a threshold after "
+    "results were seen"
+)
+"""The reason of the row `removed_after_scoring`, for every place that shows the results."""
 Variants = Mapping[str, Mapping[str, Sequence[PrefEvent]]]
 """By cue, then by person: what was read from their words with that cue added."""
 
@@ -95,6 +104,10 @@ class Contents:
     """The job that the first page opens on, chosen by `morning_read.web.example`."""
     sample: Sample | None = None
     """The slots for people's grades, drawn from the judged runs. Never part of the report."""
+    thresholds: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    """Every threshold that was used, by label source: kept if a posting is removed later."""
+    input_hashes: Mapping[str, str] | None = None
+    """What a scored run was made from, at the time its thresholds were first used."""
 
 
 def contents(
@@ -120,6 +133,17 @@ def contents(
 # --------------------------------------------------------------------------------------
 # One label source
 # --------------------------------------------------------------------------------------
+
+
+def thresholds(world: World, scored: Scored) -> dict[str, Any]:
+    """The threshold for each stated risk, and the cut-off of the simple baseline."""
+    risks = {
+        pipeline.level(alpha): pipeline.calibrate(
+            world, OLD, label_source=scored.source, alpha=alpha
+        )
+        for alpha in ALPHAS
+    }
+    return {"risk": risks, "similarity_cutoff": scored.cutoff}
 
 
 def _systems(scored: Scored) -> dict[str, Sends]:
@@ -442,6 +466,7 @@ def build(
 
     sample = None
     judged = world
+    used = {"code": thresholds(world, by_code)}
 
     row = None if judge is None else judge_quality.quality_row(*judge.quality)
     if judge is None or corpus_kind == "invented":
@@ -458,6 +483,7 @@ def build(
     else:
         judged = judged_world(world, judge)
         main = compared(judged, ids, "full", draws)
+        used["full"] = thresholds(judged, main)
         full_quality = quality_rows(judged, main, draws, judge.quality)
         full_effects = effect_rows(judged, main, draws)
         rows += [*full_quality, *judge_rows(judge), *judged_rows(judged, main, judge, draws)]
@@ -492,7 +518,7 @@ def build(
         world.scene, ids, by_code.old.slates.codes, by_code.new.slates.codes,
         (by_code.old, by_code.new),
     )  # fmt: skip
-    return contents(
+    made = contents(
         [*rows, *more],
         comparisons,
         synthetic=synthetic,
@@ -501,54 +527,14 @@ def build(
         opening_example=opens,
         sample=sample,
     )
+    return replace(made, thresholds=used)
 
 
 # --------------------------------------------------------------------------------------
 # The scored run
 # --------------------------------------------------------------------------------------
 
-SCORED: Final = (
-    "data/cities.yaml",
-    "data/colleges.yaml",
-    "data/frozen",
-    "data/skills.yaml",
-    "evals/GATE_FROZEN.json",
-    "evals/build_labels.py",
-    "evals/card_prefs.py",
-    "evals/effects.py",
-    "evals/fit_policy.md",
-    "evals/judge_items.py",
-    "evals/judge_quality.py",
-    "evals/judged.py",
-    "evals/judge_labels.py",
-    "evals/judge_plan.json",
-    "evals/judge_plan.py",
-    "evals/labels_sample.py",
-    "evals/metrics.py",
-    "evals/pipeline.py",
-    "evals/planted.jsonl",
-    "evals/reference_checks.py",
-    "evals/run.py",
-    "evals/score.py",
-    "evals/scored.py",
-    "evals/secondary.py",
-    "evals/truth",
-    "evals/verdict_rule.yaml",
-    "evals/human",
-    "fixtures/judge_fit",
-    "fixtures/read_person",
-    "policies",
-    *(
-        f"src/morning_read/{name}.py"
-        for name in (
-            "build_db", "checks", "engine", "exposure", "gate", "hashing", "mornings", "policies",
-            "replay", "risk", "search", "stats", "text", "world",
-        )
-    ),
-    "src/morning_read/fields",
-    "src/morning_read/prefs",
-    "src/morning_read/web/example.py",
-)  # fmt: skip
+SCORED: Final = inputs.SCORED
 """What decides the numbers. A change to any of them makes the next report a new scored run."""
 
 
@@ -577,10 +563,13 @@ def evaluation(settings: Settings) -> Contents:
     new result owes a line in `evals/panel_use.jsonl`."""
     from evals import components
 
+    kept = inputs.kept(settings.root)
     human = grades.load(settings)
     drawn = load_draw(settings) if human else None
     world = pipeline.load_world(settings, ("dev", "calibrate", "evaluate"))
-    return build(
+    if kept is not None:
+        world = replace(world, kept=kept.thresholds)
+    made = build(
         world,
         "evaluate",
         corpus_kind=read_lock(settings).corpus_kind,
@@ -590,6 +579,29 @@ def evaluation(settings: Settings) -> Contents:
         variants=load_variants(settings),
         others=components.rows(settings),
         selftest=components.selftest(settings),
+    )
+    made = replace(made, input_hashes=inputs.hashes(settings.root, SCORED))
+    return made if kept is None else after_removal(made, kept)
+
+
+def after_removal(made: Contents, kept: inputs.Kept) -> Contents:
+    """With the note for readers, and with what the next report needs to keep the same
+    thresholds: those not used this time, and the state of the inputs before the removal."""
+    note = m.count(
+        REMOVED, len(kept.removed), unit="postings", source="none", why=AS_BEFORE_REMOVAL
+    )
+    return replace(
+        made,
+        metrics=tuple(sorted([*made.metrics, note], key=lambda r: (r.id, r.label_source))),
+        thresholds={**kept.thresholds, **made.thresholds},
+        input_hashes={
+            **{
+                name: value
+                for name, value in (made.input_hashes or {}).items()
+                if not inputs.listed(name, inputs.CORE)
+            },
+            **kept.input_hashes,
+        },
     )
 
 
@@ -641,9 +653,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if not (settings.root / FROZEN).is_file():
             raise pipeline.NotFrozen(f"{FROZEN} does not exist yet")
+        inputs.check(settings.root)
         commit = scored_commit(settings.root, SCORED)
+        inputs.check_sample(settings.root)
         made = evaluation(settings)
-    except (NotReady, Uncommitted, pipeline.NotFrozen) as error:
+    except (NotReady, Uncommitted, pipeline.NotFrozen, inputs.Refused) as error:
         print(f"not ready: {error}")
         return 1
     date = asked.date or dt.datetime.now(dt.UTC).date().isoformat()

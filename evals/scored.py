@@ -87,6 +87,12 @@ def compared(
         pipeline.compare_runs, world, old, new, people=ids, label_source=source, seed=draws.seed,
         draws=draws.fixed,
     )  # fmt: skip
+    cutoff: float | None = world.kept.get(source, {}).get("similarity_cutoff")
+    if cutoff is None:
+        cutoff = m.similarity_cutoff(
+            old.slates.feature("bm25_percentile")[who], calibration, bad,
+            m.bad_morning_rate(calibration, bad),
+        )  # fmt: skip
     # A verdict is asked for only when nothing it rests on is missing. Without one there is no
     # comparison in the report, and the missing effects are `not_run`.
     found = compare(verdict=False)
@@ -102,10 +108,7 @@ def compared(
             world, OLD, policy, people=ids, label_source=source, seed=draws.seed,
             draws=draws.recalibrated,
         ),
-        m.similarity_cutoff(
-            old.slates.feature("bm25_percentile")[who], calibration, bad,
-            m.bad_morning_rate(calibration, bad),
-        ),
+        cutoff,
         policy,
         _all_readings(world, old, new, ids, source, draws, found),
     )  # fmt: skip

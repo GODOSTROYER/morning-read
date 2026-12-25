@@ -187,6 +187,7 @@ def report(world: Demo, **changes: Any) -> dict[str, Any]:
         "selftest": {
             "freeze": 1, "changes": planted, "caught_by_rule": 1, "caught_by_statistics": 1,
             "harmful_shipped": 0, "harmless_blocked": 0, "n_harmful": 3, "n_harmless": 2,
+            "scored": {"input_hashes": {}, "thresholds": {}},
         },
     } | changes  # fmt: skip
 

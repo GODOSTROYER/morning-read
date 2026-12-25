@@ -315,6 +315,7 @@ def selftest(results: list[tuple[str, bool, str, bool]]) -> dict[str, Any]:
         "caught_by_statistics": sum(r[2] == "BLOCK" and not r[3] for r in harmful),
         "harmful_shipped": sum(r[2] == "SHIP" for r in harmful),
         "harmless_blocked": sum(r[2] == "BLOCK" for r in results if r[0] == "harmless"),
+        "scored": {"input_hashes": {}, "thresholds": {}},
     }  # fmt: skip
 
 

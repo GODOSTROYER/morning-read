@@ -92,6 +92,9 @@ class World:
     rule: Mapping[str, Any]
     """The content of `evals/verdict_rule.yaml`."""
     cities: Cities
+    kept: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
+    """Thresholds of `base` that a result used before a posting was removed (`evals.inputs.kept`),
+    by label source. These are not chosen again."""
     _slates: dict[str, engine.Slates] = field(default_factory=dict)
 
     def policy(self, which: PolicyRef) -> Policy:
@@ -324,12 +327,20 @@ def calibrate(
     means that no threshold qualifies, so everything is held.
     """
     policy = world.policy(policy)
+    alpha = policy.gate.alpha if alpha is None else alpha
+    if policy.id == "base" and transforms is None and people == "calibrate":
+        used: Mapping[str, float | None] = world.kept.get(label_source, {}).get("risk", {})
+        if level(alpha) in used:
+            return used[level(alpha)]
     offered = slates(world, policy, transforms)
     who = world.scene.panel.indices(world.ids(people))
     bad = offered.lookup(world.labels[label_source] != replay.GOOD, False)
-    return gate.choose_lambda(
-        offered.risks[who], bad[who], policy.gate.alpha if alpha is None else alpha
-    )
+    return gate.choose_lambda(offered.risks[who], bad[who], alpha)
+
+
+def level(alpha: float) -> str:
+    """The name of a stated risk among stored thresholds."""
+    return f"{alpha:.2f}"
 
 
 def run_policy(

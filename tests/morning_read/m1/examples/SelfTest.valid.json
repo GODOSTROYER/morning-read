@@ -16,5 +16,18 @@
   "harmful_shipped": 0,
   "harmless_blocked": 0,
   "n_harmful": 12,
-  "n_harmless": 6
+  "n_harmless": 6,
+  "scored": {
+    "input_hashes": {
+      "policies/base.yaml": "sha256:abababababababababababababababababababababababababababababababab"
+    },
+    "thresholds": {
+      "code": {
+        "risk": {
+          "0.10": 0.255
+        },
+        "similarity_cutoff": null
+      }
+    }
+  }
 }

@@ -27,7 +27,7 @@ from typing import Any, Final
 import numpy as np
 import numpy.typing as npt
 
-from evals import freeze, pipeline
+from evals import freeze, inputs, pipeline
 from evals.faults import FIRST, BadModule, Context, Planted, load, registry
 from evals.panel_use import PANEL_USE, Uncommitted, add_line, scored_commit
 from morning_read import engine, replay, stats
@@ -38,9 +38,11 @@ from morning_read.model_client import write_file
 from morning_read.schemas import (
     MetricRow,
     PanelUse,
+    Scored,
     SelfTest,
     Simulation,
     SimulationCase,
+    Thresholds,
     WideChange,
     WidePanel,
 )
@@ -56,31 +58,17 @@ FAST_PANELS: Final = 8
 FAST_DRAWS: Final = 500
 DIGITS: Final = 6
 
-WIDE: Final = "reports/wide.json"
+WIDE: Final = inputs.WIDE
 POWER: Final = "reports/power_by_change.json"
-SELFTEST: Final = "reports/selftest.json"
-INPUTS: Final = (
-    "data/cities.yaml",
-    "data/skills.yaml",
-    "data/frozen",
-    "evals/__init__.py",
-    "evals/build_labels.py",
-    "evals/card_prefs.py",
-    "evals/faults",
-    "evals/pipeline.py",
-    "evals/reference_checks.py",
-    "evals/score.py",
-    "evals/truth",
-    "evals/verdict_rule.yaml",
-    "fixtures/read_person",
-    "policies",
-    *(
-        f"src/morning_read/{name}.py"
-        for name in ("checks", "engine", "exposure", "gate", "hashing", "replay", "risk", "search",
-                     "stats", "world")
-    ),
-)  # fmt: skip
-"""What the wide panel and the self-test are made from."""
+SELFTEST: Final = inputs.SELFTEST
+INPUTS: Final = inputs.WIDE_INPUTS
+"""What the wide panel is made from. The self-test adds the freeze and the wide panel itself."""
+
+
+KEPT: Final = (
+    "A posting was removed after scoring. The self-test and its tables stay as scored: making them "
+    "again would choose a threshold after results were seen."
+)
 
 
 class NotReady(Exception):
@@ -167,8 +155,10 @@ def wide_report(
     changes: Sequence[Planted],
     lam: float | None,
     *,
+    made_from: Mapping[str, str],
     draws: int | None = None,
 ) -> WidePanel:
+    """`made_from` is `evals.inputs.hashes` of its inputs."""
     rows = []
     for change in changes:
         pair = plant(world, change, lam)
@@ -182,7 +172,9 @@ def wide_report(
                 d_good=_metric("d_good", "good", version.d_good, len(found.person_ids)),
             )
         )
-    return WidePanel(changes=sorted(rows, key=lambda row: row.id))
+    return WidePanel(
+        changes=sorted(rows, key=lambda row: row.id), scored=_scored(world, lam, made_from)
+    )
 
 
 def _metric(name: str, word: str, effect: stats.Effect, people: int) -> MetricRow:
@@ -301,11 +293,11 @@ def score(
     changes: Sequence[Planted],
     small: Mapping[str, bool | None],
     people: str,
+    lam: float | None,
     *,
     draws: int | None = None,
 ) -> dict[str, Any]:
-    """The content of `reports/selftest.json`, apart from the freeze number."""
-    lam = pipeline.calibrate(world, BASE)
+    """The verdicts and counts of `reports/selftest.json`, at the threshold `lam`."""
     rows: list[dict[str, Any]] = []
     for change in changes:
         pair = plant(world, change, lam)
@@ -378,6 +370,8 @@ def not_ready(root: Path, changes: Sequence[Planted]) -> list[str]:
     """Every reason why the evaluation people may not be scored yet."""
     if not freeze.entries(root):
         return [f"{freeze.FROZEN} does not exist: freeze the check first"]
+    if inputs.removed_after_scoring(root):
+        return [KEPT]
     problems = [f"{name} is not as it was frozen" for name in freeze.changed(root)]
     if freeze.last_commit(root, freeze.FROZEN) is None:
         problems.append(f"{freeze.FROZEN} is not committed")
@@ -412,6 +406,25 @@ def _wide_problems(root: Path, changes: Sequence[Planted]) -> list[str]:
         touched = freeze.last_commit(root, name)
         if touched is not None and not freeze.is_ancestor(root, touched, committed):
             problems.append(f"{name} changed after {WIDE} was committed: compute it again")
+    changed = inputs.differing(root, read_wide(root).scored.input_hashes, INPUTS)
+    if changed:
+        problems.append(f"{WIDE} was made from other versions of {', '.join(changed)}")
+    return problems
+
+
+def out_of_order(root: Path, changes: Sequence[Planted]) -> list[str]:
+    """What the git history says against a committed self-test. It looks at the newest commit of
+    each file, because a second freeze brings a second round of both reports (EVAL_PLAN 5.7)."""
+    wide, scored = (freeze.last_commit(root, name) for name in (WIDE, SELFTEST))
+    if wide is None or scored is None:
+        return [f"{WIDE if wide is None else SELFTEST} is not committed"]
+    problems = []
+    if wide == scored or not freeze.is_ancestor(root, wide, scored):
+        problems.append(f"{WIDE} was not committed before {SELFTEST}")
+    for change in changes:  # no change is edited once its effect is known
+        touched = freeze.last_commit(root, _relative(change.path, root))
+        if touched is None or not freeze.is_ancestor(root, touched, wide):
+            problems.append(f"{change.id} was not committed before {WIDE}")
     return problems
 
 
@@ -429,16 +442,37 @@ def run(settings: Settings, *, date: str, reason: str) -> SelfTest:
     problems = not_ready(root, changes)
     if problems:
         raise NotReady("\n".join(problems))
-    commit = scored_commit(root, [*INPUTS, "evals/selftest.py", freeze.FROZEN, WIDE])
+    commit = scored_commit(root, inputs.SELFTEST_INPUTS)
     # Made first, so that a wrong date stops the run before anyone is scored.
     use = PanelUse(date=date, commit=commit, policy=BASE, label_source="code", reason=reason)
+    found = verdicts(settings, changes)
+    add_line(root, use)
+    return found
+
+
+def verdicts(settings: Settings, changes: Sequence[Planted]) -> SelfTest:
+    """The report itself. Making it again to compare it with the committed file is a test, not a
+    scored run (`evals.panel_use`); whoever calls this for a new result owes a line there."""
+    root = settings.root
+    made_from = inputs.hashes(root, inputs.SELFTEST_INPUTS)
     world = pipeline.load_world(settings, ("calibrate", "evaluate"))
     small: dict[str, bool | None] = {
         row.id: small_effect(row, world.rule) for row in read_wide(root).changes
     }
-    found = score(world, changes, small, "evaluate")
-    add_line(root, use)
-    return SelfTest.model_validate({"freeze": freeze.entries(root)[-1].freeze, **found})
+    lam = pipeline.calibrate(world, BASE)
+    found = score(world, changes, small, "evaluate", lam)
+    return SelfTest.model_validate(
+        {
+            "freeze": freeze.entries(root)[-1].freeze,
+            "scored": _scored(world, lam, made_from),
+            **found,
+        }
+    )
+
+
+def _scored(world: pipeline.World, lam: float | None, made_from: Mapping[str, str]) -> Scored:
+    level = pipeline.level(world.policy(BASE).gate.alpha)
+    return Scored(input_hashes=dict(made_from), thresholds={"code": Thresholds(risk={level: lam})})
 
 
 def rehearse(settings: Settings, split: str) -> dict[str, Any]:
@@ -452,7 +486,10 @@ def rehearse(settings: Settings, split: str) -> dict[str, Any]:
     changes = registry()
     small = dict.fromkeys((change.id for change in changes), None)
     people = "evaluate" if split == "invented" else "dev"
-    return {"rehearsal": split, **score(world, changes, small, people)}
+    return {
+        "rehearsal": split,
+        **score(world, changes, small, people, pipeline.calibrate(world, BASE)),
+    }
 
 
 # --------------------------------------------------------------------------------------
@@ -498,12 +535,17 @@ def _run(settings: Settings, given: argparse.Namespace) -> int:
 
 
 def _on_wide(settings: Settings, given: argparse.Namespace, fast: bool) -> int:
+    if given.out is None and inputs.removed_after_scoring(settings.root):
+        print(KEPT)
+        return 1
+    made_from = inputs.hashes(settings.root, INPUTS)
     recorded = pipeline.load_world(settings, ("dev", "calibrate"))
     lam = pipeline.calibrate(recorded, BASE)
     world, changes = pipeline.load_wide(settings, recorded), registry()
     draws = FAST_DRAWS if fast else None
     if given.command == "wide":
-        name, text = WIDE, _json(wide_report(world, changes, lam, draws=draws))
+        table = wide_report(world, changes, lam, made_from=made_from, draws=draws)
+        name, text = WIDE, _json(table)
     else:
         panels = FAST_PANELS if fast else PANELS
         name = POWER

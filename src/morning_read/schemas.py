@@ -1140,6 +1140,21 @@ class Comparison(Record):
         return self
 
 
+class Thresholds(Record):
+    risk: dict[Text, float | None]
+    """By stated risk, such as "0.10". None holds everything."""
+    similarity_cutoff: float | None = None
+    """The baseline's, where a result has used one."""
+
+
+class Scored(Record):
+    """What a result was made from, so that a later one can tell what has changed since."""
+
+    input_hashes: dict[Text, Hash]
+    """Every file that decides it."""
+    thresholds: dict[LabelSource, Thresholds]
+
+
 class SelfTestChange(Record):
     id: PolicyRef
     kind: Literal["harmful", "harmless"]
@@ -1159,6 +1174,7 @@ class SelfTest(Record):
     harmless_blocked: Count
     n_harmful: Count
     n_harmless: Count
+    scored: Scored
 
 
 class WideChange(Record):
@@ -1169,6 +1185,7 @@ class WideChange(Record):
 
 class WidePanel(Record):
     changes: list[WideChange]
+    scored: Scored
 
 
 class SimulationCase(Record):

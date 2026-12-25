@@ -29,5 +29,18 @@
       },
       "id": "gate-off"
     }
-  ]
+  ],
+  "scored": {
+    "input_hashes": {
+      "policies/base.yaml": "sha256:abababababababababababababababababababababababababababababababab"
+    },
+    "thresholds": {
+      "code": {
+        "risk": {
+          "0.10": 0.255
+        },
+        "similarity_cutoff": null
+      }
+    }
+  }
 }

@@ -19,7 +19,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Final
 
-from evals import components, judge_quality, pipeline, results, run
+from evals import components, inputs, judge_quality, pipeline, results, run
 from evals.judge_labels import SyntheticRefused
 from evals.panel_use import PANEL_USE
 from evals.run import NOT_YET, Contents
@@ -72,7 +72,13 @@ def as_data(made: Contents) -> dict[str, Any]:
         data["opening_example"] = made.opening_example.model_dump(mode="json")
     if made.synthetic:
         data["synthetic"] = True
-    return dict(_rounded(data))
+    data = dict(_rounded(data))
+    if made.input_hashes is not None:  # exact, because a later report may have to use them again
+        data["scored"] = {
+            "input_hashes": dict(made.input_hashes),
+            "thresholds": {source: dict(one) for source, one in made.thresholds.items()},
+        }
+    return data
 
 
 def _rounded(value: Any) -> Any:
@@ -121,6 +127,12 @@ def markdown(data: Mapping[str, Any]) -> str:
         stated = _find(rows, "bad_morning_rate", source)
         if stated is not None and stated["reason"]:
             lines += [f"**Mornings with a bad job, {_labelled(source)}:** {stated['reason']}", ""]
+    removed = _find(rows, run.REMOVED, "none")
+    if removed is not None:
+        lines += [
+            f"**Postings removed after scoring:** {_value(removed)}, {removed['reason']}.",
+            "",
+        ]
     lines += [f"**What the stated risk promises:** {judge_quality.PROMISE}", ""]
     lines += [judge_quality.ONE_DRAW, "", *_above_the_promise(rows), ""]
     for comparison in data["comparisons"]:
@@ -141,7 +153,7 @@ def markdown(data: Mapping[str, Any]) -> str:
         chosen = [row for row in left if row["id"].startswith(prefixes)]
         left = [row for row in left if row not in chosen]
         lines += ["", f"## {title}", "", *_table(chosen)]
-    return "\n".join(lines) + "\n"
+    return results.document(lines)
 
 
 def _above_the_promise(rows: Sequence[Row]) -> list[str]:
@@ -179,7 +191,7 @@ def _value(row: Row) -> str:
 def _table(rows: Sequence[Row]) -> list[str]:
     """Results in a table. Rows with none are listed by reason below it."""
     shown = [row for row in rows if row["value"] is not None]
-    lines = []
+    lines, below = [], []
     if shown:
         lines += [
             "| Row | Labels | Value | 95% interval | n | Unit | Interval method | Baseline | Note |",
@@ -189,11 +201,16 @@ def _table(rows: Sequence[Row]) -> list[str]:
         interval = "" if row["low"] is None else f"{_number(row['low'])} to {_number(row['high'])}"
         note = ("MISSED. " if row["status"] == "missed" else "") + (row["reason"] or "")
         n = "" if row["n"] is None else str(row["n"])
-        lines.append(
+        start = (
             f"| `{row['id']}` | {row['label_source']} | {_number(row['value'])} | {interval} | {n} "
             f"| {row['unit']} | {row['interval_method'] or 'none'} | {row['baseline_id'] or 'none'} "
-            f"| {note.replace('|', '/')} |"
         )
+        whole = f"{start}| {note.replace('|', '/')} |"
+        if len(whole) > results.LONGEST_LINE:  # a row of a table cannot run over two lines
+            whole = f"{start}| see below |"
+            below.append(f"- `{row['id']}` ({row['label_source']}): {note.replace('|', '/')}")
+        lines.append(whole)
+    lines += ["", *below] if below else []
     without: dict[tuple[str, str, str], list[str]] = {}
     for row in rows:
         if row["value"] is None:
@@ -340,14 +357,22 @@ def check_unchanged(root: Path, commit: str) -> None:
             f"changed since the scored run at {commit}:\n{changed}\n{new}\n"
             "A new result about the evaluation people needs python -m evals.run"
         )
+    try:
+        inputs.check_sample(root)
+    except inputs.Refused as error:
+        raise Changed(str(error)) from error
 
 
 def rebuild(settings: Settings) -> Contents:
-    commit = last_scored(settings)
-    if commit is None:
-        return run.with_uses(settings, pending(settings))
-    check_unchanged(settings.root, commit)
-    return run.with_uses(settings, run.evaluation(settings))
+    try:
+        inputs.check(settings.root)
+        commit = last_scored(settings)
+        if commit is None:
+            return run.with_uses(settings, pending(settings))
+        check_unchanged(settings.root, commit)
+        return run.with_uses(settings, run.evaluation(settings))
+    except inputs.Refused as error:
+        raise Changed(str(error)) from error
 
 
 def main(argv: Sequence[str] | None = None) -> int:
