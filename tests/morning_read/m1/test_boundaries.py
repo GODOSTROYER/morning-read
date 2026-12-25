@@ -1,4 +1,4 @@
-"""The four boundary rules of docs/ARCHITECTURE.md section 2.
+"""The four boundary rules of docs/ARCHITECTURE.md section 2, and a run with `evals/` absent.
 
 The rules are checked on the import graph, read from the source with `ast`. Imports inside
 functions count, and so do indirect ones. Every module is found by walking the folder, so a
@@ -7,6 +7,8 @@ module added later is covered without touching this file.
 
 import ast
 import re
+import shutil
+import subprocess
 import sys
 from itertools import pairwise
 from pathlib import Path
@@ -16,6 +18,8 @@ import pytest
 SRC = Path(__file__).resolve().parents[3] / "src"
 PACKAGE = "morning_read"
 WEB_MAY_NOT_REACH = ("model_client", "packs", "capture", "fields.read", "prefs.read")
+# Names of the sealed answers. No file of the package may hold one, not even in a comment.
+SEALED = ("truth", "cards.jsonl", "wide.jsonl", "tables.yaml")
 Graph = dict[str, set[str]]
 
 
@@ -145,6 +149,9 @@ def breaches(src: Path) -> list[str]:
             text = path.read_text("utf-8", errors="replace")
             if re.search(r"evals\W{1,6}truth", text):
                 problems.append(f"{path.relative_to(src)} contains the path evals/truth")
+            problems += [
+                f"{path.relative_to(src)} names {word}" for word in SEALED if word in text.lower()
+            ]
     return problems
 
 
@@ -187,6 +194,10 @@ def test_a_clean_tree_passes(tmp_path: Path) -> None:
         ({"risk.py": "def f():\n    import evals.score\n"}, "risk imports evals"),
         ({"risk.py": "P = 'evals/truth/cards.jsonl'\n"}, "contains the path evals/truth"),
         ({"risk.py": "P = root / 'evals' / 'truth'\n"}, "contains the path evals/truth"),
+        ({"risk.py": "P = root / 'evals'\nQ = P / ('tr' 'uth')\nR = P / 'Truth'\n"}, "names truth"),
+        ({"risk.py": "FOUND = root.rglob('cards.jsonl')\n"}, "names cards.jsonl"),
+        ({"risk.py": "FOUND = root.rglob('wide.jsonl')\n"}, "names wide.jsonl"),
+        ({"web/page.html": "<a href='tables.yaml'>"}, "names tables.yaml"),
         ({"risk.py": "from anthropic import Anthropic\n"}, "risk imports anthropic"),
         ({"risk.py": "import importlib\nimportlib.import_module(x)\n"}, "computed name"),
         ({"risk.py": "from importlib import import_module as load\nload('json')\n"}, "importlib"),
@@ -253,3 +264,56 @@ def test_first_modules_import_only_what_the_table_allows(module: str) -> None:
     imports = import_graph(SRC)[f"{PACKAGE}.{module}"]
     own = {name.removeprefix(f"{PACKAGE}.") for name in imports if name.startswith(f"{PACKAGE}.")}
     assert own <= MAY_IMPORT[module]
+
+
+# Builds the database and decides a week for the dev people, and stops at any touch of `evals`.
+DECIDE = """
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+sys.path.insert(0, str(root / "src"))
+
+
+def refuse(event, args):
+    if event == "import" and str(args[0]).split(".")[0] == "evals":
+        raise RuntimeError("the package imported evals")
+    if event in ("open", "os.listdir", "os.scandir") and "evals" in Path(str(args[0])).parts:
+        raise RuntimeError("the package opened evals")
+
+
+sys.addaudithook(refuse)
+import morning_read
+from morning_read import build_db, db, engine, risk
+from morning_read.config import load_settings
+from morning_read.policies import load_policies
+from morning_read.world import Scene, panel_from_events
+
+assert Path(morning_read.__file__).is_relative_to(root), morning_read.__file__
+settings = load_settings({"MR_ROOT": str(root)})
+path = build_db.build(settings, root / "dev.sqlite", ("dev",)).path
+database = db.connect(path)
+corpus = db.load_corpus(database, settings.data)
+scene = Scene(corpus, panel_from_events(db.load_people(database), corpus.dates))
+size = len(risk.FEATURES)
+model = risk.RiskModel("risk@1", -1.0, (0.0,) * size, (0.0,) * size, (1.0,) * size)
+run = engine.run(scene, load_policies(root / "policies")["base"], model, 0.5, seed=1)
+print("sent", int(run.sent.sum()))
+"""
+
+
+def test_the_package_decides_with_evals_absent(tmp_path: Path) -> None:
+    repo = SRC.parent
+    shutil.copytree(SRC, tmp_path / "src", ignore=shutil.ignore_patterns("__pycache__"))
+    for part in ("data/frozen", "fixtures", "policies", "prompts"):
+        shutil.copytree(repo / part, tmp_path / part)
+    for path in (repo / "data").glob("*.*"):
+        shutil.copy(path, tmp_path / "data")
+    done = subprocess.run(
+        [sys.executable, "-I", "-c", DECIDE, str(tmp_path)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert int(done.stdout.split()[-1]) > 0

@@ -1,11 +1,13 @@
 """Rules for the whole suite: no outbound network, no API key, replay mode.
 
-The patch is applied when pytest loads this file, before any test module is imported.
-Loopback and Unix sockets stay open, because the web tests talk to a local server.
+The block is in place when pytest loads this file, before any test module is imported.
+Loopback and Unix sockets stay open, because the web tests talk to a local server. The block
+covers this process only: a program that a test starts is not covered.
 """
 
 import os
 import socket
+import sys
 from typing import Any
 
 import pytest
@@ -18,10 +20,9 @@ for _name in list(os.environ):
         del os.environ[_name]
 
 _network_allowed = False
-_connect = socket.socket.connect
-_connect_ex = socket.socket.connect_ex
-_getaddrinfo = socket.getaddrinfo
 _LOCAL = {"127.0.0.1", "::1", "localhost"}
+_SENDS = {"socket.connect", "socket.sendto", "socket.sendmsg"}
+_LOOKUPS = {"socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr"}
 
 
 class NetworkBlocked(OSError):
@@ -29,31 +30,47 @@ class NetworkBlocked(OSError):
 
 
 def _check(host: object) -> None:
+    if isinstance(host, bytes):
+        host = host.decode("ascii", "replace")
     if not _network_allowed and host not in _LOCAL:
         raise NetworkBlocked(f"tests may not reach the network: {host!r}")
 
 
-def _guarded_connect(self: socket.socket, address: Any) -> None:
-    if self.family != socket.AF_UNIX:
+def _check_address(sock: Any, address: Any) -> None:
+    # Windows has no AF_UNIX.
+    unix = getattr(socket, "AF_UNIX", None)
+    if address is not None and (unix is None or sock.family != unix):
         _check(address[0])
-    _connect(self, address)
 
 
-def _guarded_connect_ex(self: socket.socket, address: Any) -> int:
-    if self.family != socket.AF_UNIX:
-        _check(address[0])
-    return _connect_ex(self, address)
+def _audit(event: str, args: tuple[Any, ...]) -> None:
+    """Python reports every connection, message and lookup here before it is made."""
+    if event in _SENDS:
+        _check_address(args[0], args[1])
+    elif event in _LOOKUPS and args[0] is not None:
+        _check(args[0])
 
 
-def _guarded_getaddrinfo(host: Any, *args: Any, **kwargs: Any) -> Any:
-    if host is not None:
-        _check(host)
-    return _getaddrinfo(host, *args, **kwargs)
+def _guard_proactor(proactor: Any) -> None:
+    """Windows only: asyncio connects and sends there without telling the audit hook."""
+    connect, sendto = proactor.connect, proactor.sendto
+
+    def guarded_connect(self: Any, conn: Any, address: Any) -> Any:
+        _check_address(conn, address)
+        return connect(self, conn, address)
+
+    def guarded_sendto(self: Any, conn: Any, buf: Any, flags: int = 0, addr: Any = None) -> Any:
+        _check_address(conn, addr)
+        return sendto(self, conn, buf, flags, addr)
+
+    proactor.connect, proactor.sendto = guarded_connect, guarded_sendto
 
 
-socket.socket.connect = _guarded_connect  # type: ignore[method-assign]
-socket.socket.connect_ex = _guarded_connect_ex  # type: ignore[method-assign]
-socket.getaddrinfo = _guarded_getaddrinfo
+sys.addaudithook(_audit)
+if sys.platform == "win32":
+    from asyncio import windows_events
+
+    _guard_proactor(windows_events.IocpProactor)
 
 
 @pytest.hookimpl(tryfirst=True)

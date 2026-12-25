@@ -1,0 +1,5 @@
+# The same line endings on every system: hashes of files must match (docs/DATA.md section 5).
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.woff2 binary
