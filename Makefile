@@ -96,5 +96,7 @@ demo:
 	$(RUN) python -m evals.build_labels
 	$(RUN) python -m morning_read.web --port $(PORT)
 
+# Everything, for a fresh clone after `make setup`: no key, no network, one line a step at the end.
+# Takes far longer than `make check`: run it in the background.
 verify:
-	@echo "not built yet (arrives with M9)"; exit 1
+	$(RUN) python $(T)/r1/offline.py python scripts/verify.py
