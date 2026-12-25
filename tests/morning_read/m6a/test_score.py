@@ -25,6 +25,7 @@ from .test_reference_checks import (
     merged,
     opening,
     place,
+    quote_of,
     rupees,
     years,
 )
@@ -49,7 +50,7 @@ def card(**changes: Any) -> SealedCard:
 def reference(name: str, value: Any, state: str = "stated", reader: str = "reference") -> Any:
     return ReaderField.model_validate(
         {"content_hash": ZERO, "name": name, "reader": reader, "value": value, "state": state,
-         "quote_ref": None, "ats_field": None, "canary": CANARY_FIELD}
+         "quote_ref": quote_of(name, state), "ats_field": None, "canary": CANARY_FIELD}
     )  # fmt: skip
 
 

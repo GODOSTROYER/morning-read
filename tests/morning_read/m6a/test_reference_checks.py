@@ -10,8 +10,8 @@ from hypothesis import strategies as st
 from evals import reference_checks as rc
 from morning_read.config import load_settings
 from morning_read.prefs.state import PrefState, current_state
-from morning_read.schemas import CANARY_FIELD, MergedField, Opening, PrefEvent
-from morning_read.text import Cities
+from morning_read.schemas import CANARY_FIELD, MergedField, Opening, PrefEvent, QuoteRef
+from morning_read.text import Cities, find_quote
 
 CITIES = Cities.load(load_settings().root / "data/cities.yaml")
 AT = "2026-12-25"
@@ -19,10 +19,19 @@ ZERO = "sha256:" + "0" * 64
 LAKH = 100_000
 
 
+def quote_of(name: str, state: str) -> QuoteRef | None:
+    """Where an invented posting states a field. Skills carry no quote."""
+    if state != "stated" or name == "skills":
+        return None
+    return find_quote(f"Invented posting. This line states the {name}.", f"states the {name}")
+
+
 def merged(name: str, value: Any, state: str = "stated") -> MergedField:
+    quote = quote_of(name, state)
+    start, end, span_hash = (quote.start, quote.end, quote.span_hash) if quote else (None,) * 3
     return MergedField.model_validate(
-        {"name": name, "value": value, "state": state, "span": None, "start": None, "end": None,
-         "span_hash": None, "ats_field": None, "reader": "merged", "content_hash": ZERO,
+        {"name": name, "value": value, "state": state, "span": None, "start": start, "end": end,
+         "span_hash": span_hash, "ats_field": None, "reader": "merged", "content_hash": ZERO,
          "canary": CANARY_FIELD}
     )  # fmt: skip
 
