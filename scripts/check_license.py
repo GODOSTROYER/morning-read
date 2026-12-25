@@ -1,4 +1,4 @@
-"""Fail if git holds anything that docs/DATA.md section 5 keeps out of it.
+"""Look in git for what docs/DATA.md section 5 keeps out of it, and for secret keys.
 
 Looks at every tracked file as it is on disk, and at every version of every file in history.
 Limits per posting are counted across all files together, once for the files on disk and once
@@ -9,13 +9,28 @@ named by a `content_hash` on it or around it, or be the words of an invented per
 `synthetic` mark is not believed there: a posting is invented only if `openings.jsonl` or
 `planted.jsonl` says so.
 
+In `data/`, `fixtures/`, `reports/` and `tests/` no text may be longer than 400 characters,
+whatever its name, unless `LONG_TEXT` lists its file and key as text of our own. Files that cannot
+be read as text are refused there. Databases, packs and answer files are refused everywhere.
+
+A clean result is not proof. What this script cannot see:
+- posting text of up to 400 characters under a key it does not know, or cut into such pieces;
+- text in a place that `LONG_TEXT` allows, up to the length given there;
+- unquoted text on a report page, if each line is short;
+- comments in code, and long text in `docs/`, `evals/`, `src/` and `scripts/` that is not under
+  one of the known keys;
+- commit messages, and keys of a kind that `SECRETS` does not list.
+
 Exit codes: 0 clean, 1 breach found, 2 could not check.
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
+import csv
 import html
+import io
 import json
 import re
 import subprocess
@@ -26,6 +41,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any, get_args
 
+import yaml
 from pydantic import ValidationError
 
 from morning_read.model_client import hash_text
@@ -47,6 +63,28 @@ PRIVATE_PATHS = (
     "research/",
 )
 SECRET_FILE = re.compile(r"(^|/)\.env(\.(?!example$)[^/]*)?$")
+KEY_FILE = re.compile(
+    r"(^|/)(credentials\.json|\.netrc|id_(rsa|dsa|ecdsa|ed25519)|[^/]*\.(pem|p12|pfx|key))$", re.I
+)
+DATABASE_FILE = re.compile(r"\.(db|sqlite3?|duckdb|mdb|parquet)(-(wal|shm|journal))?$", re.I)
+# Kinds of secret, by the form their owners give them. Only the kind is ever printed.
+SECRETS = {
+    "an Anthropic key": r"sk-ant-[\w-]{16,}",
+    "an OpenAI key": r"(?<![\w-])sk-(?!ant-)(?:[a-z]+-)?[A-Za-z0-9_]{32,}",
+    "a GitHub token": r"(?:gh[oprsu]_[A-Za-z0-9]{30,}|github_pat_\w{30,})",
+    "a GitLab token": r"glpat-[\w-]{20,}",
+    "an AWS key id": r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b",
+    "a Google key": r"AIza[\w-]{35}",
+    "a Slack token": r"xox[abeoprs]-[\w-]{10,}",
+    "a Hugging Face token": r"(?<!\w)hf_[A-Za-z0-9]{30,}",
+    "a signed web token": r"eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}",
+    "a private key": r"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY",
+    "a password in an address": r"://[^\s/:@\"'{}<>$]+:[^\s/:@\"'{}<>$]{6,}@",
+    "a value assigned to a key, token or password": (
+        r"(?i:api_?key|access_?key|secret|token|passwd|password)[\"']?\s*[:=]\s*[\"']?"
+        r"(?=[\w+/-]*\d)(?=[\w+/-]*[A-Za-z])[\w+/-]{24,}"
+    ),
+}
 # Unrelated code and notes that share the owner's folder (docs/MILESTONES.md section 1).
 DENIED_PATHS = ("elip_match", "elip-match.toml", "docs/literature", "docs/reviews")
 DENIED_FILE = re.compile(r"^bench/|^tests/test_[^/]*\.py$")
@@ -79,6 +117,32 @@ WRITER_FIXTURES = re.compile(r"^fixtures/write_\w+/")
 PAGES = re.compile(r"^(reports/.*\.(md|html|txt)|docs/RESULTS\.md)$")
 MIN_RUN = 6
 """Quoted runs shorter than this on a page are not looked up."""
+# Where a text over MAX_STRING characters may stand: the file, the key, the most characters and why
+# it is ours. The key of a Python string is the nearest function or name it is assigned to.
+TEXT_FOLDERS = ("data/", "fixtures/", "reports/", "tests/")
+LONG_TEXT: tuple[tuple[str, str, int, str], ...] = (
+    (r"data/frozen/people\.jsonl", r"turns\.text", 1000, "an invented person speaks"),
+    (r"fixtures/write_person/\w\.jsonl", r"response\.turns\.text", 1000, "the same, as recorded"),
+    (
+        r"fixtures/write_planted/\w\.jsonl",
+        r"response\.(person|posting)_text",
+        8000,
+        "invented pairs, whose writers saw no posting",
+    ),
+    (r"reports/fields\.json", r"note", 800, "a note of evals/fields_report.py"),
+    (r"reports/sim\.json", r"assumptions(\.\w+)*", 800, "made without any posting"),
+    (r"tests/morning_read/m2/golden/greenhouse\.json", r"jobs\.content", 500, "an invented job"),
+    (r"tests/morning_read/m9/fixtures/jth_invented_40\.note\.md", r"", 1000, "how it was made"),
+    (r"tests/.*\.py", r"docstring", 800, "what a test shows"),
+    (r"tests/morning_read/m1/test_boundaries\.py", r"DECIDE", 2000, "a program"),
+    (r"tests/morning_read/r1/test_browser\.py", r"wide|script", 1500, "a program"),
+)
+# Examples of the record formats, written by hand and held to the length limit.
+PACK_EXAMPLES = re.compile(
+    r"^tests/morning_read/m1/examples/(Pack|PackItem|AnswerFile)\.\w+\.json$"
+)
+MAYBE_PACK = re.compile(r'"(?:shared_blocks|blocks|answers)"\s*:\s*\{')
+JS_STRING = re.compile(r"`(?:[^`\\]|\\.)*`|'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\"", re.S)
 # A hash of one repeated digit is a placeholder in an example, never a real posting.
 PLACEHOLDER = re.compile(r"^sha256:([0-9a-f])\1{63}$")
 # A fixture names each block by its hash, under the block's own name. A hash quotes nothing.
@@ -162,6 +226,10 @@ def path_problems(path: str) -> Iterator[str]:
             yield f"tracked file under {prefix}"
     if SECRET_FILE.search(path):
         yield "tracked .env file"
+    if KEY_FILE.search(path):
+        yield "a file for keys or passwords"
+    if DATABASE_FILE.search(path):
+        yield "a database file"
     for part in DENIED_PATHS:
         if part in path:
             yield f"denied path {part}"
@@ -181,6 +249,102 @@ def string_problems(path: str, text: str) -> Iterator[str]:
         for column in JTH_COLUMNS:
             if column in text.lower():
                 yield f"JTH column name {column}"
+
+
+def secret_problems(text: str) -> Iterator[str]:
+    for kind, pattern in SECRETS.items():
+        if re.search(pattern, text):
+            yield f"looks like {kind}"
+
+
+def keyed(value: Any, key: str = "") -> Iterator[tuple[str, str]]:
+    """Every string in a JSON or YAML value with the names that lead to it. A name counts too."""
+    if isinstance(value, str):
+        yield key, value
+    elif isinstance(value, dict):
+        for name, child in value.items():
+            yield f"{key} (a name)", str(name)
+            yield from keyed(child, f"{key}.{name}" if key else str(name))
+    elif isinstance(value, list):
+        for child in value:
+            yield from keyed(child, key)
+
+
+def python_strings(node: ast.AST, name: str = "") -> Iterator[tuple[str, str]]:
+    for child in ast.iter_child_nodes(node):
+        inner = name
+        if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            inner = child.name
+        elif isinstance(child, ast.Assign) and isinstance(child.targets[0], ast.Name):
+            inner = child.targets[0].id
+        if isinstance(child, ast.Constant) and isinstance(child.value, str):
+            yield "docstring" if isinstance(node, ast.Expr) else name, child.value
+        yield from python_strings(child, inner)
+
+
+def texts_in(path: str, text: str) -> Iterable[tuple[str, str]]:
+    """(key, text) of every text in a file. A file of no known kind is one text."""
+    kind = path.rpartition(".")[2]
+    try:
+        if kind in ("json", "jsonl"):
+            return list(keyed(parse(path, text)))
+        if kind in ("yaml", "yml"):
+            return list(keyed(yaml.load(text, Loader=yaml.CSafeLoader)))
+        if kind == "py":
+            return list(python_strings(ast.parse(text)))
+        if kind == "csv":
+            return [("", cell) for row in csv.reader(io.StringIO(text)) for cell in row]
+    except (ValueError, SyntaxError, yaml.YAMLError, csv.Error, RecursionError):
+        return [("", text)]
+    if kind in ("js", "cjs", "mjs"):
+        return [("", found) for found in JS_STRING.findall(text)]
+    if PAGES.match(path):
+        return [("", line) for line in re.sub(r"<[^>]*>", " ", text).split("\n")]
+    return [("", text)]
+
+
+def _no_long_string(path: str, text: str) -> bool:
+    """A quick look that spares most JSON files a full parse. It may only err towards "no"."""
+    plainly = text.replace('\\"', "''")
+    return path.endswith((".json", ".jsonl")) and not re.search(
+        rf'[^"]{{{MAX_STRING + 1}}}', plainly
+    )
+
+
+def long_text_problems(path: str, text: str) -> Iterator[str]:
+    if "\0" in text:
+        yield "not a text file, so it cannot be checked"
+        return
+    if len(text) <= MAX_STRING or _no_long_string(path, text):
+        return
+    rules = [rule for rule in LONG_TEXT if re.fullmatch(rule[0], path)]
+    longest = 0
+    for key, found in texts_in(path, text):
+        if len(found) > MAX_STRING:
+            limits = [most for _, name, most, _ in rules if re.fullmatch(name, key)]
+            if len(found) > max(limits, default=MAX_STRING):
+                longest = max(longest, len(found))
+    if longest:
+        yield f"a text of {longest} characters that LONG_TEXT does not allow, limit {MAX_STRING}"
+
+
+def pack_problems(path: str, text: str) -> Iterator[str]:
+    """Packs, their items and answer files, under any file name. They hold whole texts."""
+    if path.endswith((".py", ".md")) or PACK_EXAMPLES.match(path) or not MAYBE_PACK.search(text):
+        return
+    try:
+        rows = parse(path if path.endswith(".jsonl") else "x.json", text)
+    except ValueError:
+        return
+    for record, _, _ in walk(rows):
+        blocks = [record.get("blocks"), record.get("shared_blocks")]
+        held = [v for block in blocks if isinstance(block, dict) for v in block.values()]
+        if any(isinstance(v, str) and not HASH_REF.match(v) for v in held):
+            yield "a pack or a work item"
+            return
+        if "pack_id" in record and isinstance(record.get("answers"), dict):
+            yield "an answer file"
+            return
 
 
 def parse(path: str, text: str) -> list[Any]:
@@ -276,7 +440,12 @@ def reader_field_problems(text: str) -> Iterator[str]:
 
 
 def inspect(path: str, text: str, known: Known) -> Findings:
-    findings = Findings(list(string_problems(path, text)))
+    findings = Findings([*string_problems(path, text), *secret_problems(text)])
+    findings.problems += pack_problems(path, text)
+    if text.startswith("SQLite format 3"):
+        findings.problems.append("a database file")
+    elif path.startswith(TEXT_FOLDERS):
+        findings.problems += long_text_problems(path, text)
     if PAGES.match(path):
         findings.problems += page_problems(path, text, known)
     if not path.endswith((".json", ".jsonl")):

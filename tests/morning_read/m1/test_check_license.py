@@ -73,6 +73,10 @@ def test_a_repository_inside_the_limits_passes(
 
 
 FIXTURE = {"input_refs": {"posting": HASH}, "task": "judge_fit"}
+# Forty short sentences, as a posting has them: over 400 characters in all.
+POSTING = " ".join(f"You will own ledger {n}." for n in range(40))
+LONG = "characters that LONG_TEXT does not allow"
+PACK = {"pack_id": "judge-0001", "items": [{"item_id": "i01", "blocks": {"posting_text": "Hi."}}]}
 BREACHES: dict[str, tuple[dict[str, str], str]] = {
     "26-word span": ({FIELDS: lines(span(1, words=26))}, "26 words, limit 25"),
     "201-character span": ({FIELDS: lines(span(1, span="x" * 201))}, "201 characters, limit 200"),
@@ -227,6 +231,40 @@ BREACHES: dict[str, tuple[dict[str, str], str]] = {
         {JUDGE: lines({**FIXTURE, "response": {"why": "x" * 401}})},
         "401 characters",
     ),
+    "a job-board reply kept as test data": (
+        {"tests/morning_read/m2/golden/acme.json": json.dumps({"jobs": [{"content": POSTING}]})},
+        LONG,
+    ),
+    "a description in a report": ({REPORT: json.dumps({"description": POSTING})}, LONG),
+    "posting text as a name": ({REPORT: json.dumps({POSTING: 1})}, LONG),
+    "posting text in a csv": ({"data/x.csv": f'id,body\n1,"{POSTING}"\n'}, LONG),
+    "posting text in a yaml": ({"tests/x.yaml": f"jobs:\n  - body: {POSTING}\n"}, LONG),
+    "posting text in a txt": ({"fixtures/x.txt": POSTING.replace(". ", ".\n\n")}, LONG),
+    "posting text in a file of no known kind": ({"tests/x.dat": POSTING}, LONG),
+    "posting text in a test": ({"tests/a/test_x.py": f"BODY = (\n    '{POSTING}'\n)\n"}, LONG),
+    "posting text in a script": ({"tests/x.cjs": f"const body = `{POSTING}`;\n"}, LONG),
+    "posting text on a page": ({"reports/x.html": f"<p>{POSTING}</p>\n"}, LONG),
+    "posting text beside an allowed key": (
+        {"data/frozen/people.jsonl": lines({"turns": [{"text": "Hi."}], "note": POSTING})},
+        LONG,
+    ),
+    "more than a listed place may hold": (
+        {"data/frozen/people.jsonl": lines({"turns": [{"text": "w " * 501}]})},
+        LONG,
+    ),
+    "a file that is not text": ({"data/x.bin": "a\0b"}, "not a text file"),
+    "a database by name": ({"docs/x.sqlite3": "x"}, "a database file"),
+    "a database by content": ({"docs/x.dat": "SQLite format 3\0"}, "a database file"),
+    "a pack outside the work folder": ({"docs/keep.json": json.dumps(PACK)}, "a pack or a work"),
+    "a pack under another ending": ({"src/keep.txt": json.dumps(PACK, indent=1)}, "a pack or"),
+    "a pack inside a list": ({"evals/keep.json": json.dumps([{"x": PACK}])}, "a pack or a work"),
+    "work items": ({"evals/i.jsonl": lines({"blocks": {"posting_text": "Hi."}})}, "a pack or a"),
+    "an answer file": (
+        {"docs/a.json": json.dumps({"pack_id": "judge-0001", "answers": {"i01": {}}})},
+        "an answer file",
+    ),
+    "a pem file": ({"docs/x.pem": "x"}, "a file for keys or passwords"),
+    "a credentials file": ({"src/credentials.json": "{}"}, "a file for keys or passwords"),
     "broken data file": ({FIELDS: "{oops\n"}, "not valid JSON"),
 }
 
@@ -265,6 +303,83 @@ def test_a_staged_file_is_checked_before_it_is_committed(
     assert run(repo, capsys)[0] == 0  # untracked files are nobody's business
     git(repo, "add", "-f", "data/raw/x.txt")
     assert run(repo, capsys)[0] == 1
+
+
+# In two parts, so that this file holds nothing that looks like a key.
+KEYS = {
+    "an Anthropic key": ("sk-ant-", "api03-" + "aB3_" * 8),
+    "an OpenAI key": ("sk-", "proj-" + "aB3d" * 10),
+    "a GitHub token": ("ghp_", "aB3d" * 9),
+    "a GitLab token": ("glpat-", "aB3d" * 5),
+    "an AWS key id": ("AKIA", "ABCD" * 4),
+    "a Google key": ("AIza", "aB3d_" * 7),
+    "a Slack token": ("xoxb-", "1234567890-abc"),
+    "a Hugging Face token": ("hf_", "aBcD" * 9),
+    "a signed web token": ("eyJ", "hbGciOiJI.eyJzdWIiOiIxMjM0NTY3.c2lnbmF0dXJl"),
+    "a private key": ("-----BEGIN ", "RSA PRIVATE KEY-----"),
+    "a password in an address": ("postgres:", "//me:hunter22@db.example/x"),
+    "a value assigned to a key, token or password": ("API_KEY = ", '"' + "aB3d" * 7 + '"'),
+}
+
+
+@pytest.mark.parametrize("kind", sorted(KEYS))
+def test_a_secret_is_found_in_files_and_history_and_never_printed(
+    repo: Path, capsys: pytest.CaptureFixture[str], kind: str
+) -> None:
+    secret = "".join(KEYS[kind])
+    commit(repo, {"src/x.py": f"# {secret}\n"})
+    code, out = run(repo, capsys)
+    assert code == 1 and f"[files] src/x.py: looks like {kind}" in out
+    commit(repo, {"src/x.py": "x = 1\n"})
+    code, history = run(repo, capsys)
+    assert code == 1 and "[history " in history and f"looks like {kind}" in history
+    assert KEYS[kind][1] not in out + history
+
+
+def test_every_kind_of_secret_has_a_test() -> None:
+    assert KEYS.keys() == check_license.SECRETS.keys()
+
+
+def test_names_and_hashes_are_not_taken_for_secrets(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    text = (
+        'api_key = settings.anthropic_api_key_from_environment\ntoken = "[name]"\n'
+        f'ANTHROPIC_API_KEY=\ncontent = "{HASH}"\nurl = "http://localhost:8000/x@y"\n'
+        "disk-usage-of-all-the-many-folders-here = 1\n"
+    )
+    passes(repo, capsys, {"src/x.py": text, ".env.example": "ANTHROPIC_API_KEY=\n"})
+
+
+def test_the_places_for_long_text_are_these() -> None:
+    """A place on this list may hold a posting unseen, so it grows only on purpose."""
+    listed = [(path, key, most) for path, key, most, _ in check_license.LONG_TEXT]
+    assert listed == [
+        (r"data/frozen/people\.jsonl", r"turns\.text", 1000),
+        (r"fixtures/write_person/\w\.jsonl", r"response\.turns\.text", 1000),
+        (r"fixtures/write_planted/\w\.jsonl", r"response\.(person|posting)_text", 8000),
+        (r"reports/fields\.json", r"note", 800),
+        (r"reports/sim\.json", r"assumptions(\.\w+)*", 800),
+        (r"tests/morning_read/m2/golden/greenhouse\.json", r"jobs\.content", 500),
+        (r"tests/morning_read/m9/fixtures/jth_invented_40\.note\.md", r"", 1000),
+        (r"tests/.*\.py", r"docstring", 800),
+        (r"tests/morning_read/m1/test_boundaries\.py", r"DECIDE", 2000),
+        (r"tests/morning_read/r1/test_browser\.py", r"wide|script", 1500),
+    ]
+    assert check_license.MAX_STRING == 400
+    assert check_license.TEXT_FOLDERS == ("data/", "fixtures/", "reports/", "tests/")
+
+
+def test_long_text_passes_only_where_it_is_listed(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    said = lines({"turns": [{"text": POSTING}]})
+    passes(repo, capsys, {"data/frozen/people.jsonl": said})
+    passes(
+        repo, capsys, {"tests/a/test_x.py": f'def test_x() -> None:\n    """{POSTING[:700]}"""\n'}
+    )
+    commit(repo, {"data/frozen/persons.jsonl": said})
+    assert LONG in run(repo, capsys)[1]
 
 
 def test_output_never_repeats_posting_text(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
