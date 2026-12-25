@@ -253,7 +253,12 @@ def _assumed(simulation: Row | None) -> list[str]:
     said = [] if simulation is None else simulation["assumptions"].get("stated_limits", [])
     if not said:
         return []
-    return ["What the simulation with assumed variances says about its own limits:", "", *(f"- {s}" for s in said), ""]
+    return [
+        "What the simulation with assumed variances says about its own limits:",
+        "",
+        *(f"- {s}" for s in said),
+        "",
+    ]
 
 
 def _absent(rows: Sequence[Row]) -> list[str]:

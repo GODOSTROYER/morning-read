@@ -105,7 +105,7 @@ def test_results_say_who_scored_them_and_two_numbers_are_not_run(site: Site) -> 
         for number in (1, 2):
             item = text[text.index(f'id="number-{number}"') :].split("\n    </li>")[0]
             assert BY_CODE.lower() in item.lower()
-    if site.report is None:
+    if site.report is None or not site.report["comparisons"]:  # nothing scored yet
         assert "No result yet" in changes and "never filled in by hand" in changes
         return
     blocks = re.split(r'<div class="effect">', changes)[1:]

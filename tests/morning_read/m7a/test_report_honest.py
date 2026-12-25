@@ -436,3 +436,35 @@ def test_a_missing_file_leaves_a_reason_for_each_share() -> None:
     del found["assumptions"]["threshold_promise"]
     row = by_id(components.power_rows(found))["threshold_above_limit.measured_variances"]
     assert row.status == "not_run" and "reports/power.json" in str(row.reason)
+
+
+# --------------------------------------------------------------------------------------
+# The committed report
+# --------------------------------------------------------------------------------------
+
+
+def test_the_committed_report_holds_the_rows_of_the_other_files_as_they_are_now() -> None:
+    """After a new `reports/sim.json`, `fields.json` or the like, run `make report` again."""
+    held = {(r["id"], r["label_source"]): r for r in committed("report.json")["metrics"]}
+    rows = [*components.rows(SETTINGS), components.evaluation_runs(SETTINGS)]
+    for row in report.as_data(run.contents(rows, synthetic=False))["metrics"]:
+        assert held.get((row["id"], row["label_source"])) == row, "run make report"
+
+
+def test_the_committed_markdown_is_made_from_the_committed_report() -> None:
+    text = (SETTINGS.reports / "report.md").read_text("utf-8")
+    assert text == report.markdown(committed("report.json"))
+
+
+def test_the_committed_report_shows_no_result_before_a_scored_run() -> None:
+    stored = committed("report.json")
+    if report.last_scored(SETTINGS) is not None:
+        assert results.was_scored(stored)
+        return
+    assert stored["comparisons"] == [] and "opening_example" not in stored
+    rows = {(r["id"], r["label_source"]): r for r in stored["metrics"]}
+    names = ("bad_morning_rate", f"d_bad:{NEW}", f"d_good:{NEW}")
+    wanted = [(name, source) for name in names for source in ("full", "human", "combined")]
+    wanted += [(name, "code") for name in names]
+    for key in wanted:
+        assert rows[key]["status"] == "not_run" and rows[key]["reason"], key
