@@ -229,7 +229,7 @@ For each person and morning *t*:
 
 1. **Pool.** Openings live on *t* and published on or before *t*.
 2. **Repeat.** Drop openings slated for this person in the last 14 days, unless the posting content or the person's preference state changed. History counts *slate places*, not sends.
-3. **Checks.** Any `fail` removes the opening. An `unknown` under `on_unknown: hold` sets it aside, outside the slate. It may still become the morning's ASK if it is the only unknown and the risk, recomputed with that answer as `pass`, is at or below λ; its stage stays `unknown_hold`. A check with no matching preference (for example, no pay floor) is `pass`.
+3. **Checks.** Any `fail` removes the opening. An `unknown` under `on_unknown: hold` sets it aside, outside the slate. It may still become the morning's ASK if it is the only unknown, the risk, recomputed with that answer as `pass`, is at or below λ, and the opening would then get one of that morning's places under the limits of steps 5 and 6; its stage stays `unknown_hold`. A check with no matching preference (for example, no pay floor) is `pass`.
 4. **Risk.** Score every survivor. At this corpus size there is no retrieval cut; "filter, then score all survivors" is the design, and BM25 is one feature.
 5. **Company limit.** Keep each person's lowest-risk opening per company.
 6. **Slate.** Take the three lowest-risk openings. Ties break on `sha256(tie_seed, person_id, opening_id)`. If a panel cap is set, run person-proposing deferred acceptance: people propose in their own order and each opening keeps the lowest-risk proposals up to the cap. The result must not depend on person order.
