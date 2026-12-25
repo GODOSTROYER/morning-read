@@ -330,6 +330,7 @@ class MergedField(Record):
                 raise ValueError(f"a span has at most {MAX_SPAN_WORDS} words")
         if self.start is not None and self.end is not None and self.end <= self.start:
             raise ValueError("end must be after start")
+        _check_quoted(self.name, self.state, all(located) or self.ats_field is not None)
         return self
 
 
@@ -348,6 +349,8 @@ class ReaderField(Record):
     @model_validator(mode="after")
     def _consistent(self) -> Self:
         _check_field(self.name, self.value, self.state)
+        sourced = self.quote_ref is not None or self.ats_field is not None
+        _check_quoted(self.name, self.state, sourced)
         return self
 
 
@@ -590,6 +593,7 @@ class AdjudicatedFieldAnswer(FieldAnswer):
 
 
 def _check_quoted(name: str, state: str, quoted: bool) -> None:
+    """A stated field has a source: a quote or, in a stored row, a field of the listing."""
     if name == "skills":
         if quoted:
             raise ValueError("skills carry no quote")

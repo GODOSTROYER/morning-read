@@ -21,7 +21,7 @@ from morning_read.fields.build import build, load_postings, save
 from morning_read.fields.read import CANARY
 from morning_read.fields.rules import FIELDS, merge, span_problems
 from morning_read.model_client import hash_text, write_file
-from morning_read.schemas import ReaderField
+from morning_read.schemas import MergedField, ReaderField
 
 SENTENCES = "evals/sentences.jsonl"
 
@@ -235,3 +235,23 @@ def test_listing_fields_that_contradict_the_text_are_counted() -> None:
         "differ": 1,
         "kinds": {"listing field full_time, text contract": 1},
     }
+
+
+def test_a_stated_row_has_a_source_and_a_silent_one_has_none() -> None:
+    text = "Work from home."
+    reader = quoted("work_mode", "remote", text, text)
+    merged = next(r for r in merge(HASH, [reader], text) if r.name == "work_mode")
+    silent = {"value": None, "state": "not_stated"}
+    no_quote = {"span": None, "start": None, "end": None, "span_hash": None}
+    for model, row, bare in (
+        (ReaderField, reader.row(), {"quote_ref": None}),
+        (MergedField, merged.row(), no_quote),
+    ):
+        model.model_validate(row)
+        model.model_validate({**row, **bare, "ats_field": "workplaceType"})
+        model.model_validate({**row, **bare, **silent})
+        with pytest.raises(ValueError, match="needs a quote"):
+            model.model_validate({**row, **bare})
+        for source in ({}, {**bare, "ats_field": "workplaceType"}):
+            with pytest.raises(ValueError, match="has no quote"):
+                model.model_validate({**row, **source, **silent})
