@@ -213,6 +213,7 @@ TASKS: Final[Mapping[str, TaskSpec]] = {
         answer_model=WritePlantedAnswer,
         stored_model=WritePlantedAnswer,
         items_per_pack=20,
+        schema_version=2,
     ),
     "judge_fit": TaskSpec(
         role="judge",

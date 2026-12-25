@@ -518,9 +518,16 @@ class WriteMessageAnswer(Record):
 
 
 class WritePlantedAnswer(Record):
-    person_text: Text
-    posting_text: Text
-    why_known: Text
+    """One text: a chat or a posting, never both."""
+
+    person_text: Text | None
+    posting_text: Text | None
+
+    @model_validator(mode="after")
+    def _one_text(self) -> Self:
+        if (self.person_text is None) == (self.posting_text is None):
+            raise ValueError("give person_text or posting_text, and null for the other")
+        return self
 
 
 class _PrefRead(Record):

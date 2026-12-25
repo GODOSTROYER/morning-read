@@ -1,0 +1,96 @@
+# What the planted postings and their people are drawn from (docs/EVAL_PLAN.md section 2.3).
+# Read by `evals/planted.py`. Skills, pay levels, voices and coined names of people come from
+# `evals/truth/tables.yaml`; the people themselves are new and are not among the 240.
+
+# Coined company names: every start joined to every end. They belong to no real company that the
+# build knows of, and a test compares them with data/boards.yaml.
+company_starts: [Brelk, Caldr, Dorvl, Fenkr, Grivl, Heskr, Jolvr, Kervl, Lumbr, Morvl, Nelkr, Pravl, Quilbr, Selkr, Tarvl, Veskr]
+company_ends: [ano, ety, iva, onix, umo, enta, olis, ira, ova, astra, exo, undi]
+
+business:
+  - billing software for clinics
+  - an app that helps small shops keep stock
+  - route planning for delivery fleets
+  - online training for factory workers
+  - software for running housing societies
+  - tools that help hotels set room prices
+  - payment collection for schools and coaching centres
+  - a booking system for sports grounds
+  - software that checks insurance claims
+  - a marketplace for used farm machinery
+  - monitoring for solar plants
+  - hiring tools for retail chains
+  - translation software for customer support teams
+  - expense tracking for travelling staff
+  - a lending platform for small workshops
+  - quality checks for textile exporters
+  - an ordering system for restaurant kitchens
+  - software for managing warehouses
+  - fraud checks for online sellers
+  - scheduling software for diagnostic labs
+
+# Job titles by role family. The level word in front comes from the years asked for.
+titles:
+  software: [Software Engineer, Backend Engineer, Full Stack Engineer, Platform Engineer, Software Developer]
+  data_ml: [Data Scientist, Data Engineer, Machine Learning Engineer]
+  product: [Product Manager, Technical Product Manager]
+  gtm: [Account Manager, Customer Success Manager, Business Development Manager, Account Executive]
+levels:   # lowest number of years asked for
+  0: [""]
+  6: ["Senior "]
+  10: ["Principal ", "Lead "]
+junior_level: ["Junior ", "Associate "]
+
+# How a person names their kind of work, and the family a job of another kind is taken from.
+work:
+  software: software engineering
+  data_ml: data and machine learning work
+  product: product management
+  gtm: sales and customer work, such as account management, customer success and business development
+other_family: {software: [gtm, product], data_ml: [gtm, product], product: [software, gtm], gtm: [software, data_ml]}
+
+attendance:
+  onsite: ["on site, five days a week", "five days a week in the office", "work from office, five days a week"]
+  hybrid: ["hybrid, {days} a week in the office", "hybrid with {days} a week in the office", "{days} a week in the office and the rest from home"]
+  remote: ["fully remote, from anywhere in India", "remote, anywhere in India", "100% remote within India"]
+employment:
+  full_time: ["full-time", "full-time, permanent"]
+  contract: ["six-month contract", "12-month contract"]
+  internship: ["six-month internship"]
+pay: ["₹{low}-{high} LPA", "INR {low} to {high} lakh per annum", "{low}-{high} lakhs per year", "{low_rupees} to {high_rupees} a year"]
+experience:
+  range: ["{low}-{high} years of experience", "{low} to {high} years of experience", "between {low} and {high} years of experience"]
+  open: ["{low}+ years of experience", "at least {low} years of experience", "minimum {low} years of experience"]
+  none: ["0-{high} years of experience", "up to {high} years of experience"]
+
+cities: [Bengaluru, Delhi NCR, Mumbai, Hyderabad, Pune, Chennai]
+
+length_words: {low: 420, high: 900}
+layout:
+  - headings with bullet lists under them
+  - long paragraphs with few headings
+  - many short sections, each with a heading in capitals
+  - a friendly introduction, then bullet lists
+  - one long block of requirements with loose punctuation
+  - questions as headings, with short answers
+tone:
+  - formal
+  - warm and informal
+  - dry and brief in its sentences
+  - full of company slogans
+  - plain, as if written by an engineer
+  - a little careless, with repeated phrases
+facts_stand:
+  - near the top
+  - near the end
+  - spread through the text
+  - mostly inside longer sentences
+also_include:
+  - a paragraph about benefits, with no figures
+  - the steps of the hiring process
+  - a line saying that all applicants are considered equally
+  - an internal job code
+  - a paragraph on how the team works together
+  - a line asking people to apply on the careers page, with no link
+  - a paragraph about the company's plans
+  - a warning about fake recruiters

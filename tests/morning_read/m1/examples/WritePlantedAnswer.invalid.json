@@ -1,8 +1,7 @@
 {
-  "expect": "posting_text",
+  "expect": "null for the other",
   "record": {
-    "person_text": "I only want remote work.",
-    "posting_text": null,
-    "why_known": "The person ruled out onsite work."
+    "person_text": "1. agent: Hi.\n2. person: I only want remote work.",
+    "posting_text": "This role is onsite in Pune."
   }
 }
