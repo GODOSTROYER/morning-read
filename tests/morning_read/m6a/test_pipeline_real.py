@@ -17,6 +17,8 @@ from morning_read import build_db, db, engine, replay, stats
 from morning_read.config import load_settings
 from morning_read.policies import load_policies
 
+from ._fresh import assert_fresh
+
 SETTINGS = load_settings({})
 SHIPPED = sorted(load_policies(SETTINGS.policies))
 
@@ -122,20 +124,26 @@ def test_the_risk_model_needs_dev_people_only(world: World) -> None:
     assert pipeline.fit_risk(world.with_labels("code", changed)) == fresh
 
 
-@pytest.mark.skipif(
-    not (SETTINGS.root / pipeline.RISK_MODEL).is_file(), reason="risk model not committed yet"
-)
+REMOVED_AFTER_SCORING = False
+"""Whether the scored files are kept because a posting was removed after a scored run."""
+
+
 def test_the_committed_risk_model_is_a_fresh_fit() -> None:
-    stored = (SETTINGS.root / pipeline.RISK_MODEL).read_text("utf-8")
-    assert stored == pipeline.fresh_risk_model(SETTINGS).to_json()
+    assert_fresh(
+        SETTINGS,
+        pipeline.RISK_MODEL,
+        lambda: pipeline.fresh_risk_model(SETTINGS).to_json(),
+        kept=REMOVED_AFTER_SCORING,
+    )
 
 
-@pytest.mark.skipif(
-    not (SETTINGS.root / pipeline.VARIANCES).is_file(), reason="variances not committed yet"
-)
 def test_the_committed_variances_are_measured_again(world: World) -> None:
-    stored = (SETTINGS.root / pipeline.VARIANCES).read_text("utf-8")
-    assert stored == variances.to_json(variances.measure(world))
+    assert_fresh(
+        SETTINGS,
+        pipeline.VARIANCES,
+        lambda: variances.to_json(variances.measure(world)),
+        kept=REMOVED_AFTER_SCORING,
+    )
 
 
 def test_the_committed_label_rates_are_counted_again(capsys: pytest.CaptureFixture[str]) -> None:
