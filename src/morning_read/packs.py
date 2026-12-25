@@ -12,7 +12,8 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final, cast
@@ -69,6 +70,10 @@ class WrongBlocks(ValueError):
     """An item does not hold exactly the blocks its task may see."""
 
 
+class WrongRefs(ValueError):
+    """A block's text matches none of the item's hashes, so an old answer could replay for it."""
+
+
 class CanaryLeak(ValueError):
     """A sealed or internal record got into a request."""
 
@@ -88,10 +93,11 @@ class WorkItem:
     blocks: Mapping[str, str]
     """Every block the task allows, by name. Text that is quoted from must be canonical text."""
     input_refs: Mapping[str, str]
-    """Hashes that identify the inputs. They make up the fixture key."""
+    """Hashes that identify the inputs. They make up the fixture key. For every block, the
+    `hash_text` of its exact text must be one of the values. The names are free."""
     replicate: int = 0
     group: int | None = None
-    """Priority group. Lower groups are filled first when a cap binds."""
+    """Priority group, from 1. Lower groups are filled first when a cap binds."""
 
 
 # --------------------------------------------------------------------------------------
@@ -201,6 +207,20 @@ def _group_order(group: int | None) -> tuple[bool, int]:
     return (group is None, group or 0)
 
 
+def _check_item(task: str, item: WorkItem) -> None:
+    spec = TASKS[task]
+    if set(item.blocks) != set(spec.blocks):
+        raise WrongBlocks(f"{task} takes {sorted(spec.blocks)}, got {sorted(item.blocks)}")
+    refs = set(item.input_refs.values())
+    for name, text in sorted(item.blocks.items()):
+        if hash_text(text) not in refs:
+            raise WrongRefs(f"{task}: input_refs has no hash of the block {name}")
+    if item.group is not None and item.group < 1:
+        raise ValueError(f"group must be 1 or more, not {item.group}")
+    if item.replicate < 0:
+        raise ValueError(f"replicate must be 0 or more, not {item.replicate}")
+
+
 def _sort_work(
     settings: Settings,
     task: str,
@@ -211,12 +231,13 @@ def _sort_work(
     spec = TASKS[task]
     everything: dict[str, WorkItem] = {}
     for item in items:
-        if set(item.blocks) != set(spec.blocks):
-            raise WrongBlocks(f"{task} takes {sorted(spec.blocks)}, got {sorted(item.blocks)}")
+        _check_item(task, item)
         key = fixture_key(task, prompt_version, item.input_refs, item.replicate)
-        if key in everything and everything[key].blocks != item.blocks:
+        first = everything.setdefault(key, item)
+        if first.blocks != item.blocks:
             raise ValueError(f"two different items have the key {key}")
-        everything.setdefault(key, item)
+        if _group_order(item.group) < _group_order(first.group):
+            everything[key] = item  # an item listed twice counts in its lowest group
 
     # sorted() is stable, so the builder's order holds within a group.
     eligible = sorted(everything, key=lambda key: _group_order(everything[key].group))[:cap]
@@ -227,14 +248,21 @@ def _sort_work(
     spent = [key for key in eligible if state.tries(key) >= MAX_TRIES and key not in set(done)]
     finished = {*done, *waiting, *spent}
 
-    # Items share a pack only if they share blocks, repeat number and group. That gives one
-    # person per judge pack, and keeps two reads of the same item with different agents.
+    # Items share a pack only if they share the common blocks and the repeat number. That gives
+    # one person per judge pack, and keeps two reads of the same item with different agents.
+    # Where a task mixes groups, a pack keeps the builder's order, because a group standing first
+    # or alone would show which pairs are planted. Bundles go out by their lowest group.
     bundles: dict[tuple[Any, ...], list[str]] = {}
     for key in eligible:
         item = everything[key]
         if key not in finished:
             shared = tuple(item.blocks[name] for name in spec.shared)
-            bundles.setdefault((shared, item.replicate, item.group), []).append(key)
+            group = None if spec.mix_groups else item.group
+            bundles.setdefault((shared, item.replicate, group), []).append(key)
+    if spec.mix_groups:
+        given = {key: n for n, key in enumerate(everything)}
+        for keys in bundles.values():
+            keys.sort(key=given.__getitem__)
     size = spec.items_per_pack
     packs = [keys[i : i + size] for keys in bundles.values() for i in range(0, len(keys), size)]
     return _Work(everything, eligible, done, waiting, spent, packs)
@@ -252,18 +280,23 @@ def export(
     if prompt_version.partition("@")[0] != task:
         raise ValueError(f"{prompt_version} is not a prompt for {task}")
     template = load_prompt(settings.prompts, prompt_version)
-    work = _sort_work(settings, task, items, prompt_version, cap if cap is not None else spec.cap)
-    number = _last_number(settings, spec.role)
-    built = [
-        _build(task, spec, template, prompt_version, number + n, [work.everything[k] for k in keys])
-        for n, keys in enumerate(work.packs, start=1)
-    ]
-    for pack, _ in built:  # check every pack before writing any
-        if not _clean(pack):
-            raise CanaryLeak(f"{pack.pack_id} holds a canary token; nothing was exported")
-    for pack, mapping in built:
-        _write_json(settings.packs / f"{pack.pack_id}.map.json", mapping)
-        _write_json(settings.packs / f"{pack.pack_id}.json", pack.row())
+    with only_one(settings):
+        work = _sort_work(
+            settings, task, items, prompt_version, cap if cap is not None else spec.cap
+        )
+        number = _last_number(settings, spec.role)
+        built = [
+            _build(
+                task, spec, template, prompt_version, number + n, [work.everything[k] for k in keys]
+            )
+            for n, keys in enumerate(work.packs, start=1)
+        ]
+        for pack, _ in built:  # check every pack before writing any
+            if not _clean(pack):
+                raise CanaryLeak(f"{pack.pack_id} holds a canary token; nothing was exported")
+        for pack, mapping in built:
+            _write_json(settings.packs / f"{pack.pack_id}.map.json", mapping)
+            _write_json(settings.packs / f"{pack.pack_id}.json", pack.row())
     return [pack.pack_id for pack, _ in built]
 
 
@@ -298,7 +331,7 @@ def _build(
         "pack_id": pack_id,
         "task": task,
         "agent_run_id": run_id,
-        "group": items[0].group,
+        "group": min((item.group for item in items), key=_group_order),
         "request_hash": _request_hash(pack),
         "items": {
             item_id: {
@@ -312,9 +345,25 @@ def _build(
     return pack, mapping
 
 
+@contextmanager
+def only_one(settings: Settings) -> Iterator[None]:
+    """Hold the work folder, so that two exports or imports cannot run at the same time.
+
+    The system drops the lock when the process ends, so a crash never leaves it behind.
+    """
+    import fcntl  # not on Windows; imported here so that the other commands still run there
+
+    settings.work.mkdir(parents=True, exist_ok=True)
+    with (settings.work / "packs.lock").open("w") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)
+        yield
+
+
 def _last_number(settings: Settings, role: str) -> int:
-    """The highest pack number this role has used, on disk or in the committed manifest."""
+    """The highest pack number this role has used: committed, on disk or in the state file."""
+    state = _State.load(settings)
     names = [row["pack_id"] for row in read_jsonl(settings.manifest)]
+    names += [*state.imported, *(name for found in state.rejected.values() for name in found)]
     names += [path.name.partition(".")[0] for path in settings.packs.glob("*.json")]
     numbers = [re.fullmatch(rf"{role}-(\d+)", name) for name in names]
     return max((int(match.group(1)) for match in numbers if match), default=0)
@@ -391,8 +440,15 @@ class ImportReport:
 def import_answers(settings: Settings, task: str, today: str) -> ImportReport:
     """Check every finished answer file of a task and store what passes.
 
-    Work is saved pack by pack, so an interruption loses at most the pack in hand.
+    Work is saved pack by pack, so an interruption loses at most the pack in hand. A file that is
+    not JSON yet is reported and left alone: its agent may still be writing it.
     """
+    _spec_name(task)
+    with only_one(settings):
+        return _import(settings, task, today)
+
+
+def _import(settings: Settings, task: str, today: str) -> ImportReport:
     spec = TASKS[_spec_name(task)]
     report, state = ImportReport(task), _State.load(settings)
     store = FixtureStore(settings.fixtures)
@@ -405,7 +461,14 @@ def import_answers(settings: Settings, task: str, today: str) -> ImportReport:
         if mapping["task"] != task or path.stem in state.imported:
             continue
         pack = Pack.model_validate_json((settings.packs / path.name).read_text("utf-8"))
-        problem, answers = _open_answers(path, pack, mapping)
+        try:
+            content = json.loads(path.read_text("utf-8"))
+        except ValueError:
+            reason = "the answer file is not complete JSON; the pack is still open"
+            report.rejected.append(Rejection(pack.pack_id, None, reason))
+            continue
+        row = _manifest_row(settings, spec, pack, mapping)  # may refuse, so before any storing
+        problem, answers = _open_answers(content, pack, mapping)
         for item in pack.items:
             place = mapping["items"].get(item.item_id)
             if place is None:
@@ -421,7 +484,7 @@ def import_answers(settings: Settings, task: str, today: str) -> ImportReport:
             except (AnswerRejected, DuplicateKey) as error:
                 report.rejected.append(Rejection(pack.pack_id, item.item_id, str(error)))
                 state.rejected.setdefault(place["key"], []).append(pack.pack_id)
-        _add_to_manifest(settings, spec, pack, mapping)
+        _add_to_manifest(settings, row)
         state.imported.add(pack.pack_id)
         state.save(settings)
         report.packs.append(pack.pack_id)
@@ -429,13 +492,13 @@ def import_answers(settings: Settings, task: str, today: str) -> ImportReport:
 
 
 def _open_answers(
-    path: Path, pack: Pack, mapping: Mapping[str, Any]
+    content: Any, pack: Pack, mapping: Mapping[str, Any]
 ) -> tuple[str | None, dict[str, Any]]:
     """The answers in a file, or the reason none of them can be used."""
     if _request_hash(pack) != mapping["request_hash"]:
         return "the pack was changed after export", {}
     try:
-        file = AnswerFile.model_validate(json.loads(path.read_text("utf-8")))
+        file = AnswerFile.model_validate(content)
     except ValueError as error:
         return f"unreadable answer file: {_first_line(error)}", {}
     if file.pack_id != pack.pack_id:
@@ -516,9 +579,10 @@ def _fixture(
     )
 
 
-def _add_to_manifest(
+def _manifest_row(
     settings: Settings, spec: TaskSpec, pack: Pack, mapping: Mapping[str, Any]
-) -> None:
+) -> dict[str, Any]:
+    """What is recorded about a pack. `group` is the lowest group among its items."""
     held = set(pack.shared_blocks).union(*(item.blocks for item in pack.items))
     refs = {ref for item in mapping["items"].values() for ref in item["input_refs"].values()}
     row = ManifestRow(
@@ -533,10 +597,15 @@ def _add_to_manifest(
         canary_clean=_clean(pack),
         group=mapping["group"],
     ).row()
+    for old in read_jsonl(settings.manifest):
+        if old["pack_id"] == pack.pack_id and old != row:
+            raise ValueError(f"{pack.pack_id} is already in the manifest with other contents")
+    return row
+
+
+def _add_to_manifest(settings: Settings, row: dict[str, Any]) -> None:
     rows = {old["pack_id"]: old for old in read_jsonl(settings.manifest)}
-    if rows.get(pack.pack_id, row) != row:
-        raise ValueError(f"{pack.pack_id} is already in the manifest with other contents")
-    rows[pack.pack_id] = row
+    rows[row["pack_id"]] = row
     write_file(settings.manifest, "".join(canonical_json(rows[k]) + "\n" for k in sorted(rows)))
 
 

@@ -97,6 +97,26 @@ order they happened. Each milestone writes under its own heading. Entries are da
   requests through the proxy, which refused them. `conftest.py` now removes proxy settings.
 - **2026-12-25. Commit messages carry the session link and no model name,** as the orchestrating
   session asked. Its own first commits name one.
+- **2026-12-25. Every block needs its hash in the key.** For each block of a work item,
+  `hash_text` of the exact text must be one of the values in `input_refs`; the names are free.
+  Otherwise a changed field guide or fit policy would replay old answers.
+- **2026-12-25. Judge packs mix priority groups.** EVAL_PLAN 2.2 wants planted packs to look like
+  any other. Items of one person and one repeat number share packs in the order the builder
+  gives, which must therefore be the seeded random order. The manifest's `group` is the lowest
+  group in the pack. Other tasks still get one group per pack.
+- **2026-12-25. An answer file that is not complete JSON leaves its pack open.** It is reported at
+  every import and uses no try, because its agent may still be writing. A complete file of the
+  wrong shape does use one.
+- **2026-12-25. Pack numbers can repeat after a lost disk.** The next number follows the highest
+  in the manifest, `work/packs` and `work/pack_state.json`. A pack that was exported and never
+  imported is in none of them once `work/` is lost, so its number is given out again. No answer
+  was stored under it. Exports and imports take a lock and wait for each other (not on Windows).
+- **2026-12-25. `mr packs` does not ask for `MR_MODEL_MODE=record`.** ARCHITECTURE section 5 says
+  that only `mr packs` uses that mode, and nothing else writes packs or fixtures, so running the
+  command is the choice. `make_client` refuses `record`.
+- **2026-12-25. `ComparisonVersion` codings may be null,** as `stats.required_versions` returns
+  them: both for code labels, and `unlabelled` when every pair has a label. A result with
+  status `ok` needs an interval, or an `interval_method` or `reason` that says why there is none.
 
 ## M3
 

@@ -3,6 +3,7 @@
 import hashlib
 import json
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -56,6 +57,13 @@ def pair(person: str, job: str, replicate: int = 0, group: int | None = 5) -> pa
 def generic(task: str) -> packs.WorkItem:
     blocks = {name: f"text of {name}" for name in TASKS[task].blocks}
     return packs.WorkItem(blocks, {name: hash_text(text) for name, text in blocks.items()})
+
+
+def changed(item: packs.WorkItem, **blocks: str) -> packs.WorkItem:
+    """The item with other text in some blocks, and refs that fit the text."""
+    texts = {**item.blocks, **blocks}
+    refs = {name: hash_text(text) for name, text in texts.items()}
+    return packs.WorkItem(texts, refs, item.replicate, item.group)
 
 
 def load_pack(config: Settings, pack_id: str) -> Pack:
@@ -114,9 +122,7 @@ def test_a_canary_in_any_block_stops_the_export(config: Settings, kind: str) -> 
     clean = pair("person0", "job0")
     for block in clean.blocks:
         other = pair("person0", "job1")
-        leaky = packs.WorkItem(
-            {**other.blocks, block: f"before {CANARIES[kind]} after"}, other.input_refs
-        )
+        leaky = changed(other, **{block: f"before {CANARIES[kind]} after"})
         with pytest.raises(packs.CanaryLeak):
             packs.export(config, "judge_fit", [clean, leaky], "judge_fit@1")
     assert not config.packs.exists()
@@ -152,10 +158,79 @@ def test_judge_packs_hold_one_person_and_at_most_fifteen_postings(config: Settin
     assert first == [POSTINGS[f"job{n}"] for n in range(15)]  # the builder's order is kept
 
 
-def test_repeats_and_groups_never_share_a_pack(config: Settings) -> None:
-    items = [pair("person0", "job0", replicate=r, group=g) for r, g in ((0, 5), (1, 2))]
-    items.append(pair("person0", "job1", group=3))
-    assert len(packs.export(config, "judge_fit", items, "judge_fit@1")) == 3
+def test_repeats_never_share_a_pack(config: Settings) -> None:
+    items = [pair("person0", "job0", replicate=r, group=2) for r in (0, 1)]
+    assert len(packs.export(config, "judge_fit", items, "judge_fit@1")) == 2
+
+
+def test_judge_packs_mix_groups_in_the_order_given(config: Settings) -> None:
+    """A pack of one group only, or with one group on top, would show which pairs are planted."""
+    groups = [5, 1, 6, 1, 5]
+    items = [pair("person0", f"job{n}", group=g) for n, g in enumerate(groups)]
+    items.insert(0, pair("person1", "job0", group=4))
+    first, second = packs.export(config, "judge_fit", items, "judge_fit@1")
+    assert [i.blocks["posting_text"] for i in load_pack(config, first).items] == [
+        POSTINGS[f"job{n}"] for n in range(5)
+    ]
+    maps = [json.loads((config.packs / f"{x}.map.json").read_text()) for x in (first, second)]
+    assert [m["group"] for m in maps] == [1, 4]  # the lowest group of a pack, lowest first
+
+
+def test_other_tasks_keep_groups_apart(config: Settings) -> None:
+    base = generic("read_posting")
+    items = [
+        packs.WorkItem(i.blocks, i.input_refs, group=g)
+        for g in (1, 2)
+        for i in [changed(base, posting_text=f"posting {g}")]
+    ]
+    assert len(packs.export(config, "read_posting", items, "read_posting@1")) == 2
+
+
+def test_an_item_listed_twice_counts_in_its_lowest_group(config: Settings) -> None:
+    items = [pair("person0", "job0", group=g) for g in (None, 7, 3, 5)]
+    items += [pair("person0", f"job{n}", group=4) for n in (1, 2)]
+    plan = packs.plan(config, "judge_fit", items, "judge_fit@1", cap=1)
+    assert [(g.group, g.items, g.within_cap) for g in plan.groups] == [(3, 1, 1), (4, 2, 0)]
+
+
+@pytest.mark.parametrize(
+    ("task", "block"), [(t, b) for t in sorted(TASKS) for b in TASKS[t].blocks]
+)
+def test_every_block_must_match_one_of_its_hashes(config: Settings, task: str, block: str) -> None:
+    item = generic(task)
+    stale = packs.WorkItem({**item.blocks, block: "changed since"}, item.input_refs)
+    with pytest.raises(packs.WrongRefs, match=block):
+        packs.export(config, task, [stale], f"{task}@1")
+    with pytest.raises(packs.WrongRefs, match=block):
+        packs.plan(config, task, [stale], f"{task}@1")
+    assert not config.packs.exists()
+
+
+def test_two_different_items_with_one_key_are_refused(config: Settings) -> None:
+    item = pair("person0", "job0")
+    swapped = {
+        **item.blocks,
+        "person_text": item.blocks["posting_text"],
+        "posting_text": item.blocks["person_text"],
+    }
+    with pytest.raises(ValueError, match="two different items"):
+        packs.export(
+            config,
+            "judge_fit",
+            [item, packs.WorkItem(swapped, item.input_refs)],
+            "judge_fit@1",
+        )
+
+
+@pytest.mark.parametrize("wrong", [{"group": 0}, {"group": -1}, {"replicate": -1}])
+def test_a_group_or_repeat_number_that_cannot_be_recorded_is_refused(
+    config: Settings, wrong: dict[str, int]
+) -> None:
+    item = pair("person0", "job0")
+    bad = packs.WorkItem(item.blocks, item.input_refs, **{"group": 1, **wrong})
+    with pytest.raises(ValueError, match=next(iter(wrong))):
+        packs.export(config, "judge_fit", [bad], "judge_fit@1")
+    assert not config.packs.exists()
 
 
 def test_run_ids_differ_between_tasks_of_one_role(config: Settings) -> None:
@@ -296,8 +371,7 @@ def test_a_bad_answer_is_rejected_and_the_rest_are_kept(
 
 
 def test_a_span_that_is_too_long_is_rejected(config: Settings) -> None:
-    item = pair("person0", "job0")
-    item = packs.WorkItem({**item.blocks, "posting_text": LONG}, item.input_refs)
+    item = changed(pair("person0", "job0"), posting_text=LONG)
     [pack_id] = packs.export(config, "judge_fit", [item], "judge_fit@1")
     answer(config, pack_id, i01={**GOOD, "quote": LONG.strip()})
     [rejection] = packs.import_answers(config, "judge_fit", "2026-12-26").rejected
@@ -337,9 +411,111 @@ def test_an_answer_from_the_wrong_run_or_an_unreadable_file_rejects_every_item(
     [again] = packs.export(
         config, "judge_fit", [pair("person0", f"job{n}") for n in range(3)], "judge_fit@1"
     )
-    (config.answers / f"{again}.json").write_text("{not json")
+    (config.answers / f"{again}.json").write_text('{"answers": []}')
     report = packs.import_answers(config, "judge_fit", "2026-12-26")
     assert len(report.rejected) == 3 and "answer file" in report.rejected[0].reason
+
+
+@pytest.mark.parametrize("cut", [0, 1, 40, -1])
+def test_a_half_written_file_costs_no_try_and_is_read_later(
+    exported: tuple[Settings, str], cut: int
+) -> None:
+    config, pack_id = exported
+    answer(config, pack_id)
+    path = config.answers / f"{pack_id}.json"
+    whole = path.read_text()
+    path.write_text(whole[:cut])
+    report = packs.import_answers(config, "judge_fit", "2026-12-26")
+    [rejection] = report.rejected
+    assert (report.packs, rejection.item_id) == ([], None)
+    assert "still open" in rejection.reason
+    assert not config.manifest.exists()
+    [row] = packs.status(config, "judge_fit")
+    assert (row.done, row.waiting, row.to_retry) == (0, 3, 0)
+
+    path.write_text(whole)
+    assert packs.import_answers(config, "judge_fit", "2026-12-26").accepted == 3
+
+
+def test_an_answer_file_that_names_another_pack_is_refused(
+    exported: tuple[Settings, str],
+) -> None:
+    config, pack_id = exported
+    answer(config, pack_id)
+    path = config.answers / f"{pack_id}.json"
+    path.write_text(json.dumps({**json.loads(path.read_text()), "pack_id": "judge-0002"}))
+    report = packs.import_answers(config, "judge_fit", "2026-12-26")
+    assert report.accepted == 0
+    assert {r.reason for r in report.rejected} == {f"pack_id is not {pack_id}"}
+
+
+def test_the_manifest_says_when_a_pack_held_a_canary(exported: tuple[Settings, str]) -> None:
+    """Export refuses such a pack, so this stands for one that got past it."""
+    config, pack_id = exported
+    path, map_path = (config.packs / f"{pack_id}{end}" for end in (".json", ".map.json"))
+    path.write_text(path.read_text().replace("Role 0.", f"Role 0. {CANARIES['card']}"))
+    pack = json.loads(path.read_text())
+    mapping = {**json.loads(map_path.read_text()), "request_hash": hash_text(canonical_json(pack))}
+    map_path.write_text(json.dumps(mapping))
+    answer(config, pack_id)
+    packs.import_answers(config, "judge_fit", "2026-12-26")
+    [row] = read_jsonl(config.manifest)
+    assert row["canary_clean"] is False
+
+
+def test_a_manifest_row_with_other_contents_stops_before_anything_is_stored(
+    exported: tuple[Settings, str],
+) -> None:
+    config, pack_id = exported
+    answer(config, pack_id)
+    packs.import_answers(config, "judge_fit", "2026-12-26")
+    [row] = read_jsonl(config.manifest)
+    config.manifest.write_text(canonical_json({**row, "group": 6}) + "\n")
+    before = config.manifest.read_bytes()
+    for path in [config.pack_state, *config.fixtures.glob("judge_fit/*.jsonl")]:
+        path.unlink()
+    with pytest.raises(ValueError, match="other contents"):
+        packs.import_answers(config, "judge_fit", "2026-12-26")
+    assert config.manifest.read_bytes() == before
+    assert not list(config.fixtures.glob("judge_fit/*.jsonl"))
+
+
+def test_exports_at_the_same_time_get_different_numbers(config: Settings) -> None:
+    def export(n: int) -> list[str]:
+        return packs.export(config, "judge_fit", [pair("person0", f"job{n}")], "judge_fit@1")
+
+    with ThreadPoolExecutor(8) as pool:
+        ids = [pack_id for found in pool.map(export, range(24)) for pack_id in found]
+    assert sorted(ids) == [f"judge-{n:04d}" for n in range(1, 25)]
+
+
+@pytest.mark.parametrize("command", ["export", "import"])
+def test_pack_commands_wait_for_each_other(config: Settings, command: str) -> None:
+    def run() -> object:
+        if command == "import":
+            return packs.import_answers(config, "judge_fit", "2026-12-26")
+        return packs.export(config, "judge_fit", [pair("person0", "job0")], "judge_fit@1")
+
+    with ThreadPoolExecutor(1) as pool:
+        with packs.only_one(config):
+            waiting = pool.submit(run)
+            with pytest.raises(TimeoutError):
+                waiting.result(timeout=0.3)
+        assert waiting.result(timeout=20) is not None
+
+
+def test_a_number_known_only_from_the_state_is_not_used_again(
+    exported: tuple[Settings, str],
+) -> None:
+    config, pack_id = exported
+    answer(config, pack_id, i01=BAD_ANSWERS["schema"][0])
+    packs.import_answers(config, "judge_fit", "2026-12-26")
+    config.manifest.unlink()
+    for path in config.packs.iterdir():
+        path.unlink()
+    assert packs.export(config, "judge_fit", [pair("person1", "job0")], "judge_fit@1") == [
+        "judge-0002"
+    ]
 
 
 def test_a_missing_item_is_a_rejection(exported: tuple[Settings, str]) -> None:
@@ -347,6 +523,8 @@ def test_a_missing_item_is_a_rejection(exported: tuple[Settings, str]) -> None:
     write_answers(config, pack_id, "judge-run-0001", {"i01": GOOD, "i03": GOOD})
     report = packs.import_answers(config, "judge_fit", "2026-12-26")
     assert [(r.item_id, r.reason) for r in report.rejected] == [("i02", "no answer")]
+    [row] = packs.status(config, "judge_fit")
+    assert (row.done, row.waiting, row.to_retry) == (2, 0, 1)
 
 
 def test_a_pack_edited_after_export_is_refused(exported: tuple[Settings, str]) -> None:
