@@ -236,13 +236,16 @@ as the audit's; they were removed. No code, test or result depended on the first
   (`assert (0.92 - 0.0) <= 0.916`). Two causes were found on 4,500 further datasets: rates near
   7% from about 90 mornings are skewed, and tuning on the same few labels is itself a source
   of error. The bootstrap now tunes again in every draw and uses the standard BCa correction
-  for skew. Coverage is then 94% to 96%. The test and its band did not change.
+  for skew. The six values printed by the first full run were 95.5% and 94.8% for H1 (humans
+  alone, combined), 93.2% and 93.5% for H2 in the simple case, 94.1% and 92.2% in the unequal
+  one. An earlier version of this entry said "94% to 96%", which was wrong. See the audit below.
 - **2026-12-25. "The wider of A and B"** picks the bootstrap with the wider two-sided 95%
   interval and takes every bound of that effect from its draws, so bounds at different levels
   never come from different methods. Bootstrap B needs every company in the panel, also those
   with no change.
 - **2026-12-25. Bootstrap B is conservative.** With company effects it covers the truth in more
-  than 99% of simulated datasets, against 87% to 89% for A. That follows from multiplying the
+  than 99% of simulated datasets, against 83.7% to 90.4% for A over eight further seeds (that
+  output is not committed). That follows from multiplying the
   two sets of counts. It makes the check cautious: fewer false verdicts, more NOT ENOUGH EVIDENCE.
 - **2026-12-25. Low label coverage comes before a rule break.** EVAL_PLAN 5.4 lists coverage as
   step 2 and B1 under step 3, so below 95% coverage the result is NOT ENOUGH EVIDENCE even
@@ -271,6 +274,56 @@ as the audit's; they were removed. No code, test or result depended on the first
   `reports/sim.json`. They rest on the assumed variances printed there; M6a repeats them with
   measured ones. Known weak spot: at 3.1 changed jobs a week the check says SHIP for a harmless
   change only about one time in three, and NOT ENOUGH EVIDENCE most of the rest.
+- **2026-12-25. What rests on the builder's word (audit finding 13).** Git cannot show that the first
+  coverage test stood unchanged while the code was corrected (it was committed after the fix), nor
+  the 60-panel trial, nor that the model was written before any verdict, nor the 4,500 extra
+  datasets. From the audit on, a failing test is committed before its fix.
+- **2026-12-25. The worse of two verdicts.** EVAL_PLAN 5.3 says an earlier draft blocked a harmless
+  change in "roughly a third" of runs in a design-phase review. The committed simulation gives
+  11.2%, 12.2% and 12.4% for its three harmless cases (`worse_of_two_block`).
+- **2026-12-25. Impossible inputs raise.** `verdict` and `secondary_results` refuse a NaN, an infinite
+  value or a rate outside 0 to 1. Before, a NaN could give SHIP.
+- **2026-12-25. `rule_fired` names one rule,** because the record is closed: the first that fired under
+  every coding, else the first in order. `Verdict.rules_fired` holds all of them.
+- **2026-12-25. Coverage below 95% and a rule break** stays NOT ENOUGH EVIDENCE, since SPEC section 4 says
+  that below 95% there is no full-label verdict. The reason now counts the rule breaks.
+- **2026-12-25. H2 has a normal interval.** Its standard error is the larger of the bootstrap's and the
+  leave-one-person-out one: percentiles failed near zero effect, and the bootstrap error alone
+  covered 91.6% in one case. No band was loosened. An estimate that is the same in every redraw,
+  such as all-good grades, has no interval and gives the reason instead of "0% to 0%".
+- **2026-12-25. Lost grades (owner decision, finding 2).** "Rescaled" means that within a stratum the
+  weights of the returned grades add up to what all drawn ones added up to. The plan's own design
+  has no strata. The tolerance of the test, one point, was committed in 2363389 before the code.
+- **2026-12-25. The secondary harm multiplier is 3 (owner decision, finding 20).** The smallest of three
+  p-values needs a factor of three. The change is allowed now because no report that uses the
+  verdict rule exists yet. With it, three harmless policies give at least one false "harm found"
+  in 1.7% of simulated panels (`secondary_false_harm`).
+- **2026-12-25. For `/limits`: H2 and employers (finding 11).** The interval holds for a fixed set of
+  employers. When they vary too, it covers 93.8% (humans alone) and 94.9% (combined) with no true
+  harm, and 92.1% and 91.4% with harm at the margin: MISSED against 95%. The figures are in
+  `human_label_coverage`, where a test reads and prints them.
+- **2026-12-25. For `/limits`: small label samples.** With a bad-morning rate near 2% the H1 interval
+  covers 92.1% and 91.9%, and with half the labels 87.7% and 85.8%. A rater who withdraws leaves
+  two thirds of the labels, so expect the same direction.
+- **2026-12-25. For `/limits`: harm at few employers (finding 19).** Harm from three employers or fewer
+  cannot fire B2 or B3, because bootstrap B leaves all three out in about 5% of draws. A test
+  pins it, and `stats.employers_with_changes` counts the employers for printing.
+- **2026-12-25. Published numbers that decide no gate,** under `assumptions` in `reports/sim.json`:
+  thresholds whose true rate is above 10% (18.1% of 2,000, typically by 0.7 points); SHIP for 5
+  in 100 more people with three empty mornings (30.1%; in this case those people also lose good
+  jobs, which makes BLOCK likelier); and the main cases again with the lowest judge quality the
+  plan accepts (1.5% false BLOCK, at most 1.6% false SHIP).
+- **2026-12-25. The cost of caution.** 91 of the 92 harmless BLOCK verdicts come from B4. Bootstrap A
+  alone would also pass both gates here, and would give SHIP to a harmless change of 3.1 jobs a week in 75%
+  of panels, not 32%. The wider of the two stays, as the plan says.
+- **2026-12-25. Measured variances.** `make sim` also writes `reports/power.json` from
+  `evals/measured_variances.json`. With them only 20.4% of slots are sent, so the harmless case of
+  3.1 changed jobs and the case at the good-jobs margin cannot be built (the second in 7 of 2,000
+  panels). They are listed under `not_reachable`, not capped or raised, and both gates read "not
+  reachable" there. The cases that could be built stay inside the limits: at most 2.5% false
+  BLOCK, and 0.7% SHIP at the bad-jobs margin.
+- **2026-12-25. Line endings.** The input hash reads files as text, so CRLF and LF give the same hash,
+  and reports are written with plain newlines. It also covers `gate._ROUNDING` now.
 
 ## M5
 
