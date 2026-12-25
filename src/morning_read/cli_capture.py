@@ -75,16 +75,23 @@ def refetch_command(date: DateOption = None) -> None:
         frozen = {row.opening_id: row.content_hash for row in corpus.read_openings(settings)}
         day = _date(date)
         found = capture.refetch(settings, frozen, day, get, tell=typer.echo)
-        corpus.write_refetch_status(settings, found, day)
-    for state in ("changed", "gone", "unread"):
-        for opening_id in getattr(found, state):
+        status = corpus.write_refetch_status(settings, found, day)
+    absent = {
+        state: [i for i in found.absent if status[i] == state] for state in ("missed", "gone")
+    }
+    groups = {
+        "changed": found.changed, "missed once": absent["missed"], "gone": absent["gone"],
+        "unread": found.unread,
+    }  # fmt: skip
+    for state, ids in groups.items():
+        for opening_id in ids:
             typer.echo(f"{state}: {opening_id}")
     for opening_id in found.offices_only:
         typer.echo(f"changed in listed offices only: {opening_id}")
     typer.echo(f"content hashes that still match: {len(found.matching)} of {len(frozen)}")
-    typer.echo(
-        f"changed: {len(found.changed)}  gone: {len(found.gone)}  unread: {len(found.unread)}"
-    )
+    typer.echo("  ".join(f"{state}: {len(ids)}" for state, ids in groups.items()))
+    if absent["missed"]:
+        typer.echo("a job counts as gone after two complete polls: run `mr refetch` again")
     typer.echo("wrote data/refetch_status.jsonl; commit it")
 
 
@@ -138,6 +145,17 @@ def near_duplicates_command() -> None:
     typer.echo(f"groups: {len(groups)}  repeats: {sum(len(group) - 1 for group in groups)}")
 
 
+def _remedy(path: str) -> str:
+    """What to do about a file that still names a removed opening."""
+    if path.startswith("data/build/"):
+        return "run `mr build-db` again"
+    if path in ("evals/label_sample.json", "evals/judge_plan.json"):
+        return "leave it as the record of what was drawn"
+    if path.startswith("data/frozen/"):
+        return "a frozen file, so do not edit it by hand"
+    return "make it again" if path.startswith("reports/") else "edit it by hand"
+
+
 @app.command("remove")
 def remove_command(
     opening: Annotated[str, typer.Option("--opening", help="The opening id.")],
@@ -148,7 +166,6 @@ def remove_command(
         done = corpus.remove(load_settings(), opening, _date(date))
     for path in done.changed:
         typer.echo(f"edited: {path}")
-    for path in done.left_in:
-        remedy = "run `mr build-db` again" if path.startswith("data/build/") else "rebuild it"
-        typer.echo(f"still names it, {remedy}: {path}")
+    for path, line, match in done.matches:
+        typer.echo(f"still names it, {_remedy(path)}: {path}:{line}: {match}")
     typer.echo(f"removed {opening}. Now follow 'After a removal' in docs/HANDOVER.md.")

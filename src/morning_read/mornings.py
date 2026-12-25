@@ -51,11 +51,12 @@ class Sighting(Record):
 
     opening_id: OpeningId
     checked_at: IsoDate
-    status: Literal["live", "gone", "changed"]
+    status: Literal["live", "missed", "gone", "changed"]
+    """`missed` is absent from one complete poll, `gone` from two with no sight in between."""
 
 
 def refetch_status(data_dir: Path) -> dict[str, str]:
-    """Opening id to `live`, `gone` or `changed`. An opening not in it is as captured.
+    """Opening id to `live`, `missed`, `gone` or `changed`. An opening not in it is as captured.
 
     Here and not in `corpus`, because the web may not import a module that reaches the network.
     """

@@ -11,6 +11,7 @@ import io
 import json
 import random
 import re
+import subprocess
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -408,21 +409,29 @@ def _check_size(found: Verified, rows: list[Opening], lock: CorpusLock, removed:
 # --------------------------------------------------------------------------------------
 
 
-def write_refetch_status(settings: Settings, found: Refetched, date: str) -> None:
+def write_refetch_status(settings: Settings, found: Refetched, date: str) -> dict[str, str]:
     """Record what the boards say now, outside the frozen files, which a refetch never edits.
 
-    An opening on a board that could not be read keeps its earlier row, or has none.
+    An opening is gone only after a second complete poll without it (docs/DATA.md section 3).
+    One on a board that could not be read keeps its earlier row, or has none.
     """
     path = settings.data / REFETCH_STATUS
     earlier = [Sighting.model_validate_json(line) for line in _lines(path)] if path.exists() else []
     rows = {row.opening_id: row for row in earlier if row.opening_id in found.unread}
-    groups = (("live", found.matching), ("gone", found.gone), ("changed", found.changed))
+    absent_before = {row.opening_id for row in earlier if row.status in ("missed", "gone")}
+    groups = (
+        ("live", found.matching),
+        ("missed", sorted(set(found.absent) - absent_before)),
+        ("gone", sorted(absent_before.intersection(found.absent))),
+        ("changed", found.changed),
+    )
     for status, ids in groups:
         for opening_id in ids:
             rows[opening_id] = Sighting.model_validate(
                 {"opening_id": opening_id, "checked_at": date, "status": status}
             )
     write_file(path, "".join(dump_json(rows[i].row()) + "\n" for i in sorted(rows)))
+    return {opening_id: row.status for opening_id, row in sorted(rows.items())}
 
 
 # --------------------------------------------------------------------------------------
@@ -480,7 +489,9 @@ class Removed:
     changed: list[str]
     """Files that were edited or deleted."""
     left_in: list[str]
-    """Files that still hold the opening and must be made again: reports and the database."""
+    """Files that still name the opening, which this command does not edit."""
+    matches: list[tuple[str, int, str]]
+    """Where they do: the file, the line and what was found there."""
 
 
 _GONE: Final = object()
@@ -493,7 +504,7 @@ def remove(settings: Settings, opening_id: str, date: str) -> Removed:
     """Take out an opening, its spans, its raw text and its answers, at its employer's request.
 
     Edits the frozen files, the fixtures and the human grades, and everything under `data/raw/`
-    and `work/`. `people.jsonl` is never touched. The database is not edited: `mr build-db` must
+    and `work/`, then searches every tracked file. `people.jsonl` is never touched. The database is not edited: `mr build-db` must
     write a new file from the committed ones, since deleted rows can stay readable in an old one.
     """
     lock = read_lock(settings)
@@ -537,7 +548,9 @@ def remove(settings: Settings, opening_id: str, date: str) -> Removed:
         settings, lock.corpus_kind, lock.capture_date, len(openings) - 1, sorted(lock.files)
     )
     names = sorted({path.relative_to(settings.root).as_posix() for path in changed})
-    return Removed(names, _files_with(settings, trace, [row.url], text))
+    own_id = opening_id.split(":", 2)[2]
+    matches = _matches(settings, trace, _trace([row.url]), _trace([own_id]), text)
+    return Removed(names, sorted({path for path, _, _ in matches}), matches)
 
 
 def _trace(names: Iterable[str]) -> re.Pattern[str]:
@@ -669,18 +682,51 @@ def _without(value: Any, trace: re.Pattern[str]) -> Any:
     return value
 
 
-def _files_with(
-    settings: Settings, trace: re.Pattern[str], urls: Iterable[str], text: str | None
-) -> list[str]:
-    """Every file, of any kind, that still holds the opening's id, hashes, link or text."""
-    pattern = re.compile(f"{trace.pattern}|{_trace(urls).pattern}".encode())
+def _matches(
+    settings: Settings,
+    trace: re.Pattern[str],
+    url: re.Pattern[str],
+    own_id: re.Pattern[str],
+    text: str | None,
+) -> list[tuple[str, int, str]]:
+    """Every line, of any file here or in git, that still holds the opening.
+
+    By its id, a hash, its link or its text. A document may name it by the board's own id alone,
+    so tracked files are searched for that too.
+    """
     root = settings.root
+    tracked = _tracked(root)
+    local = {
+        path.relative_to(root).as_posix()
+        for folder in ("data", "fixtures", "evals", "reports", "work")
+        for path in (root / folder).rglob("*")
+        if path.is_file()
+    }
+    names = f"{trace.pattern}|{url.pattern}"
+    anywhere = re.compile(names.encode())
+    in_git = re.compile(f"{names}|{own_id.pattern}".encode())
     found = []
-    for folder in ("data", "fixtures", "evals", "reports", "work"):
-        for path in sorted((root / folder).rglob("*")):
-            if not path.is_file() or path == settings.data / "removals.jsonl":
-                continue
-            held = path.read_bytes()
-            if pattern.search(held) or (text and text.encode() in held):
-                found.append(path.relative_to(root).as_posix())
+    for name in sorted((tracked | local) - {"data/removals.jsonl"}):
+        if not (root / name).is_file():
+            continue
+        held = (root / name).read_bytes()
+        pattern = in_git if name in tracked else anywhere
+        for number, line in enumerate(held.split(b"\n"), start=1):
+            if match := pattern.search(line):
+                found.append((name, number, match.group().decode("utf-8")))
+                if name not in tracked:
+                    break  # a database or a report: one match says enough
+        if text and text.encode() in held:
+            line_number = held[: held.index(text.encode())].count(b"\n") + 1
+            found.append((name, line_number, "the text of the posting"))
     return found
+
+
+def _tracked(root: Path) -> set[str]:
+    """Every file in git. None in a folder that is not a repository."""
+    command = ["git", "-C", str(root), "ls-files", "-z"]
+    try:
+        done = subprocess.run(command, capture_output=True, check=False)
+    except FileNotFoundError:
+        return set()
+    return {name for name in done.stdout.decode("utf-8").split("\0") if name}

@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -287,11 +288,13 @@ def capture(
     boards: Iterable[Board] | None = None,
     again: bool = False,
     tell: Callable[[str], None] = lambda line: None,
+    expected: Mapping[tuple[str, str], int] | None = None,
 ) -> Snapshot:
     """Poll every board once for a day and store what it says.
 
     Boards already read completely that day are not asked again unless `again` is set, so an
-    interrupted capture goes on where it stopped.
+    interrupted capture goes on where it stopped. `expected` is how many postings a board is
+    known to have had, for a disk without earlier snapshots.
     """
     known = read_snapshots(settings)
     earlier = [snapshot for snapshot in known if snapshot.capture_date < date]
@@ -304,7 +307,8 @@ def capture(
         before = polls.get(key)
         if before and before.status == "complete" and not again:
             continue
-        poll = poll_board(settings, date, board, get, _last_count(earlier, board))
+        count = max(_last_count(earlier, board), (expected or {}).get(key, 0))
+        poll = poll_board(settings, date, board, get, count)
         tell(f"{poll.ats}:{poll.board} {poll.status} {len(poll.openings)} {poll.detail or ''}")
         polls[key] = poll
         snapshot = Snapshot(version=1, capture_date=date, polls=[polls[k] for k in sorted(polls)])
@@ -329,7 +333,7 @@ def poll_board(
     """Read one board. A board that fails is reported and never stops the others.
 
     A page is short if it holds fewer postings than it says, or fewer than half of what the
-    board listed at its last complete poll.
+    board listed at its last complete poll or is known to have had.
     """
     source = SOURCES[board.ats]
     row: dict[str, Any] = {"ats": board.ats, "board": board.board}
@@ -345,7 +349,7 @@ def poll_board(
         return BoardPoll(**row, status="error", detail=explain(error), openings={})
     if whole and 2 * len(openings) >= last_count:
         return BoardPoll(**row, status="complete", detail=None, openings=openings)
-    detail = f"{len(openings)} postings, {last_count} at the last complete poll"
+    detail = f"{len(openings)} postings, {last_count} known from before"
     return BoardPoll(**row, status="short", detail=detail, openings=openings)
 
 
@@ -384,7 +388,8 @@ class Refetched:
 
     matching: tuple[str, ...]
     changed: tuple[str, ...]
-    gone: tuple[str, ...]
+    absent: tuple[str, ...]
+    """Not listed on a complete page. One such poll does not close an opening."""
     unread: tuple[str, ...]
     """Not listed, on a board that could not be read completely."""
     offices_only: tuple[str, ...]
@@ -398,19 +403,22 @@ def refetch(
     get: Get,
     tell: Callable[[str], None] = lambda line: None,
 ) -> Refetched:
-    """Ask the boards again and restore raw text. `frozen` maps opening ids to content hashes."""
-    wanted = {tuple(opening_id.split(":")[:2]) for opening_id in frozen}
+    """Ask the boards again and restore raw text. `frozen` maps opening ids to content hashes.
+
+    A board had at least its frozen openings once, so an empty reply is a short page.
+    """
+    wanted = Counter((ats, board) for ats, board, _ in (i.split(":", 2) for i in frozen))
     boards = [board for board in load_boards(settings) if (board.ats, board.board) in wanted]
-    snapshot = capture(settings, date, get, boards, again=True, tell=tell)
+    snapshot = capture(settings, date, get, boards, again=True, tell=tell, expected=wanted)
     now = {i: digest for poll in snapshot.polls for i, digest in poll.openings.items()}
     read = {(poll.ats, poll.board) for poll in snapshot.polls if poll.status == "complete"}
-    groups: dict[str, list[str]] = {"matching": [], "changed": [], "gone": [], "unread": []}
+    groups: dict[str, list[str]] = {"matching": [], "changed": [], "absent": [], "unread": []}
     for opening_id, digest in sorted(frozen.items()):
         if opening_id in now:
             groups["matching" if now[opening_id] == digest else "changed"].append(opening_id)
         else:
             whole = tuple(opening_id.split(":")[:2]) in read
-            groups["gone" if whole else "unread"].append(opening_id)
+            groups["absent" if whole else "unread"].append(opening_id)
     offices = [i for i in groups["changed"] if _only_offices(settings, frozen[i], now[i])]
     return Refetched(
         **{name: tuple(ids) for name, ids in groups.items()}, offices_only=tuple(offices)
