@@ -93,6 +93,7 @@ def test_a_contradiction_is_plainly_bad(values: dict[str, Any], reason: str) -> 
         {"pay": rupees(10 * LAKH, 30 * LAKH)},
         {"pay": {"min": 1, "max": 2, "currency": "USD", "period": "year"}},
         {"location": [place("India", "Nowhereville")]},
+        {"location": [place(None, "India")]},  # amendment 14: the country alone
         {"pay": rupees(10 * LAKH, None)},  # amendment 3: an open top contradicts nothing
         {"company": None},
         {"experience_years": years((5, None))},

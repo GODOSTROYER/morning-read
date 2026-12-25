@@ -218,6 +218,10 @@ def check_location(
 
 
 def _judge_place(area: Area, place: Place, remote: bool, cities: Cities) -> Result:
+    if place.country is None and place.city:
+        known = cities.resolve(place.city)
+        if known and known.city is None:  # a country's name in the city slot (amendment 14)
+            place = known
     country = _country(place, cities)
     at_home = None if country is None or area.home_country is None else country == area.home_country
     if remote and at_home:

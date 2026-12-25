@@ -270,6 +270,28 @@ def test_amendment_13_moving_anywhere_from_a_home_that_is_not_in_the_table() -> 
         assert checked(someone, location=pune)["location"] == "fail"
 
 
+def test_amendment_14_a_country_name_in_the_city_slot_is_that_country_alone() -> None:
+    people = (
+        person(**PUNE),
+        person(home_city="Pune", relocation=True),
+        person(home_city="Smallville"),
+        person(home_city="India", relocation=True),
+        person(cities_ok=[]),
+        without("cities_ok", ["Pune"]),
+        person(),
+    )
+    for name, country in (("India", "India"), ("bharat", "India"), ("Deutschland", "Germany")):
+        for someone in people:
+            for mode in ("onsite", "remote"):
+                in_city_slot = checked(someone, location=[place(None, name)], work_mode=mode)
+                alone = checked(someone, location=[place(country, None)], work_mode=mode)
+                assert in_city_slot == alone
+    assert checked(person(**PUNE), location=[place(None, "India")])["location"] == "unknown"
+    # Singapore is a city in the table as well, and stays one.
+    settled = person(home_city="Singapore")
+    assert checked(settled, location=[place(None, "Singapore")])["location"] == "pass"
+
+
 def test_amendment_9_only_ruled_out_cities_on_record() -> None:
     someone = without("cities_ok", ["Bangalore"])
     bengaluru, chennai = place("India", "Bengaluru"), place("India", "Chennai")
