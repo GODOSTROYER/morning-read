@@ -570,6 +570,43 @@ where they differ, and both implementations follow them.
 - **2026-12-25. An opening with no reference rows at all is an error** in `score.postings`, since
   it would otherwise be labelled good for everyone.
 
+### Engine, replay, reasons and database
+
+- **2026-12-25. Extra modules.** `hashing`, `policies`, `world` (corpus, panel and the facts of a pair),
+  `build_db` and `cli_db`. `db` only stores and loads; `build_db` alone reads recorded answers, so
+  the web app can use `db` without reaching a model client. `checks` imports `prefs.state`, which
+  the table in ARCHITECTURE section 2 does not list, because amendment 1 requires `cities_allowed`.
+- **2026-12-25. Repeat window.** An opening is a repeat if it was slated within the last
+  `repeat_days` days, that day included. A window of 1 blocks the next day only. A place that the
+  gate held counts as slated. A new content hash or changed preferences make it new again.
+- **2026-12-25. Unknowns.** The control for unknowns on `/changes` switches experience, pay, way of
+  working and kind of employment. Location, kind of role and company keep the setting of `base`.
+  A check that depends on an unconfirmed change is stored as `unknown` and is always held.
+- **2026-12-25. ASK.** Only a slated job or a set-aside one can be asked about. The recomputed risk
+  sets the count of unknowns and the flag of that check to 0 and passes through the `risk` hook.
+- **2026-12-25. The stage for the week** is the furthest one a pair reached on any morning, not the
+  last. Otherwise a job held on Monday would be counted as a repeat from Tuesday on.
+- **2026-12-25. Risk features.** Age stops at 90 days. Skill overlap is 0.5 when a posting lists no
+  skill. Equal BM25 scores share the middle percentile, taken within the morning's pool. The first
+  kind of role is the first one named. Experience features ignore conditions, and a minimum for
+  one skill. `readers_disagree` compares fields that the rules and the model both state, skills left
+  out. Features are standardised before the penalty, and risks are rounded to 12 decimals.
+- **2026-12-25. Training rows** are the same for every policy: openings live on the last morning that
+  pass the checks under the most permissive settings (one year short for all, no upper limit,
+  unknowns flagged), at most 100 per person, drawn by seed.
+- **2026-12-25. Preferences of recorded people** are read at the capture date on all five mornings,
+  because their one conversation comes before the reconstructed week.
+- **2026-12-25. Comparisons.** An opening counts once per person and week, on the first morning it was
+  sent, so a job sent on another day is no change. An unlabelled job that both versions sent
+  counts as bad in both. The recalibrated comparison counts `cannot_tell` and unlabelled as bad.
+- **2026-12-25. Database.** Two tables are added: `meta` (capture date, mornings, postings read two
+  ways) and `stage_count` (openings with no event of their own). The build writes a new file and
+  swaps it in, which also drops labels and decisions. The 80 cue variants are left out, since they
+  repeat other people. `slates_14d` counts earlier slates of the same opening for the same person.
+  The features behind each risk are returned with the ledger and not stored.
+- **2026-12-25. Run id.** It covers corpus, people, risk model, policy, threshold, label source, seed
+  and the name of the transforms. A planted change needs a name of its own.
+
 ## R1
 
 ## M7
