@@ -45,7 +45,15 @@ from morning_read.schemas import (
 )
 from morning_read.world import Corpus, FieldsHook, Scene, View, make_panel
 
+__all__ = [
+    "CODE", "GRID", "PLAIN", "STAGES", "ChecksSeen", "Ledger", "RiskSeen", "Run", "Scene", "Slates",
+    "TrainingSet", "Transforms", "answer_changes_list", "decide", "each_check", "each_risk",
+    "ledger", "losses", "permissive", "run", "run_slates", "training_set",
+]  # fmt: skip
+
 SLOTS: Final = 3
+GRID: Final = gate.GRID
+"""The thresholds that a calibration chooses from."""
 ASK_AGAIN_DAYS: Final = 7
 NEXT_SURVIVORS: Final = 20
 Stages = npt.NDArray[np.int8]
