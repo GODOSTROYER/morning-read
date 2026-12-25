@@ -55,13 +55,13 @@ ROWS: Final[tuple[tuple[Key, str, str, str, str, str, str], ...]] = (
         "/assumptions/empty_mornings_false_ship/panels", "share",
     ),
     (
-        "employers_vary", "Intervals for the effect graded by people that hold the truth when employers "
+        "employers_vary", "Intervals for the effect graded by people that contain the real effect when employers "
         "vary too, harmless change; meant to be 95%", SIMULATION, SOURCES["simulation"],
         "/assumptions/human_label_coverage/h2_harmless_employers_vary/humans_alone",
         "/assumptions/human_label_coverage/h2_harmless_employers_vary/datasets", "share",
     ),
     (
-        "employers_vary_harm", "Intervals for the effect graded by people that hold the truth when employers "
+        "employers_vary_harm", "Intervals for the effect graded by people that contain the real effect when employers "
         "vary too, harm at the margin; meant to be 95%", SIMULATION, SOURCES["simulation"],
         "/assumptions/human_label_coverage/h2_bad_at_margin_employers_vary/humans_alone",
         "/assumptions/human_label_coverage/h2_bad_at_margin_employers_vary/datasets", "share",

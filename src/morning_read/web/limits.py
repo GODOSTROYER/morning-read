@@ -86,8 +86,8 @@ SECTIONS: Final[tuple[tuple[str, tuple[str, ...]], ...]] = (
             "each one should also be compared with the original rule.",
             "Intervals describe these invented people, not real users.",
             "The interval for the effect as graded by people allows for differences between "
-            "people but not between employers. When employers also vary, it holds the truth less "
-            "often than the 95% it is meant to.",
+            "people but not between employers. When employers also vary, it contains the real "
+            "effect less often than the 95% it is meant to.",
             "Harm that comes from one to three employers cannot trigger the two statistical "
             "rules on bad and good jobs. Only a broken rule, or the rule on empty mornings, can "
             "block it.",
