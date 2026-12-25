@@ -472,6 +472,9 @@ where they differ, and both implementations follow them.
 9. *Only ruled-out cities on record.* When `cities_allowed` is `None` but the `cities_ok` fact
    has ruled-out values: `fail` when every listed location is a city the person ruled out (and
    the remote rule does not apply), `pass` otherwise.
+   This applies to a *stated* location: with no stated location the result is `unknown`, as
+   for every check. With no home country on record the remote rule cannot apply, so a remote
+   job listed only in a ruled-out city fails.
 10. *An empty accepted list accepts nothing.* For `work_modes_ok`, `employment_types_ok`,
    `role_families` and cities, an accepted list that is present but empty fails every stated
    value. This is how impossible preferences give an empty morning with a named blocking rule.
