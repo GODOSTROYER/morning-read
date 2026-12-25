@@ -277,6 +277,9 @@ order they happened. Each milestone writes under its own heading. Entries are da
   invalid one. The floors of 400 and 600 use the actual count.
 - **2026-12-25. The capture workflow uploads only the manifest** (ids and hashes). Uploading the
   payloads as an artifact would republish posting text.
+- **2026-12-25. Refetch tried once in a temporary copy,** a few minutes after the freeze: 700 of 700
+  content hashes still matched and the raw text was restored. The repository's files were not used.
+- **2026-12-25. `people.jsonl` added to `LOCK.json`** with `mr corpus-lock`, once M5 had frozen it.
 
 ## M4
 
