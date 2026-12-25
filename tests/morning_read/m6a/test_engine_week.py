@@ -1,0 +1,437 @@
+"""One policy over five mornings on invented people and openings (ARCHITECTURE section 7)."""
+
+from __future__ import annotations
+
+import time
+from typing import Any
+
+import numpy as np
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from morning_read import checks, engine, gate, risk
+from morning_read.engine import Transforms
+from morning_read.exposure import CODE, STAGES
+from morning_read.prefs.state import current_state
+from morning_read.schemas import Policy
+from morning_read.world import Scene, panel_from_events
+
+from ._engine_world import (
+    BASE,
+    CAPTURE,
+    CITIES,
+    DAYS,
+    STRETCH,
+    build_corpus,
+    changed,
+    event,
+    made_up_labels,
+    model,
+    opening,
+    panel,
+    person_events,
+    place,
+    random_people,
+    random_rows,
+    small_corpus,
+    small_scene,
+    years,
+)
+
+MODEL = model()
+CAPPED = changed(BASE, exposure__panel_cap_per_opening=2)
+HOLDS = changed(BASE, checks__pay__on_unknown="hold")
+SHORT_WINDOW = changed(BASE, exposure__repeat_days=1, slate_size=2)
+POLICIES = [BASE, STRETCH, CAPPED, HOLDS, SHORT_WINDOW]
+
+
+def decisions(run: engine.Run) -> dict[tuple[str, int, str], tuple[Any, ...]]:
+    """Every opening of every morning, by name, so that runs with other row orders compare."""
+    scene, stage = run.slates.scene, run.stage
+    out: dict[tuple[str, int, str], tuple[Any, ...]] = {}
+    for p, person_id in enumerate(scene.panel.person_ids):
+        for m in range(len(scene.corpus.dates)):
+            for o, opening_id in enumerate(scene.corpus.opening_ids):
+                out[person_id, m, opening_id] = (STAGES[stage[p, m, o]],)
+            for slot in range(3):
+                o = int(run.slates.openings[p, m, slot])
+                if o >= 0:
+                    out[person_id, m, scene.corpus.opening_ids[o]] += (
+                        slot, float(run.slates.risks[p, m, slot]), bool(run.sent[p, m, slot]),
+                        int(run.shown[p, m, slot]),
+                    )  # fmt: skip
+    return out
+
+
+@settings(max_examples=25, deadline=None)
+@given(st.integers(0, 10_000), st.sampled_from(POLICIES), st.floats(0, 1))
+def test_every_limit_holds_in_generated_weeks(seed: int, policy: Policy, lam: float) -> None:
+    corpus = build_corpus(random_rows(seed, 40, companies=8))
+    people = random_people(seed, 10)
+    scene = Scene(corpus, panel_from_events(people, DAYS))
+    run = engine.run(scene, policy, MODEL, lam, seed=1)
+    slates = run.slates
+    for m in range(5):
+        slated = slates.openings[:, m][slates.openings[:, m] >= 0]
+        cap = policy.exposure.panel_cap_per_opening
+        if cap is not None and len(slated):
+            assert np.bincount(slated).max() <= cap
+        assert corpus.live[m][slated].all()
+    for p, person_id in enumerate(scene.panel.person_ids):
+        state = current_state(people[person_id], person_id, CAPTURE)
+        seen: dict[int, int] = {}
+        for m in range(5):
+            row = [o for o in slates.openings[p, m].tolist() if o >= 0]
+            assert len(row) <= policy.slate_size
+            assert len({corpus.company_of[o] for o in row}) == len(row)
+            for o in row:
+                if o in seen:
+                    assert corpus.days[m] - corpus.days[seen[o]] > policy.exposure.repeat_days
+                seen[o] = m
+                # The table the engine used agrees with one check at a time, and nothing with a
+                # fail, a held unknown or an open change took a place.
+                single = checks.evaluate(policy, corpus.postings[o], state, CITIES.resolve)
+                for name, result in single.items():
+                    assert result.result != "fail"
+                    if getattr(policy.checks, name).on_unknown == "hold":
+                        assert result.result == "pass"
+        assert (run.ask_row[p] >= 0).sum() <= 5
+    # unknown is never sent as if it had passed: what is stored says unknown
+    assert (slates.stage[:, :, :] <= CODE["gate_hold"]).all()
+
+
+@settings(max_examples=20, deadline=None)
+@given(st.integers(0, 10_000), st.sampled_from(POLICIES), st.floats(0, 1), st.floats(0, 1))
+def test_a_stricter_threshold_never_adds_a_send(
+    seed: int, policy: Policy, a: float, b: float
+) -> None:
+    scene = Scene(small_corpus(), panel_from_events(random_people(seed, 6), DAYS))
+    slates = engine.run_slates(scene, policy, MODEL)
+    strict, loose = (engine.decide(slates, t, seed=1) for t in sorted((a, b)))
+    assert not (strict.sent & ~loose.sent).any()
+    none = engine.decide(slates, None, seed=1)
+    assert not none.sent.any() and (none.ask_row < 0).all()
+
+
+@settings(max_examples=15, deadline=None)
+@given(
+    st.integers(0, 10_000),
+    st.sampled_from([BASE, STRETCH, CAPPED]),
+    st.randoms(use_true_random=False),
+)
+def test_the_order_of_people_and_openings_changes_no_decision(
+    seed: int, policy: Policy, draw: Any
+) -> None:
+    people, rows = random_people(seed, 9), random_rows(seed, 30)
+    first = engine.run(Scene(build_corpus(rows), panel(people)), policy, MODEL, 0.4, seed=1)
+    names = list(people)
+    draw.shuffle(names)
+    draw.shuffle(rows)
+    moved = Scene(build_corpus(rows), panel({name: people[name] for name in names}))
+    assert decisions(engine.run(moved, policy, MODEL, 0.4, seed=1)) == decisions(first)
+
+
+def test_without_a_cap_a_person_is_decided_the_same_alone() -> None:
+    people = random_people(3, 8)
+    whole = decisions(engine.run(Scene(small_corpus(), panel(people)), BASE, MODEL, 0.4, seed=1))
+    for name, events in people.items():
+        alone = engine.run(Scene(small_corpus(), panel({name: events})), BASE, MODEL, 0.4, seed=1)
+        assert decisions(alone) == {k: v for k, v in whole.items() if k[0] == name}
+
+
+def test_every_opening_ends_in_one_stage_and_the_week_keeps_the_furthest() -> None:
+    run = engine.run(small_scene(), BASE, MODEL, 0.35, seed=1)
+    corpus = run.slates.scene.corpus
+    assert ((run.stage == CODE["not_live"]) == ~corpus.live[None]).all()
+    assert {STAGES[code] for code in np.unique(run.stage)} >= {
+        "check_fail", "repeat", "gate_hold", "sent", "below_slate", "unknown_hold", "company_limit"
+    }  # fmt: skip
+    assert ((run.week_stage == CODE["sent"]) == (run.first_sent >= 0)).all()
+    assert (run.stage == CODE["sent"]).sum() == run.sent.sum() > 0
+    good = made_up_labels(run.slates.scene) == 0
+    lost = np.bincount(run.week_stage[good & (run.first_sent < 0)], minlength=len(STAGES))
+    assert lost.sum() == (good & (run.first_sent < 0)).sum() and lost[CODE["sent"]] == 0
+
+
+# --- One person, small worlds ------------------------------------------------------------------
+
+ME = {
+    "years_experience": 3.0, "skills": ["python", "sql"], "home_city": "Pune",
+    "work_modes_ok": ["remote", "hybrid"], "role_families": ["software"],
+}  # fmt: skip
+JOB: dict[str, Any] = {
+    "location": place("Pune"), "work_mode": "hybrid", "experience_years": years(2),
+    "role_family": "software", "skills": ["python", "sql"],
+}  # fmt: skip
+
+
+def week(
+    rows: list[Any], events: Any, policy: Policy = BASE, lam: float | None = 1.0, **kw: Any
+) -> engine.Run:
+    scene = Scene(build_corpus(rows), panel({"p0001": events}))
+    return engine.run(scene, policy, MODEL, lam, seed=1, **kw)
+
+
+def stages(run: engine.Run, number: int) -> list[str]:
+    return [STAGES[code] for code in run.stage[0, :, number].tolist()]
+
+
+def test_a_held_place_is_not_filled_again_and_counts_as_a_repeat() -> None:
+    rows = [(opening(n, f"C{n}", "Engineer"), JOB) for n in range(4)]
+    run = week(rows, person_events("p0001", ME), lam=0.0)
+    assert run.sent.sum() == 0
+    assert [stages(run, n)[0] for n in range(4)].count("gate_hold") == 3
+    assert [stages(run, n)[1] for n in range(4)].count("repeat") == 3
+    assert (run.slates.openings[0, 1] >= 0).sum() == 1
+
+
+def test_a_change_of_preferences_brings_a_slated_job_back() -> None:
+    rows = [(opening(0, "C", "Engineer"), JOB)]
+    events = (*person_events("p0001", ME), event("p0001", 50, "pay_floor_lpa", 1.0, at=DAYS[2]))
+    assert stages(week(rows, events), 0) == ["sent", "repeat", "sent", "repeat", "repeat"]
+
+
+def test_flagged_unknowns_are_sent_and_held_ones_set_aside() -> None:
+    no_mode = (opening(0, "C", "Engineer"), JOB | {"work_mode": None})
+    no_place = (opening(1, "D", "Engineer"), JOB | {"location": None})
+    run = week([no_mode, no_place], person_events("p0001", ME))
+    assert stages(run, 0)[0] == "sent" and set(stages(run, 1)) == {"unknown_hold"}
+    asked = run.slates.mornings[0].opening[run.ask_row[0, 0]]
+    assert asked == 1  # the one unknown that an answer would settle
+    assert (run.ask_row[0, 1:] == -1).all()  # not asked again within 7 days
+
+
+def test_a_question_needs_exactly_one_unknown_and_a_risk_that_then_passes() -> None:
+    rows = [
+        (opening(0, "C", "Engineer"), JOB | {"location": None, "work_mode": None}),
+        (opening(1, "D", "Engineer"), JOB | {"location": None, "skills": ["excel"]}),
+    ]
+    assert (week(rows[:1], person_events("p0001", ME)).ask_row == -1).all()
+    low = week(rows[1:], person_events("p0001", ME), lam=0.05)
+    assert (low.ask_row == -1).all()
+    gated = [(opening(2, "E", "Engineer"), JOB | {"work_mode": None})]
+    slates = week(gated, person_events("p0001", ME)).slates
+    rows_1 = slates.mornings[0]
+    between = float(rows_1.risk[0] + rows_1.if_answered[0]) / 2
+    assert rows_1.if_answered[0] < between < rows_1.risk[0]
+    assert stages(engine.decide(slates, between, seed=1), 0)[0] == "gate_ask"
+
+
+def test_while_a_change_is_pending_only_jobs_good_both_ways_are_sent() -> None:
+    towns = [("Pune", "hybrid"), ("Jaipur", "hybrid"), ("Kochi", "remote")]
+    rows = [
+        (opening(n, f"C{n}", "Engineer"), JOB | {"location": place(town), "work_mode": mode})
+        for n, (town, mode) in enumerate(towns)
+    ]
+    events = (
+        *person_events("p0001", ME),
+        event("p0001", 50, "home_city", "Jaipur", status="pending"),
+    )
+    run = week(rows, events)
+    assert [stages(run, n)[0] for n in range(3)] == ["unknown_hold", "unknown_hold", "sent"]
+    scene = run.slates.scene
+    assert engine.answer_changes_list(scene, "p0001", 1, BASE, MODEL, 1.0)
+    assert not engine.answer_changes_list(scene, "p0001", 1, BASE, MODEL, None)
+    remote_only = Scene(build_corpus(rows[2:]), scene.panel)
+    assert not engine.answer_changes_list(remote_only, "p0001", 1, BASE, MODEL, 1.0)
+
+
+@settings(max_examples=20, deadline=None)
+@given(st.integers(0, 10_000))
+def test_nothing_sent_fails_under_any_reading(seed: int) -> None:
+    people = random_people(seed, 6)
+    people = {
+        name: (*events, event(name, 91, "work_modes_ok", ["remote"], status="pending"))
+        for name, events in people.items()
+    }
+    run = engine.run(Scene(small_corpus(), panel(people)), STRETCH, MODEL, 1.0, seed=1)
+    corpus = run.slates.scene.corpus
+    for p, o in np.argwhere(run.first_sent >= 0).tolist():
+        view = run.slates.scene.panel.views[p]
+        assert len(view.readings) >= 2
+        for state in view.readings:
+            single = checks.evaluate(STRETCH, corpus.postings[o], state, CITIES.resolve)
+            assert all(result.result != "fail" for result in single.values())
+
+
+# --- Transforms --------------------------------------------------------------------------------
+
+
+def test_the_hooks_run_in_order_and_the_threshold_comes_last() -> None:
+    calls = []
+
+    def fields(given: Any) -> Any:
+        calls.append("fields")
+        return given
+
+    def see(seen: engine.ChecksSeen) -> Any:
+        calls.append("checks")
+        seen.codes["pay"][:] = checks.PASS
+        return seen.codes
+
+    def risk_hook(seen: engine.RiskSeen) -> Any:
+        calls.append("risk")
+        assert seen.pool[seen.opening].all() and len(seen.ages) == len(seen.opening_ids)
+        return np.full(len(seen.risk), 2.0)  # clipped to 1
+
+    def lam(chosen: float | None) -> float:
+        calls.append("lambda")
+        assert chosen is None
+        return 1.0
+
+    all_four = Transforms("all", fields, see, risk_hook, lam)
+    scene = small_scene()
+    run = engine.run(scene, BASE, MODEL, None, seed=1, transforms=all_four)
+    assert list(dict.fromkeys(calls)) == ["fields", "checks", "risk", "lambda"]
+    assert np.nanmin(run.slates.risks) == 1.0 and run.lam == 1.0
+    assert run.sent.sum() == (run.slates.openings >= 0).sum()
+    plain = engine.run(scene, BASE, MODEL, 0.4, seed=1)
+    assert plain.input_hash != run.input_hash and plain.run_id("code") != run.run_id("code")
+    same = engine.run(small_scene(), BASE, MODEL, 0.4, seed=1)
+    assert decisions(same) == decisions(plain)  # the hooks left nothing behind
+
+
+def test_a_fields_hook_changes_checks_and_features() -> None:
+    def ceiling(fields: Any) -> Any:
+        found = fields.get("experience_years")
+        if found is None or found.value is None:
+            return fields
+        alternatives = [
+            a.model_copy(update={"max": a.min + 1}) if a.min is not None and a.max is None else a
+            for a in found.value.alternatives
+        ]
+        value = found.value.model_copy(update={"alternatives": alternatives})
+        return fields | {"experience_years": found.model_copy(update={"value": value})}
+
+    rows = [(opening(0, "C", "Engineer"), JOB)]
+    me = person_events("p0001", ME | {"years_experience": 9.0})
+    assert stages(week(rows, me), 0)[0] == "sent"
+    assert set(stages(week(rows, me, transforms=Transforms("c", fields=ceiling)), 0)) == {
+        "check_fail"
+    }
+
+
+def test_hooks_for_one_pair_match_the_array_form() -> None:
+    def anywhere(results: Any, person_id: str, opening_id: str) -> Any:
+        unknown = results["location"] == "unknown"
+        return results | ({"location": "pass"} if unknown else {})
+
+    def anywhere_all(seen: engine.ChecksSeen) -> Any:
+        location = seen.codes["location"]
+        location[location == checks.UNKNOWN] = checks.PASS
+        return seen.codes
+
+    halves = engine.each_risk(lambda value, person, opening, pool: value / 2)
+    scene = Scene(
+        small_corpus(), panel({k: v for k, v in random_people(2, 6).items() if len(v) < 90})
+    )
+    one = Transforms("x", checks=engine.each_check(anywhere), risk=halves)
+    two = Transforms("x", checks=anywhere_all, risk=lambda seen: seen.risk / 2)
+    runs = [engine.run(scene, BASE, MODEL, 0.2, seed=1, transforms=t) for t in (one, two)]
+    assert decisions(runs[0]) == decisions(runs[1])
+    assert decisions(runs[0]) != decisions(engine.run(scene, BASE, MODEL, 0.2, seed=1))
+
+
+def test_a_broken_hook_is_an_error() -> None:
+    with pytest.raises(ValueError, match="risk hook"):
+        engine.run_slates(small_scene(), BASE, MODEL, Transforms("x", risk=lambda s: s.risk[:1]))
+    with pytest.raises(ValueError, match="asks for"):
+        engine.run_slates(small_scene(), BASE, risk.RiskModel("risk@2", 0, (), (), ()))
+
+
+# --- Features, training rows and speed ---------------------------------------------------------
+
+
+def test_the_features_of_one_job() -> None:
+    rows = [
+        (opening(0, "C", "Backend Engineer", DAYS[0]), JOB | {"experience_years": years(3.5, 4), "pay": None}),
+        (opening(1, "D", "Chef", "2020-01-01"), JOB | {"experience_years": years(None, 1), "skills": None}),
+        (opening(2, "E", "Backend Engineer"), JOB | {"skills": ["python", "excel"], "work_mode": None}),
+    ]  # fmt: skip
+    me = person_events("p0001", ME | {"pay_floor_lpa": 5.0, "role_families": ["software", "gtm"]})
+    policy = changed(STRETCH, checks__experience__over_tolerance_years=9.0)
+    slates = week(rows, me, policy).slates
+    at = {o: slot for slot, o in enumerate(slates.openings[0, 0].tolist())}
+
+    def feature(name: str) -> list[float]:
+        found = slates.feature(name)[0, 0]
+        return [float(found[at[n]]) for n in range(3)]
+
+    assert feature("exp_shortfall_years") == [0.5, 0, 0]
+    assert feature("exp_over_years") == [0, 2, 0]
+    assert feature("skill_overlap") == [1, 0.5, 0.5]
+    assert feature("posting_age_days") == [0, 90, 20]
+    assert feature("unknown_pay") == [1, 1, 1] and feature("unknown_work_mode") == [0, 0, 1]
+    assert feature("n_unknown") == [1, 1, 2]
+    assert feature("family_is_first_choice") == [1, 1, 1]
+    bm25 = feature("bm25_percentile")
+    assert bm25[0] == pytest.approx(5 / 6) and bm25[1] < bm25[2] < bm25[0]
+
+
+def test_the_first_choice_is_the_one_named_first() -> None:
+    me = person_events("p0001", ME | {"role_families": ["software", "data_ml"]})
+    rows = [
+        (opening(0, "C", "Engineer"), JOB),
+        (opening(1, "D", "Scientist"), JOB | {"role_family": "data_ml"}),
+    ]
+    slates = week(rows, me).slates
+    found = dict(
+        zip(
+            slates.openings[0, 0].tolist(),
+            slates.feature("family_is_first_choice")[0, 0],
+            strict=True,
+        )
+    )
+    assert (found[0], found[1]) == (1, 0)
+
+
+def test_training_rows_hold_shortfall_cases_and_serve_every_policy() -> None:
+    scene = Scene(small_corpus(1, 120), panel(random_people(1, 20)))
+    dev = scene.panel.person_ids[:12]
+    rows = engine.training_set(scene, BASE, dev, seed=1, cap=15)
+    assert set(rows.person_ids) <= set(dev)
+    counts = {name: rows.person_ids.count(name) for name in dev}
+    assert max(counts.values()) == 15 and len(
+        set(zip(rows.person_ids, rows.opening_ids, strict=True))
+    ) == len(rows.person_ids)
+    short = rows.features[:, risk.FEATURES.index("exp_shortfall_years")]
+    assert ((short > 0) & (short <= 1)).any() and short.max() <= 1 + 1e-9
+    assert (rows.features[:, risk.FEATURES.index("exp_over_years")] > 2).any()
+    other = engine.training_set(scene, STRETCH, reversed(dev), seed=1, cap=15)
+    assert np.array_equal(rows.features, other.features) and rows.opening_ids == other.opening_ids
+    labels = np.random.default_rng(1).random(len(short)) < 0.2 + 0.6 * short
+    fitted = risk.fit(rows.features, labels)
+    assert engine.run_slates(scene, BASE, fitted).risks.shape == (20, 5, 3)
+
+
+def test_calibration_uses_the_slate_arrays_directly() -> None:
+    scene = small_scene()
+    slates = engine.run_slates(scene, BASE, MODEL)
+    bad = made_up_labels(scene)
+    who = np.arange(8)
+    lam = gate.choose_lambda(slates.risks[who], slates.lookup(bad)[who].astype(bool), 0.30)
+    index = gate.choose_index(engine.losses(slates, bad, who), 0.30)
+    assert lam == (None if index is None else gate.GRID[index])
+
+
+def test_withholding_at_random_only_removes_sends() -> None:
+    policy = changed(BASE, explore__withhold_epsilon=0.4)
+    plain = engine.run(small_scene(), BASE, MODEL, 0.6, seed=1)
+    some = engine.run(small_scene(), policy, MODEL, 0.6, seed=1)
+    assert (some.sent | some.withheld == plain.sent).all() and not (some.sent & some.withheld).any()
+    assert 0.2 < some.withheld.sum() / plain.sent.sum() < 0.6
+
+
+@pytest.mark.slow
+def test_a_wide_panel_takes_seconds() -> None:
+    corpus = build_corpus(random_rows(9, 700, companies=48))
+    people = panel(random_people(9, 2000, prefix="w"))
+    start = time.perf_counter()
+    scene = Scene(corpus, people)
+    engine.run(scene, BASE, MODEL, 0.4, seed=1)
+    first = time.perf_counter() - start
+    engine.run(scene, STRETCH, MODEL, 0.4, seed=1)
+    second = time.perf_counter() - start - first
+    print(f"2,000 people: first run {first:.1f} s, next {second:.1f} s")
+    assert first < 30 and second < 15
