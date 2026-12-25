@@ -94,8 +94,12 @@ def test_each_source_asks_its_documented_address() -> None:
 
 def test_lever_reads_on_until_an_empty_page() -> None:
     first, second = payload("lever")
-    get, asked = pages([first], [first, second], [])
-    assert lever.fetch("tools", get) == [first, second]  # a repeat between pages counts once
+    later = {**first, "text": "A later copy"}
+    get, asked = pages([first], [later, second], [])
+    assert lever.fetch("tools", get) == [
+        first,
+        second,
+    ]  # a repeat between pages counts once, as first read
     assert [url.rpartition("skip=")[2] for url in asked] == ["0", "1", "3"]
     assert asked[0].startswith("https://api.lever.co/v0/postings/tools?mode=json&limit=100")
 

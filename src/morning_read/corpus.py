@@ -5,13 +5,16 @@ A frozen file is never edited. The one exception is an employer's removal reques
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
 import json
 import random
 import re
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Final, Literal
 
@@ -23,7 +26,11 @@ from morning_read.capture import (
     load_boards,
     payload_path,
     raw_paths,
+    raw_text,
+    read_removals,
     read_snapshot,
+    read_snapshots,
+    without_removed,
     write_file,
 )
 from morning_read.config import Settings
@@ -38,6 +45,7 @@ CAP_PERCENT: Final = 8
 TARGET_FLOOR: Final = 600
 FLOOR: Final = 400
 INVENTED: Final = 120
+NEAR: Final = 0.94
 
 Kind = Literal["public", "invented"]
 
@@ -215,11 +223,6 @@ def read_openings(settings: Settings) -> list[Opening]:
     return [Opening.model_validate_json(line) for line in _lines(path)]
 
 
-def read_removals(settings: Settings) -> list[Removal]:
-    path = settings.data / "removals.jsonl"
-    return [Removal.model_validate_json(line) for line in _lines(path)] if path.exists() else []
-
-
 def read_lock(settings: Settings) -> CorpusLock:
     return CorpusLock.model_validate_json((settings.frozen / "LOCK.json").read_text("utf-8"))
 
@@ -304,6 +307,8 @@ def verify(settings: Settings) -> Verified:
             found.problems.append(f"openings.jsonl row {number}: {keys}")
     removed = {removal.opening_id for removal in read_removals(settings)}
     _check_rows(found, rows, lock, removed)
+    if lock.corpus_kind == "public":
+        _check_companies(found, settings, rows)
     _check_size(found, rows, lock, len(removed))
 
     days = mornings(lock.capture_date)
@@ -324,10 +329,19 @@ def _check_rows(found: Verified, rows: list[Opening], lock: CorpusLock, removed:
         found.problems.append(f"{len(rows)} openings, LOCK.json says {lock.n_openings}")
     if any(row.published_at > lock.capture_date for row in rows):
         found.problems.append("an opening was published after the capture")
+    if any({row.captured_at, row.last_seen_live_at} != {lock.capture_date} for row in rows):
+        found.problems.append("captured_at or last_seen_live_at is not the day of the capture")
     if any(row.synthetic != (lock.corpus_kind == "invented") for row in rows):
         found.problems.append(f"an opening is marked wrongly for a {lock.corpus_kind} corpus")
     for opening_id in sorted(removed.intersection(ids)):
         found.problems.append(f"{opening_id} was removed and is back")
+
+
+def _check_companies(found: Verified, settings: Settings, rows: list[Opening]) -> None:
+    listed = {(b.ats, b.board, b.company) for b in load_boards(settings)}
+    for ats, board, company in sorted({(row.ats, row.board, row.company) for row in rows}):
+        if (ats, board, company) not in listed:
+            found.problems.append(f"{ats}:{board} ({company}) is not in boards.yaml")
 
 
 def _check_size(found: Verified, rows: list[Opening], lock: CorpusLock, removed: int) -> None:
@@ -351,6 +365,51 @@ def _check_size(found: Verified, rows: list[Opening], lock: CorpusLock, removed:
 
 
 # --------------------------------------------------------------------------------------
+# Near-duplicates
+# --------------------------------------------------------------------------------------
+
+
+def _near_path(settings: Settings) -> Path:
+    return settings.data / "near_duplicates.jsonl"
+
+
+def near_duplicates(settings: Settings) -> list[list[str]]:
+    """Groups of openings of one company with one title and almost the same words.
+
+    Each group starts with the first by id, and every other shares at least 94% of words with it.
+    """
+    alike: dict[tuple[str, str], list[list[tuple[str, list[str]]]]] = {}
+    for row in read_openings(settings):
+        text = raw_text(row.content_hash, settings)
+        if text is None:
+            raise ValueError(f"no raw text of {row.opening_id}; run `mr refetch` first")
+        words = text.split()
+        groups = alike.setdefault((row.company, row.title), [])
+        for group in groups:
+            if SequenceMatcher(None, group[0][1], words, autojunk=False).ratio() >= NEAR:
+                group.append((row.opening_id, words))
+                break
+        else:
+            groups.append([(row.opening_id, words)])
+    return sorted(
+        [opening_id for opening_id, _ in group]
+        for groups in alike.values()
+        for group in groups
+        if len(group) > 1
+    )
+
+
+def write_near_duplicates(settings: Settings, groups: Iterable[Sequence[str]]) -> None:
+    rows = (dump_json({"opening_ids": list(group)}) + "\n" for group in groups)
+    write_file(_near_path(settings), "".join(rows))
+
+
+def read_near_duplicates(settings: Settings) -> list[list[str]]:
+    path = _near_path(settings)
+    return [json.loads(line)["opening_ids"] for line in _lines(path)] if path.exists() else []
+
+
+# --------------------------------------------------------------------------------------
 # Removing
 # --------------------------------------------------------------------------------------
 
@@ -358,15 +417,24 @@ def _check_size(found: Verified, rows: list[Opening], lock: CorpusLock, removed:
 @dataclass(frozen=True)
 class Removed:
     changed: list[str]
+    """Files that were edited or deleted."""
     left_in: list[str]
-    """Files that still name the opening and are rebuilt rather than edited: the reports."""
+    """Files that still hold the opening and must be made again: reports and the database."""
 
 
 _GONE: Final = object()
+OWN_BLOCKS: Final = ("posting_text", "read_a", "read_b")
+"""Blocks of a request that are made from one posting. Every other block belongs to a person or
+to the rules, and its hash must never lead to a deletion."""
 
 
 def remove(settings: Settings, opening_id: str, date: str) -> Removed:
-    """Take out an opening, its spans and its recorded answers, at its employer's request."""
+    """Take out an opening, its spans, its raw text and its answers, at its employer's request.
+
+    Edits the frozen files, the fixtures and the human grades, and everything under `data/raw/`
+    and `work/`. `people.jsonl` is never touched. The database is not edited: `mr build-db` must
+    write a new file from the committed ones, since deleted rows can stay readable in an old one.
+    """
     lock = read_lock(settings)
     problems = _lock_problems(settings, lock)
     if problems:
@@ -375,42 +443,125 @@ def remove(settings: Settings, opening_id: str, date: str) -> Removed:
     row = next((row for row in openings if row.opening_id == opening_id), None)
     if row is None:
         raise ValueError(f"{opening_id} is not in the corpus")
-    trace = _trace([opening_id, row.content_hash])
-    trace = _trace([opening_id, row.content_hash, *_own_refs(settings, trace)])
 
-    changed = []
+    versions = {row.content_hash}
+    for snapshot in read_snapshots(settings):
+        for poll in snapshot.polls:
+            versions |= {poll.openings[opening_id]} if opening_id in poll.openings else set()
+    trace = _trace([opening_id, *versions])
+    trace = _trace([opening_id, *versions, *_own_refs(settings, trace)])
+    text = raw_text(row.content_hash, settings)
+
+    # Known as removed from here on, so that no capture brings it back.
+    earlier = [r for r in read_removals(settings) if r.opening_id != opening_id]
+    removals = [*earlier, Removal(opening_id=opening_id, removed_at=date)]
+    lines = (dump_json(r.row()) + "\n" for r in sorted(removals, key=lambda r: r.opening_id))
+    write_file(settings.data / "removals.jsonl", "".join(lines))
+
+    changed = _remove_from_raw(settings, opening_id, versions, trace)
+    changed += _remove_from_work(settings, trace)
     human = settings.root / "evals" / "human"
     paths = [*settings.fixtures.rglob("*.jsonl"), *human.rglob("*.jsonl")]
-    for path in sorted([*paths, *settings.frozen.glob("*.jsonl")]):
-        if _remove_from(path, trace):
-            changed.append(path.relative_to(settings.root).as_posix())
-    removals = [*read_removals(settings), Removal(opening_id=opening_id, removed_at=date)]
-    text = "".join(
-        dump_json(removal.row()) + "\n" for removal in sorted(removals, key=lambda r: r.opening_id)
-    )
-    write_file(settings.data / "removals.jsonl", text)
+    frozen = [path for path in settings.frozen.glob("*.jsonl") if path.name != "people.jsonl"]
+    changed += [path for path in sorted([*paths, *frozen]) if _remove_from(path, trace)]
+    groups = read_near_duplicates(settings)
+    kept = [[i for i in group if i != opening_id] for group in groups]
+    if kept != groups:
+        write_near_duplicates(settings, [group for group in kept if len(group) > 1])
+        changed.append(_near_path(settings))
     _write_lock(
         settings, lock.corpus_kind, lock.capture_date, len(openings) - 1, sorted(lock.files)
     )
-    for path in raw_paths(settings, row.content_hash):
-        path.unlink(missing_ok=True)
-    return Removed(changed, _files_with(settings, trace))
+    names = sorted({path.relative_to(settings.root).as_posix() for path in changed})
+    return Removed(names, _files_with(settings, trace, [row.url], text))
 
 
 def _trace(names: Iterable[str]) -> re.Pattern[str]:
     """Finds any of the names, also inside a longer text, but not as the start of a longer id."""
-    return re.compile(rf"(?<![\w-])(?:{'|'.join(map(re.escape, names))})(?![\w-])")
+    return re.compile(rf"(?<![\w-])(?:{'|'.join(map(re.escape, sorted(names)))})(?![\w-])")
 
 
-def _own_refs(settings: Settings, trace: re.Pattern[str]) -> list[str]:
-    """Other input hashes that only answers about this opening use, such as that of its text."""
+def _own_refs(settings: Settings, trace: re.Pattern[str]) -> set[str]:
+    """What only this opening's requests use: the hashes of its blocks, and their keys."""
     own: set[str] = set()
     shared: set[str] = set()
-    for path in settings.fixtures.rglob("*.jsonl"):
+    requests: list[tuple[bool, dict[str, Any], str | None]] = []
+    for path in (*settings.fixtures.rglob("*.jsonl"), *settings.live.rglob("*.jsonl")):
         for line in _lines(path):
-            refs = json.loads(line).get("input_refs", {})
-            (own if trace.search(line) else shared).update(refs.values())
-    return sorted(own - shared)
+            row = json.loads(line)
+            # `posting_refs.jsonl` holds the hashes on the row itself.
+            refs = row.get("input_refs", row)
+            requests.append((trace.search(line) is not None, refs, row.get("key")))
+    for path in settings.packs.glob("*.map.json"):
+        for item in json.loads(path.read_text("utf-8"))["items"].values():
+            refs = item["input_refs"]
+            requests.append((any(map(trace.search, refs.values())), refs, item["key"]))
+    for ours, refs, key in requests:
+        hashes = {refs[name] for name in OWN_BLOCKS if refs.get(name)}
+        (own if ours else shared).update(hashes, {key} if key else ())
+    # Anything shorter than a hash could match, and so delete, what is not about this opening.
+    return {name for name in own - shared if re.fullmatch(r"(sha256:)?[0-9a-f]{64}", name)}
+
+
+def _remove_from_raw(
+    settings: Settings, opening_id: str, versions: Iterable[str], trace: re.Pattern[str]
+) -> list[Path]:
+    """Payloads and manifests lose the posting. Its texts and cached replies are deleted."""
+    ats, board, own_id = opening_id.split(":", 2)
+    gone = [path for version in versions for path in raw_paths(settings, version)]
+    for body in (settings.raw / "http").glob("*.json"):
+        if own_id.encode() in body.read_bytes():  # without a cached reply, all of it is asked again
+            gone += [body.with_suffix(".etag"), body]
+    changed = [path for path in gone if path.exists()]
+    for path in changed:
+        path.unlink()
+    for path in settings.raw.glob(f"????-??-??/{ats}/{board}.json"):
+        before = json.loads(path.read_text("utf-8"))
+        after = without_removed(before, ats, [opening_id])
+        if after != before:
+            write_file(path, dump_json(after) + "\n")
+            changed.append(path)
+    manifests = settings.raw.glob("????-??-??/manifest.json")
+    return changed + [path for path in manifests if _remove_from_json(path, trace)]
+
+
+def _remove_from_work(settings: Settings, trace: re.Pattern[str]) -> list[Path]:
+    """Packs that hold the posting go whole, with their answers: `mr packs export` makes new ones."""
+    changed = []
+    for path in sorted(settings.packs.glob("*.map.json")):
+        if trace.search(path.read_text("utf-8")):
+            name = path.name.removesuffix(".map.json") + ".json"
+            for part in (settings.packs / name, settings.answers / name, path):
+                if part.exists():
+                    part.unlink()
+                    changed.append(part)
+    for path in sorted(settings.work.rglob("*")):
+        if path.suffix == ".jsonl" and _remove_from(path, trace):
+            changed.append(path)
+        elif path.suffix == ".csv" and trace.search(path.read_text("utf-8")):
+            changed += [path, *_remove_from_sheet(path, trace)]
+    if settings.pack_state.exists() and _remove_from_json(settings.pack_state, trace):
+        changed.append(settings.pack_state)
+    return changed
+
+
+def _remove_from_sheet(path: Path, trace: re.Pattern[str]) -> list[Path]:
+    """Rows about the posting leave the hand-check sheet, and the text files they name go."""
+    with path.open(encoding="utf-8", newline="") as file:
+        rows = list(csv.reader(file))
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    deleted = []
+    for cells in rows:
+        if not any(map(trace.search, cells)):
+            writer.writerow(cells)
+            continue
+        for cell in cells:
+            if re.fullmatch(r"texts/\d+\.txt", cell) and (path.parent / cell).exists():
+                (path.parent / cell).unlink()
+                deleted.append(path.parent / cell)
+    write_file(path, out.getvalue())
+    return deleted
 
 
 def _remove_from(path: Path, trace: re.Pattern[str]) -> bool:
@@ -430,26 +581,42 @@ def _remove_from(path: Path, trace: re.Pattern[str]) -> bool:
     return True
 
 
+def _remove_from_json(path: Path, trace: re.Pattern[str]) -> bool:
+    text = path.read_text("utf-8")
+    if not trace.search(text):
+        return False
+    rest = _without(json.loads(text), trace)
+    write_file(path, json.dumps(rest, indent=1, sort_keys=True, ensure_ascii=False) + "\n")
+    return True
+
+
 def _without(value: Any, trace: re.Pattern[str]) -> Any:
-    """The value without the opening. A record about it goes; a list only loses its entry."""
+    """The value without the opening. A record about it goes; a list only loses its entry.
+
+    A mapping whose key is the opening loses that key.
+    """
     if isinstance(value, str):
         return _GONE if trace.search(value) else value
     if isinstance(value, list):
         return [rest for entry in value if (rest := _without(entry, trace)) is not _GONE]
     if isinstance(value, dict):
-        rest = {key: _without(child, trace) for key, child in value.items()}
-        gone = any(child is _GONE for child in rest.values()) or any(map(trace.search, value))
-        return _GONE if gone else rest
+        rest = {k: _without(child, trace) for k, child in value.items() if not trace.search(k)}
+        return _GONE if any(child is _GONE for child in rest.values()) else rest
     return value
 
 
-def _files_with(settings: Settings, trace: re.Pattern[str]) -> list[str]:
-    folders = (settings.frozen, settings.fixtures, settings.root / "evals", settings.reports)
-    found = [
-        path.relative_to(settings.root).as_posix()
-        for folder in folders
-        for path in folder.rglob("*")
-        if path.suffix in (".json", ".jsonl", ".md", ".yaml", ".html")
-        and trace.search(path.read_text("utf-8"))
-    ]
-    return sorted(found)
+def _files_with(
+    settings: Settings, trace: re.Pattern[str], urls: Iterable[str], text: str | None
+) -> list[str]:
+    """Every file, of any kind, that still holds the opening's id, hashes, link or text."""
+    pattern = re.compile(f"{trace.pattern}|{_trace(urls).pattern}".encode())
+    root = settings.root
+    found = []
+    for folder in ("data", "fixtures", "evals", "reports", "work"):
+        for path in sorted((root / folder).rglob("*")):
+            if not path.is_file() or path == settings.data / "removals.jsonl":
+                continue
+            held = path.read_bytes()
+            if pattern.search(held) or (text and text.encode() in held):
+                found.append(path.relative_to(root).as_posix())
+    return found

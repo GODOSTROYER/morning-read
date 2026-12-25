@@ -28,7 +28,9 @@ def _date(text: str | None) -> str:
 @contextmanager
 def _polite(settings: Settings) -> Iterator[capture.PoliteGet]:
     with httpx.Client(timeout=90) as client:
-        yield capture.PoliteGet(client, settings.raw / "http", time.monotonic, time.sleep)
+        yield capture.PoliteGet(
+            client, settings.raw / "http", time.monotonic, time.sleep, capture.removed_ids(settings)
+        )
 
 
 @app.command("capture")
@@ -75,6 +77,8 @@ def refetch_command(date: DateOption = None) -> None:
     for state in ("changed", "gone", "unread"):
         for opening_id in getattr(found, state):
             typer.echo(f"{state}: {opening_id}")
+    for opening_id in found.offices_only:
+        typer.echo(f"changed in listed offices only: {opening_id}")
     typer.echo(f"content hashes that still match: {len(found.matching)} of {len(frozen)}")
     typer.echo(
         f"changed: {len(found.changed)}  gone: {len(found.gone)}  unread: {len(found.unread)}"
@@ -101,6 +105,16 @@ def corpus_lock_command() -> None:
     typer.echo(f"locked: {', '.join(new)}" if new else "nothing new to lock")
 
 
+@app.command("near-duplicates")
+def near_duplicates_command() -> None:
+    """List frozen openings that repeat another one. Ids only. Needs the raw text."""
+    settings = load_settings()
+    with explained():
+        groups = corpus.near_duplicates(settings)
+        corpus.write_near_duplicates(settings, groups)
+    typer.echo(f"groups: {len(groups)}  repeats: {sum(len(group) - 1 for group in groups)}")
+
+
 @app.command("remove")
 def remove_command(
     opening: Annotated[str, typer.Option("--opening", help="The opening id.")],
@@ -112,5 +126,6 @@ def remove_command(
     for path in done.changed:
         typer.echo(f"edited: {path}")
     for path in done.left_in:
-        typer.echo(f"still names it, rebuild it: {path}")
-    typer.echo(f"removed {opening}. Now run `make report`.")
+        remedy = "run `mr build-db` again" if path.startswith("data/build/") else "rebuild it"
+        typer.echo(f"still names it, {remedy}: {path}")
+    typer.echo(f"removed {opening}. Now run `mr build-db` and `make report`.")

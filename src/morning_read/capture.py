@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final, Protocol, cast
@@ -19,12 +19,16 @@ import httpx
 import yaml
 
 from morning_read.config import Settings
-from morning_read.schemas import BoardPoll, RawPosting, Snapshot
-from morning_read.sources import Get, ashby, greenhouse, lever
+from morning_read.schemas import BoardPoll, RawPosting, Removal, Snapshot
+from morning_read.sources import READ_ERRORS, BoardProblem, Get, ashby, explain, greenhouse, lever
 from morning_read.text import canonical_text
 
 USER_AGENT: Final = "morning-read/0.1"
-HOSTS: Final = frozenset({"boards-api.greenhouse.io", "api.lever.co", "api.ashbyhq.com"})
+HOSTS: Final[Mapping[str, str]] = {
+    "boards-api.greenhouse.io": "greenhouse",
+    "api.lever.co": "lever",
+    "api.ashbyhq.com": "ashby",
+}
 TRIES: Final = 3
 PAUSE: Final = 1.0
 LONGEST_WAIT: Final = 60.0
@@ -58,8 +62,9 @@ def dump_json(value: Any) -> str:
 def write_file(path: Path, text: str) -> None:
     """Replace a file in one step, so an interrupted run never leaves half of one."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    data = text.encode("utf-8")  # fails before anything is written
     part = path.with_name(path.name + ".part")
-    part.write_text(text, encoding="utf-8", newline="\n")
+    part.write_bytes(data)
     os.replace(part, path)
 
 
@@ -84,6 +89,43 @@ def load_boards(settings: Settings) -> list[Board]:
 
 
 # --------------------------------------------------------------------------------------
+# Removed openings
+# --------------------------------------------------------------------------------------
+
+
+def read_removals(settings: Settings) -> list[Removal]:
+    path = settings.data / "removals.jsonl"
+    lines = path.read_text("utf-8").split("\n") if path.exists() else []
+    return [Removal.model_validate_json(line) for line in lines if line.strip()]
+
+
+def removed_ids(settings: Settings) -> frozenset[str]:
+    return frozenset(removal.opening_id for removal in read_removals(settings))
+
+
+def without_removed(payload: Any, ats: str, removed: Collection[str]) -> Any:
+    """A payload as if the board had never listed the removed openings."""
+    own = {
+        opening_id.split(":", 2)[2] for opening_id in removed if opening_id.startswith(f"{ats}:")
+    }
+    found = payload.get("jobs") if isinstance(payload, dict) else payload
+    if not own or not isinstance(found, list):
+        return payload
+    kept = [
+        entry for entry in found if not (isinstance(entry, dict) and str(entry.get("id")) in own)
+    ]
+    if len(kept) == len(found):
+        return payload
+    if not isinstance(payload, dict):
+        return kept
+    meta = payload.get("meta")
+    if isinstance(meta, dict) and isinstance(meta.get("total"), int):
+        meta = {**meta, "total": meta["total"] - (len(found) - len(kept))}
+        return {**payload, "jobs": kept, "meta": meta}
+    return {**payload, "jobs": kept}
+
+
+# --------------------------------------------------------------------------------------
 # Asking politely
 # --------------------------------------------------------------------------------------
 
@@ -92,7 +134,8 @@ class PoliteGet:
     """Parsed JSON from one of the three job-board APIs.
 
     One request a second per host, an `ETag` sent back when one was offered, a growing wait
-    after 429 or a server error, and three tries at most. No redirect is followed.
+    after 429 or a server error, and three tries at most. No redirect is followed. Removed
+    openings are dropped from a reply before it is kept.
     """
 
     def __init__(
@@ -101,18 +144,20 @@ class PoliteGet:
         cache: Path,
         clock: Callable[[], float],
         sleep: Callable[[float], None],
+        removed: Collection[str] = (),
     ) -> None:
         self._client = client
         self._cache = cache
         self._clock = clock
         self._sleep = sleep
+        self._removed = removed
         self._next: dict[str, float] = {}
 
     def __call__(self, url: str) -> Any:
         parts = urlsplit(url)
         host = parts.hostname or ""
         if parts.scheme != "https" or host not in HOSTS:
-            raise ValueError(f"not a job board this project reads: {host or url}")
+            raise BoardProblem(f"not a job board this project reads: {host or url}")
         body = self._cache / f"{_sha(url)}.json"
         tag = body.with_suffix(".etag")
         headers = {"User-Agent": USER_AGENT}
@@ -136,10 +181,10 @@ class PoliteGet:
                     return json.loads(body.read_text("utf-8"))
                 if reply.status_code == 200:
                     self._next[host] = self._clock() + PAUSE
-                    value = reply.json()
+                    value = without_removed(reply.json(), HOSTS[host], self._removed)
                     tag.unlink(missing_ok=True)
                     if "ETag" in reply.headers:
-                        write_file(body, reply.text)
+                        write_file(body, dump_json(value))
                         write_file(tag, reply.headers["ETag"])
                     return value
                 problem = f"HTTP {reply.status_code}"
@@ -148,7 +193,7 @@ class PoliteGet:
                     break
                 pause = max(2.0**attempt, _seconds(reply.headers.get("Retry-After")))
             self._next[host] = self._clock() + min(pause, LONGEST_WAIT)
-        raise ValueError(f"{host} answered {problem}")
+        raise BoardProblem(f"{host} answered {problem}")
 
 
 def _seconds(retry_after: str | None) -> float:
@@ -273,13 +318,14 @@ def poll_board(
     row: dict[str, Any] = {"ats": board.ats, "board": board.board}
     try:
         payload = source.fetch(board.board, get)
+        payload = without_removed(payload, board.ats, removed_ids(settings))
         postings = source.parse(board.board, payload)
         whole = source.is_complete(payload)
-    except (ValueError, httpx.HTTPError) as error:
-        detail = " ".join(f"{type(error).__name__}: {error}".split())[:200]
-        return BoardPoll(**row, status="error", detail=detail, openings={})
-    write_file(payload_path(settings, date, board.ats, board.board), dump_json(payload) + "\n")
-    openings = {posting.opening_id: _store(settings, posting) for posting in postings}
+        openings = {posting.opening_id: _store(settings, posting) for posting in postings}
+        write_file(payload_path(settings, date, board.ats, board.board), dump_json(payload) + "\n")
+    except (*READ_ERRORS, httpx.HTTPError) as error:
+        # The manifest is uploaded and the log is public, so no message of a library goes there.
+        return BoardPoll(**row, status="error", detail=explain(error), openings={})
     if whole and 2 * len(openings) >= last_count:
         return BoardPoll(**row, status="complete", detail=None, openings=openings)
     detail = f"{len(openings)} postings, {last_count} at the last complete poll"
@@ -324,6 +370,8 @@ class Refetched:
     gone: tuple[str, ...]
     unread: tuple[str, ...]
     """Not listed, on a board that could not be read completely."""
+    offices_only: tuple[str, ...]
+    """Those among `changed` where only the list of offices differs, perhaps only in order."""
 
 
 def refetch(
@@ -346,4 +394,16 @@ def refetch(
         else:
             whole = tuple(opening_id.split(":")[:2]) in read
             groups["gone" if whole else "unread"].append(opening_id)
-    return Refetched(**{name: tuple(ids) for name, ids in groups.items()})
+    offices = [i for i in groups["changed"] if _only_offices(settings, frozen[i], now[i])]
+    return Refetched(
+        **{name: tuple(ids) for name, ids in groups.items()}, offices_only=tuple(offices)
+    )
+
+
+def _only_offices(settings: Settings, before: str, after: str) -> bool:
+    """Whether two versions differ in nothing but `offices`. Needs the raw text of both."""
+    texts = raw_text(before, settings), raw_text(after, settings)
+    one, other = raw_structured(before, settings), raw_structured(after, settings)
+    if one is None or other is None or texts[0] != texts[1]:
+        return False
+    return {**one, "offices": None} == {**other, "offices": None}

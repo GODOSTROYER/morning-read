@@ -7,7 +7,7 @@ import html
 from typing import Any, Final
 
 from morning_read.schemas import RawPosting
-from morning_read.sources import Get, each, entries, one_line, places, utc_date
+from morning_read.sources import BoardProblem, Get, each, entries, one_line, places, utc_date
 
 _PAGE: Final = 100
 _MAX_PAGES: Final = 100
@@ -25,7 +25,7 @@ def fetch(board: str, get: Get) -> Any:
             return list(found.values())
         found |= {posting["id"]: posting for posting in page if posting["id"] not in found}
         skip += len(page)
-    raise ValueError(f"no empty page after {_MAX_PAGES}")
+    raise BoardProblem(f"no empty page after {_MAX_PAGES}")
 
 
 def is_complete(payload: Any) -> bool:

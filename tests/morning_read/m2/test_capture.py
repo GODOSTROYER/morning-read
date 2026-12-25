@@ -179,6 +179,50 @@ def test_an_error_page_or_a_short_page_closes_nothing(settings: Settings, boards
 
 
 # --------------------------------------------------------------------------------------
+# Boards that send something odd
+# --------------------------------------------------------------------------------------
+
+SECRET = "Hush-hush invented duty"
+
+
+def broken(ats: str, **changes: Any) -> Any:
+    payload = golden(ats)
+    (payload if ats == "lever" else payload["jobs"])[0].update(changes)
+    return payload
+
+
+@pytest.mark.parametrize(
+    ("ats", "payload", "detail"),
+    [
+        ("lever", [{"text": SECRET}], "KeyError: id"),
+        ("lever", broken("lever", id=[SECRET]), "TypeError"),
+        ("lever", broken("lever", createdAt=10**18), "a posting has an unexpected shape: "),
+        ("lever", broken("lever", createdAt=float("nan")), "a posting has an unexpected shape: "),
+        ("lever", broken("lever", salaryRange={"min": float("nan")}), "ValueError"),
+        ("lever", broken("lever", hostedUrl=[SECRET]), "ValidationError: url"),
+        ("lever", broken("lever", workplaceType="\ud800"), "UnicodeEncodeError"),
+        ("greenhouse", {"jobs": [], "meta": [SECRET]}, "AttributeError"),
+        ("greenhouse", broken("greenhouse", first_published=SECRET), "ValueError"),
+        ("greenhouse", {"jobs": SECRET}, "the reply is not a list of postings"),
+        ("ashby", broken("ashby", secondaryLocations=[SECRET]), "AttributeError"),
+    ],
+)
+def test_a_malformed_board_stops_no_other_and_its_text_reaches_no_log(
+    settings: Settings, boards: Boards, ats: str, payload: Any, detail: str
+) -> None:
+    boards.payloads[ats] = payload
+    said: list[str] = []
+    snapshot = capture.capture(settings, "2026-12-25", boards.get, tell=said.append)
+    states = {poll.ats: poll.status for poll in snapshot.polls}
+    assert states == {**dict.fromkeys(("ashby", "greenhouse", "lever"), "complete"), ats: "error"}
+    (poll,) = (poll for poll in snapshot.polls if poll.ats == ats)
+    assert poll.detail is not None and detail in poll.detail
+    manifest = (settings.raw / "2026-12-25" / "manifest.json").read_text("utf-8")
+    assert "Hush" not in manifest and "Hush" not in " ".join(said)
+    assert not (settings.raw / "2026-12-25" / ats).exists()  # nothing half stored
+
+
+# --------------------------------------------------------------------------------------
 # Politeness
 # --------------------------------------------------------------------------------------
 
@@ -254,6 +298,12 @@ def test_a_missing_or_moved_board_is_an_error_at_once(tmp_path: Path) -> None:
         assert len(asked) == 1
 
 
+def test_no_wait_is_longer_than_a_minute(tmp_path: Path) -> None:
+    get, _, clock = polite(tmp_path, httpx.Response(429, headers={"Retry-After": "9999"}), ok([1]))
+    assert get(URL) == [1]
+    assert clock.waits == [60.0]
+
+
 def test_only_the_three_public_apis_are_ever_asked(tmp_path: Path) -> None:
     get, asked, _ = polite(tmp_path)
     for url in ("https://example.invalid/", "http://api.lever.co/", "https://jobs.lever.co/x"):
@@ -265,6 +315,20 @@ def test_only_the_three_public_apis_are_ever_asked(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------------------
 # Refetch
 # --------------------------------------------------------------------------------------
+
+
+def test_refetch_tells_a_change_of_offices_from_a_change_of_text(
+    settings: Settings, boards: Boards
+) -> None:
+    job = boards.payloads["greenhouse"]["jobs"][0]
+    job["offices"] = [{"name": "Pune", "location": "Pune"}, {"name": "Delhi", "location": "Delhi"}]
+    before = capture.capture(settings, "2026-12-25", boards.get)
+    hashes = {i: h for poll in before.polls for i, h in poll.openings.items()}
+    job["offices"].reverse()
+    boards.payloads["lever"][0]["text"] = "Another title"
+    found = capture.refetch(settings, hashes, "2026-12-26", boards.get)
+    assert found.changed == ("greenhouse:tools:4001", "lever:tools:ab12")
+    assert found.offices_only == ("greenhouse:tools:4001",)
 
 
 def test_refetch_restores_raw_text_and_says_what_changed(

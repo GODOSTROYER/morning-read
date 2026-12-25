@@ -1,11 +1,15 @@
 """Choosing, freezing, checking and removing, on invented openings in a temporary folder."""
 
+import contextlib
+import hashlib
 import json
 import re
+import sqlite3
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 
+import httpx
 import pytest
 
 from morning_read import capture, corpus
@@ -40,10 +44,20 @@ def opening(number: int, company: str = "", kind: str = "public") -> Opening:
     )
 
 
-def frozen(root: Path, count: int, kind: str = "public") -> Settings:
+def store(root: Path, rows: list[Opening], kind: corpus.Kind = "public") -> Settings:
+    """A corpus as it is, whether or not it keeps the rules, with the boards it came from."""
     settings = Settings(root)
-    corpus.write_corpus(settings, [opening(n, kind=kind) for n in range(count)], kind, DATE)  # type: ignore[arg-type]
+    boards: dict[str, list[dict[str, str]]] = {}
+    for ats, board, company in sorted({(r.ats, r.board, r.company) for r in rows}):
+        boards.setdefault(ats, []).append({"board": board, "company": company})
+    settings.data.mkdir(parents=True, exist_ok=True)
+    (settings.data / "boards.yaml").write_text(json.dumps(boards))
+    corpus.write_corpus(settings, rows, kind, DATE)
     return settings
+
+
+def frozen(root: Path, count: int, kind: corpus.Kind = "public") -> Settings:
+    return store(root, [opening(n, kind=kind) for n in range(count)], kind)
 
 
 # --------------------------------------------------------------------------------------
@@ -87,6 +101,26 @@ def test_the_cap_follows_the_actual_size() -> None:
     assert 100 * (top + 1) > 8 * (len(chosen) - 1)  # and no smaller than it has to be
 
 
+def test_openings_outside_india_count_towards_the_cap() -> None:
+    """A company already at its cap in India gets no further place among the 60."""
+    india = [Candidate(opening(n, "Big" if n < 300 else ""), "software", True) for n in range(800)]
+    abroad = [Candidate(opening(n, "Big"), "software", False) for n in range(800, 1000)]
+    choice = corpus.choose([*india, *abroad], SEED)
+    companies = Counter(o.company for o in choice.openings)
+    assert 100 * companies["Big"] <= 8 * len(choice.openings)
+    in_india = {c.opening.opening_id for c in india}
+    taken = sum(o.company == "Big" and o.opening_id in in_india for o in choice.openings)
+    assert choice.abroad == choice.cap - taken
+
+
+def test_places_left_over_go_to_the_largest_remainders() -> None:
+    families: list[RoleFamily] = [*["software"] * 339, *["gtm"] * 337, *["product"] * 324]  # type: ignore[list-item]
+    pool = [Candidate(opening(n), family, True) for n, family in enumerate(families)]
+    choice = corpus.choose(pool, SEED)
+    # 640 of 1,000 is 216.96, 215.68 and 207.36: both places go to the first two.
+    assert choice.chosen == {"gtm": 216, "product": 207, "software": 217}
+
+
 def test_the_choice_depends_on_the_seed_and_not_on_the_order() -> None:
     pool = candidates(900, 100)
     first = corpus.choose(pool, SEED).openings
@@ -114,7 +148,7 @@ def snapshot_root(tmp_path: Path) -> Settings:
     settings.data.joinpath("boards.yaml").write_text(
         "lever:\n  - {board: tools, company: Invented Tools}\n"
     )
-    places = ["Bengaluru", "Pune; London", "London", "Remote", "Mumbai", "Delhi", "Pune"]
+    places = ["Bengaluru", "Pune; London", "London", "Remote", "Mumbai", "Delhi", "Pune", "Paris"]
     titles = [
         "Backend Engineer",
         "Data Analyst",
@@ -123,6 +157,7 @@ def snapshot_root(tmp_path: Path) -> Settings:
         "Recruiter",
         "SDE",
         "Developer",
+        "Chef",
     ]
     postings = [
         {
@@ -143,7 +178,7 @@ def test_freeze_keeps_family_titles_in_known_places(tmp_path: Path) -> None:
     settings = snapshot_root(tmp_path)
     report = corpus.freeze(settings, DATE, SEED, cap=99)
     rows = corpus.read_openings(settings)
-    # Not a3 (place unknown), a4 (no family) a5 (published after the capture) or a6 (no text).
+    # Not a3 (place unknown), a4 (no family) a5 (published after the capture) a6 (no text) or a7 (abroad, no family).
     assert [row.opening_id for row in rows] == [
         "lever:tools:a0",
         "lever:tools:a1",
@@ -195,7 +230,9 @@ def test_a_removed_opening_never_comes_back(tmp_path: Path) -> None:
         ("invented", 121, False, False),
     ],
 )
-def test_floors(tmp_path: Path, kind: str, count: int, passes: bool, target_met: bool) -> None:
+def test_floors(
+    tmp_path: Path, kind: corpus.Kind, count: int, passes: bool, target_met: bool
+) -> None:
     settings = frozen(tmp_path, count, kind)
     result = corpus.verify(settings)
     assert (result.problems == []) is passes, result.problems
@@ -226,6 +263,14 @@ def relocked(change: Callable[[Settings], None]) -> Callable[[Settings], None]:
     return apply
 
 
+def locked(**changes: object) -> Callable[[Settings], None]:
+    def apply(settings: Settings) -> None:
+        path = settings.frozen / "LOCK.json"
+        path.write_text(json.dumps({**json.loads(path.read_text("utf-8")), **changes}))
+
+    return apply
+
+
 @pytest.mark.parametrize(
     ("change", "expected"),
     [
@@ -239,6 +284,21 @@ def relocked(change: Callable[[Settings], None]) -> Callable[[Settings], None]:
         (relocked(edit(lambda row: row.update(opening_id="lever:company-0:99999"))), "order"),
         (relocked(edit(lambda row: row.update(content_hash=f"sha256:{1:064x}"))), "content_hash"),
         (relocked(edit(lambda row: row.update(published_at="2026-12-26"))), "after the capture"),
+        *(
+            (relocked(edit(lambda row, key=key, day=day: row.update({key: day}))), "day of the")  # type: ignore[misc]
+            for key in ("captured_at", "last_seen_live_at")
+            for day in ("2001-01-01", "2026-12-26", "2030-01-01")
+        ),
+        (relocked(edit(lambda row: row.update(company="Nobody"))), "not in boards.yaml"),
+        (relocked(edit(lambda row: row.update(synthetic=True))), "marked wrongly"),
+        (locked(n_openings=649), "LOCK.json says 649"),
+        (locked(target_met=False), "target_met"),
+        (
+            lambda s: s.data.joinpath("removals.jsonl").write_text(
+                json.dumps({"opening_id": opening(7).opening_id, "removed_at": DATE}) + "\n"
+            ),
+            "was removed and is back",
+        ),
     ],
 )
 def test_each_breach_is_found(
@@ -251,16 +311,14 @@ def test_each_breach_is_found(
 
 def test_a_company_above_8_percent_is_found(tmp_path: Path) -> None:
     for count, ok in ((52, True), (53, False)):  # 8% of 650 is 52
-        settings = Settings(tmp_path / str(count))
         rows = [opening(n, "Big" if n < count else f"C {n}") for n in range(650)]
-        corpus.write_corpus(settings, rows, "public", DATE)
+        settings = store(tmp_path / str(count), rows)
         assert (corpus.verify(settings).problems == []) is ok
 
 
 def test_an_empty_morning_is_found(tmp_path: Path) -> None:
     rows = [opening(n).model_copy(update={"published_at": "2026-12-23"}) for n in range(650)]
-    corpus.write_corpus(Settings(tmp_path), rows, "public", DATE)
-    problems = corpus.verify(Settings(tmp_path)).problems
+    problems = corpus.verify(store(tmp_path, rows)).problems
     assert len([p for p in problems if "no opening" in p]) == 2
 
 
@@ -286,7 +344,267 @@ def test_the_committed_corpus_passes() -> None:
 # --------------------------------------------------------------------------------------
 
 
+def lines(path: Path, *rows: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+
+
+class Boards:
+    """One Lever board with 12 postings, served over HTTP with an ETag."""
+
+    def __init__(self) -> None:
+        self.postings = [
+            {
+                "id": f"job-{n}",
+                "text": f"Engineer {n}",
+                "createdAt": 1797638400000,
+                "hostedUrl": f"https://example.invalid/lever:tools:job-{n}/x",
+                "categories": {"location": "Pune", "team": f"Team {n} only"},
+                "description": f"<p>Wholly invented duty number {n}.</p>",
+            }
+            for n in range(12)
+        ]
+
+    def get(self, settings: Settings) -> capture.PoliteGet:
+        def reply(request: httpx.Request) -> httpx.Response:
+            found = self.postings if request.url.params["skip"] == "0" else []
+            tag = f'"{len(found)}-{request.url.params["skip"]}"'
+            if request.headers.get("If-None-Match") == tag:
+                return httpx.Response(304)
+            return httpx.Response(200, json=found, headers={"ETag": tag})
+
+        client = httpx.Client(transport=httpx.MockTransport(reply))
+        removed = capture.removed_ids(settings)
+        http = settings.raw / "http"
+        return capture.PoliteGet(client, http, lambda: 0.0, lambda seconds: None, removed)
+
+
+def captured(root: Path) -> tuple[Settings, Boards]:
+    """Twelve invented openings read from one board by a real capture and then stored as a corpus.
+
+    Texts, structured fields, payloads, cached replies and the manifest are those that
+    `mr capture` writes, so the test sees every place where a posting is kept.
+    """
+    settings = Settings(root)
+    settings.data.mkdir(parents=True)
+    (settings.data / "boards.yaml").write_text("lever:\n  - {board: tools, company: Tools}\n")
+    boards = Boards()
+    snapshot = capture.capture(settings, DATE, boards.get(settings))
+    base = opening(0, kind="public").row() | {"board": "tools", "company": "Tools"}
+    rows = [
+        Opening.model_validate(
+            {**base, "opening_id": i, "content_hash": h, "url": f"https://example.invalid/{i}/x"}
+        )
+        for i, h in snapshot.polls[0].openings.items()
+    ]
+    corpus.write_corpus(settings, rows, "public", DATE)
+    return settings, boards
+
+
+def digest(name: str) -> str:
+    return "sha256:" + hashlib.sha256(name.encode()).hexdigest()
+
+
+def answer(posting: str, text: str, key: str, **more: str) -> dict[str, object]:
+    refs = {"posting": posting, "posting_text": text, "field_guide": digest("guide"), **more}
+    return {"key": key, "input_refs": refs}
+
+
+def plant(settings: Settings) -> tuple[Opening, Opening]:
+    """Everything later milestones write about two openings: one to go, and its neighbour."""
+    rows = {row.opening_id: row for row in corpus.read_openings(settings)}
+    gone, near = rows["lever:tools:job-1"], rows["lever:tools:job-10"]
+    both = [("gone", gone), ("near", near)]
+    fields = [
+        {"content_hash": o.content_hash, "name": "pay", "span": f"secret {name}"}
+        for name, o in both
+    ]
+    lines(settings.frozen / "fields.jsonl", *fields)
+    lines(settings.frozen / "reader_fields.jsonl", *({**f, "span": None} for f in fields))
+    lines(settings.frozen / "people.jsonl", {"person_id": "p0001", "text_hash": digest("person")})
+    corpus.lock_new_files(settings)
+
+    fixtures = settings.fixtures
+    lines(
+        fixtures / "read_posting" / "0.jsonl",
+        *(
+            answer(o.content_hash, digest(f"text-{name}"), digest(f"key-{name}"))
+            for name, o in both
+        ),
+    )
+    # The only answer about this person is about the opening that goes.
+    lines(
+        fixtures / "judge_fit" / "0.jsonl",
+        answer(gone.content_hash, digest("text-gone"), digest("key-judge"), person_text=digest("person"))
+        | {"input_refs": {"posting": gone.content_hash, "person_text": digest("person"),
+                          "posting_text": digest("text-gone"), "fit_policy": digest("policy")}},
+    )  # fmt: skip
+    lines(
+        fixtures / "posting_refs.jsonl",
+        *(
+            {"content_hash": o.content_hash, "posting_text": digest(f"text-{name}"),
+             "read_a": digest(f"a-{name}"), "read_b": None}
+            for name, o in both
+        ),
+    )  # fmt: skip
+    hashes = ["person", "policy", "guide", "text-gone", "a-gone", "text-near", "a-near"]
+    pack = {
+        "pack_id": "judge-0001",
+        "input_hashes": [gone.content_hash, near.content_hash, *map(digest, hashes)],
+    }
+    lines(fixtures / "packs_manifest.jsonl", pack)
+    lines(
+        settings.root / "evals" / "human" / "grades.jsonl",
+        {"opening_id": gone.opening_id, "grade": 2},
+        {"opening_id": near.opening_id, "grade": 1},
+    )
+    lines(
+        settings.data / "near_duplicates.jsonl",
+        {"opening_ids": [gone.opening_id, near.opening_id]},
+        {"opening_ids": [gone.opening_id, "lever:tools:job-2", "lever:tools:job-3"]},
+    )
+
+    text = {name: capture.raw_text(o.content_hash, settings) for name, o in both}
+    lines(
+        settings.work / "items" / "read_posting.jsonl",
+        *(
+            answer(o.content_hash, digest(f"text-{name}"), "")
+            | {"blocks": {"posting_text": text[name]}}
+            for name, o in both
+        ),
+    )
+    for number, (name, o) in enumerate(both, start=1):
+        item = answer(o.content_hash, digest(f"text-{name}"), digest(f"key-{name}"))
+        names = (
+            settings.packs / f"judge-000{number}.map.json",
+            settings.packs / f"judge-000{number}.json",
+        )
+        lines(names[0], {"items": {"i01": item}})
+        lines(names[1], {"items": [{"blocks": {"posting_text": text[name]}}]})
+        lines(settings.answers / f"judge-000{number}.json", {"answers": {"i01": text[name]}})
+        sheet_text = settings.work / "refcheck" / "texts" / f"0{number}.txt"
+        sheet_text.parent.mkdir(parents=True, exist_ok=True)
+        sheet_text.write_text(f"{text[name]}\nTitle: {o.title}\n")
+    sheet = "n,content_hash,quote,text_file\n" + "".join(
+        f'{n},{o.content_hash},"a, b",texts/0{n}.txt\n' for n, (_, o) in enumerate(both, start=1)
+    )
+    (settings.work / "refcheck" / "sheet.csv").write_text(sheet)
+    state = {
+        "imported": ["judge-0001"],
+        "rejected": {digest("key-gone"): ["x"], digest("key-near"): ["y"]},
+    }
+    settings.pack_state.write_text(json.dumps(state))
+    return gone, near
+
+
+def holds(settings: Settings, *traces: str) -> list[str]:
+    """Files under the root that hold one of the traces, in their name or their bytes."""
+    pattern = re.compile("|".join(rf"{re.escape(trace)}(?!\d)" for trace in traces).encode())
+    return [
+        str(path.relative_to(settings.root))
+        for path in sorted(settings.root.rglob("*"))
+        if path.is_file()
+        and (pattern.search(path.read_bytes()) or pattern.search(str(path).encode()))
+    ]
+
+
 def test_remove_leaves_no_trace_but_the_id(tmp_path: Path) -> None:
+    settings, boards = captured(tmp_path)
+    gone, near = plant(settings)
+    text = "invented duty number 1"
+    own_hash = gone.content_hash.removeprefix("sha256:")
+    traces = (
+        own_hash,
+        text,
+        "Team 1",
+        "job-1",
+        "secret gone",
+        digest("text-gone"),
+        digest("a-gone"),
+        digest("key-gone"),
+    )
+    before = holds(settings, *traces)
+    assert len(before) >= 20  # the test has something to find, in each of these
+    for part in ("raw/2026", "raw/http", "raw/text", "raw/structured", "manifest.json", "packs"):
+        assert any(part in path for path in before), part
+    people = (settings.frozen / "people.jsonl").read_bytes()
+
+    result = corpus.remove(settings, gone.opening_id, "2027-01-10")
+
+    assert holds(settings, *traces) == ["data/removals.jsonl"]
+    assert result.left_in == []
+    assert (settings.data / "removals.jsonl").read_text("utf-8") == (
+        '{"opening_id":"lever:tools:job-1","removed_at":"2027-01-10"}\n'
+    )
+    # The person, the guide and the neighbour are untouched.
+    assert (settings.frozen / "people.jsonl").read_bytes() == people
+    (manifest,) = (settings.fixtures / "packs_manifest.jsonl").read_text("utf-8").splitlines()
+    assert json.loads(manifest)["input_hashes"] == [
+        near.content_hash,
+        *map(digest, ("person", "policy", "guide", "text-near", "a-near")),
+    ]
+    kept = " ".join(holds(settings, near.content_hash.removeprefix("sha256:"), "number 10"))
+    for part in ("fields.jsonl", "reader_fields", "read_posting/0", "posting_refs", "raw/text",
+                 "raw/structured", "raw/2026", "items/", "packs/judge-0002.json",
+                 "judge-0002.map", "answers/judge-0002", "texts/02", "sheet.csv"):  # fmt: skip
+        assert part in kept, part
+    assert "a, b" in (settings.work / "refcheck" / "sheet.csv").read_text("utf-8")
+    state = json.loads(settings.pack_state.read_text("utf-8"))
+    assert state == {"imported": ["judge-0001"], "rejected": {digest("key-near"): ["y"]}}
+    assert corpus.read_near_duplicates(settings) == [["lever:tools:job-2", "lever:tools:job-3"]]
+    assert corpus.read_lock(settings).n_openings == 11
+    assert not any("LOCK" in problem for problem in corpus.verify(settings).problems)
+
+    # The board still lists it, and neither a new capture nor a refetch may bring it back.
+    hashes = {row.opening_id: row.content_hash for row in corpus.read_openings(settings)}
+    for date in (DATE, "2027-01-11"):
+        found = capture.refetch(settings, hashes, date, boards.get(settings))
+        assert len(found.matching) == 11
+    plain = capture.capture(settings, "2027-01-12", lambda url: boards.postings if url.endswith("skip=0") else [])  # fmt: skip
+    assert [(p.status, len(p.openings)) for p in plain.polls] == [("complete", 11)]
+    assert holds(settings, *traces) == ["data/removals.jsonl"]
+
+
+def test_remove_never_takes_a_person_with_it(tmp_path: Path) -> None:
+    """People stay even if their own file names the opening's hashes."""
+    settings, _ = captured(tmp_path)
+    gone, _ = plant(settings)
+    lines(settings.frozen / "people.jsonl", {"person_id": "p1", "x": gone.content_hash})
+    path = settings.frozen / "LOCK.json"
+    lock = json.loads(path.read_text("utf-8"))
+    lock["files"]["people.jsonl"] = corpus.file_hash(settings.frozen / "people.jsonl")
+    path.write_text(json.dumps(lock))
+    result = corpus.remove(settings, gone.opening_id, "2027-01-10")
+    assert result.left_in == ["data/frozen/people.jsonl"]  # said, not done
+
+
+def test_remove_drops_every_version_ever_captured(tmp_path: Path) -> None:
+    settings, boards = captured(tmp_path)
+    boards.postings[1]["description"] = "<p>Second version.</p>"
+    boards.postings.append({**boards.postings[0], "id": "job-99"})  # so that the ETag differs
+    capture.capture(settings, "2026-12-26", boards.get(settings))
+    assert holds(settings, "Second version")
+    corpus.remove(settings, "lever:tools:job-1", "2027-01-10")
+    assert holds(settings, "Second version", "duty number 1") == []
+
+
+@pytest.mark.parametrize("path", ["reports/report.json", "data/build/morning.sqlite"])
+def test_remove_names_what_must_be_made_again(tmp_path: Path, path: str) -> None:
+    settings, _ = captured(tmp_path)
+    gone, near = plant(settings)
+    file = tmp_path / path
+    file.parent.mkdir(parents=True)
+    if path.endswith(".sqlite"):
+        with contextlib.closing(sqlite3.connect(file)) as database:
+            database.execute("create table opening (opening_id text)")
+            database.executemany("insert into opening values (?)", [(gone.opening_id,), (near.opening_id,)])  # fmt: skip
+            database.commit()
+    else:
+        file.write_text(json.dumps({"shown": gone.url}))
+    assert corpus.remove(settings, gone.opening_id, "2027-01-10").left_in == [path]
+
+
+def test_a_full_corpus_still_verifies_after_a_removal(tmp_path: Path) -> None:
     settings = frozen(tmp_path, 650)
     gone, near = opening(7), opening(8)
     # An id that merely starts with the removed one must survive.
@@ -306,13 +624,17 @@ def test_remove_leaves_no_trace_but_the_id(tmp_path: Path) -> None:
     answers = [
         {
             "key": o.opening_id[-1],
-            "input_refs": {"posting": o.content_hash, "text": f"sha256:{n}", "guide": "sha256:3"},
+            "input_refs": {
+                "posting": o.content_hash,
+                "posting_text": digest(str(n)),
+                "field_guide": digest("3"),
+            },
         }
         for n, o in enumerate((gone, near), start=1)
     ]
     write(settings.fixtures / "read_posting" / "0.jsonl", *answers)
     pack = {"pack_id": "judge-0001", "input_hashes": [gone.content_hash, near.content_hash]}
-    pack["input_hashes"] += ["sha256:1", "sha256:2", "sha256:3"]  # type: ignore[operator]
+    pack["input_hashes"] += [digest("1"), digest("2"), digest("3")]  # type: ignore[operator]
     write(settings.fixtures / "packs_manifest.jsonl", pack)
     human = tmp_path / "evals" / "human" / "grades.jsonl"
     write(human, {"opening_id": gone.opening_id, "grade": 2}, {"opening_id": longer, "grade": 1})
@@ -337,7 +659,7 @@ def test_remove_leaves_no_trace_but_the_id(tmp_path: Path) -> None:
     assert not raw.exists()
     assert result.left_in == []
     (manifest,) = (settings.fixtures / "packs_manifest.jsonl").read_text("utf-8").splitlines()
-    assert json.loads(manifest)["input_hashes"] == [near.content_hash, "sha256:2", "sha256:3"]
+    assert json.loads(manifest)["input_hashes"] == [near.content_hash, digest("2"), digest("3")]
     assert "secret 8" in (settings.frozen / "fields.jsonl").read_text("utf-8")
     assert longer in human.read_text("utf-8")
     assert corpus.read_lock(settings).n_openings == 649
@@ -354,8 +676,7 @@ def test_remove_names_the_reports_that_must_be_rebuilt(tmp_path: Path) -> None:
 
 def test_a_removal_never_breaks_a_floor_or_cap_that_held(tmp_path: Path) -> None:
     rows = [opening(n, "Big" if n < 52 else f"C {n}") for n in range(650)]
-    corpus.write_corpus(Settings(tmp_path / "public"), rows, "public", DATE)
-    for settings in (Settings(tmp_path / "public"), frozen(tmp_path / "own", 120, "invented")):
+    for settings in (store(tmp_path / "public", rows), frozen(tmp_path / "own", 120, "invented")):
         corpus.remove(settings, corpus.read_openings(settings)[-1].opening_id, "2027-01-10")
         assert corpus.verify(settings).problems == []
 
@@ -367,3 +688,45 @@ def test_remove_refuses_an_unknown_id_and_an_edited_corpus(tmp_path: Path) -> No
     edit(lambda row: row.update(title="Other"))(settings)
     with pytest.raises(ValueError, match="does not match"):
         corpus.remove(settings, opening(7).opening_id, "2027-01-10")
+
+
+# --------------------------------------------------------------------------------------
+# Near-duplicates
+# --------------------------------------------------------------------------------------
+
+
+def test_near_duplicates_share_company_title_and_words(tmp_path: Path) -> None:
+    long = " ".join(f"word{n}" for n in range(100))
+    texts = {0: long, 1: long + " more", 2: long.replace("word1", "other"), 3: long, 4: long}
+    rows = [
+        opening(n, "Other" if n == 3 else "Same").model_copy(
+            update={"title": "Cook" if n == 4 else "Engineer"}
+        )
+        for n in texts
+    ]
+    settings = store(tmp_path, rows)
+    with pytest.raises(ValueError, match="no raw text"):
+        corpus.near_duplicates(settings)
+    for row, text in zip(rows, texts.values(), strict=True):
+        path, _ = capture.raw_paths(settings, row.content_hash)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    # Number 2 changes eleven of a hundred words, 3 is another company and 4 another title.
+    groups = [[rows[0].opening_id, rows[1].opening_id]]
+    assert corpus.near_duplicates(settings) == groups
+    corpus.write_near_duplicates(settings, groups)
+    assert corpus.read_near_duplicates(settings) == groups
+
+
+def test_the_committed_groups_name_frozen_openings() -> None:
+    settings = Settings(ROOT)
+    ids = {row.opening_id for row in corpus.read_openings(settings)}
+    groups = corpus.read_near_duplicates(settings)
+    named = [opening_id for group in groups for opening_id in group]
+    assert groups and len(named) == len(set(named)) and set(named) <= ids
+    assert all(len(group) > 1 for group in groups)
+    if all(
+        capture.raw_paths(settings, r.content_hash)[0].exists()
+        for r in corpus.read_openings(settings)
+    ):
+        assert corpus.near_duplicates(settings) == groups
