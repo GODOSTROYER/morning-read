@@ -16,11 +16,19 @@ from typing import Any, Final, Self
 
 import yaml
 
-from morning_read.schemas import MAX_SPAN_CHARS, MAX_SPAN_WORDS, Place, QuoteRef, Turn
+from morning_read.schemas import (
+    MAX_SPAN_CHARS,
+    MAX_SPAN_WORDS,
+    Place,
+    QuoteRef,
+    RoleFamily,
+    Turn,
+)
 
 __all__ = [
     "Cities",
     "PlaceMention",
+    "TitleFamilies",
     "canonical_text",
     "find_quote",
     "load_colleges",
@@ -221,3 +229,33 @@ class Cities:
 
 def _plain(name: str) -> str:
     return " ".join(unicodedata.normalize("NFC", name).split()).casefold()
+
+
+# --------------------------------------------------------------------------------------
+# Titles
+# --------------------------------------------------------------------------------------
+
+
+class TitleFamilies:
+    """The role family of a job title, by the ordered rules in `data/title_families.yaml`."""
+
+    def __init__(self, rules: Sequence[Mapping[str, Any]]) -> None:
+        self._rules: list[tuple[RoleFamily, tuple[str, ...]]] = [
+            (rule["family"], tuple(_spaced(phrase) for phrase in rule["phrases"])) for rule in rules
+        ]
+
+    @classmethod
+    def load(cls, path: Path) -> Self:
+        return cls(yaml.safe_load(path.read_text("utf-8")))
+
+    def family(self, title: str) -> RoleFamily:
+        words = _spaced(title)
+        for family, phrases in self._rules:
+            if any(phrase in words for phrase in phrases):
+                return family
+        return "other"
+
+
+def _spaced(text: str) -> str:
+    """Words between single spaces, so that a phrase can only match whole words."""
+    return f" {' '.join(_words(text))} "
