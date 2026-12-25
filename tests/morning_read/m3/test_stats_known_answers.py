@@ -160,6 +160,13 @@ def test_nested_bootstrap_pairs_the_calibration_people() -> None:
     )
     assert len(np.unique(one.effects["d"].draws)) > 10
     assert not np.array_equal(one.effects["d"].draws, two.effects["d"].draws)
+    # The same with everyone alike, so that only the calibration draw can differ.
+    alike = np.tile(np.arange(grid, dtype=float), (30, 1))
+    first, second = (
+        stats.nested_bootstrap(losses, 0 * losses, {"d": (alike, alike)}, 0.10, 400, seed=seed)
+        for seed in (1, 2)
+    )
+    assert not np.array_equal(first.effects["d"].draws, second.effects["d"].draws)
 
 
 def test_nested_bootstrap_with_a_fixed_threshold_is_bootstrap_a() -> None:
