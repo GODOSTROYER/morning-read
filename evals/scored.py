@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from typing import Final
 
@@ -34,6 +34,20 @@ class Scored:
     cutoff: float
     """The similarity cut-off, chosen on calibration people."""
     policy: str = NEW
+    readings: tuple[replay.Version, ...] = ()
+    """The effects for each way to read uncertain labels: those of the verdict, or, when too few
+    changed jobs have a label for one, the same ways worked out for display alone."""
+
+    @property
+    def cautious(self) -> replay.Version:
+        """The reading that is worst for the new policy. A changed job is either bad or good, so
+        the most added bad jobs and the fewest added good ones come from the same reading."""
+        return max(self.readings, key=lambda version: version.d_bad.estimate)
+
+    @property
+    def worst_mornings(self) -> replay.Version:
+        """The reading with the most bad mornings under the new policy."""
+        return max(self.readings, key=lambda version: version.bad_morning_new.estimate)
 
 
 @dataclass(frozen=True)
@@ -93,7 +107,34 @@ def compared(
             m.bad_morning_rate(calibration, bad),
         ),
         policy,
+        _all_readings(world, old, new, ids, source, draws, found),
     )  # fmt: skip
+
+
+def _all_readings(
+    world: World, old: engine.Run, new: engine.Run, ids: tuple[str, ...], source: LabelSource,
+    draws: Draws, found: replay.Comparison,
+) -> tuple[replay.Version, ...]:  # fmt: skip
+    """The versions of `found`. Below the floor for label coverage these all count a missing label
+    as bad, also for a removed job, so there the worst and the best case are worked out here from
+    label tables with the gaps filled in. No verdict comes from them."""
+    if found.label_coverage >= world.rule["label_coverage_floor"] or missing(found):
+        return found.versions
+    table = world.labels[source]
+    added = (new.first_sent >= 0) & (old.first_sent < 0)
+    gap = (table == replay.UNLABELLED) & (added | ((old.first_sent >= 0) & (new.first_sent < 0)))
+    made = []
+    for cannot_tell, unclear in (("bad", replay.BAD), ("good", replay.GOOD)):
+        for unlabelled in ("worst", "best"):
+            read = np.where(table == replay.CANNOT_TELL, unclear, table)
+            read[gap] = np.where(added == (unlabelled == "worst"), replay.BAD, replay.GOOD)[gap]
+            filled = pipeline.compare_runs(
+                world.with_labels(source, read.astype(np.int8)), old, new, people=ids,
+                label_source=source, verdict=False, seed=draws.seed, draws=draws.fixed,
+            )  # fmt: skip
+            [version] = filled.versions
+            made.append(replace(version, cannot_tell=cannot_tell, unlabelled=unlabelled))
+    return tuple(made)
 
 
 def bad_table(world: World, source: str) -> replay.Bools:

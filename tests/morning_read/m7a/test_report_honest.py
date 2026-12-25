@@ -148,14 +148,18 @@ Answers = dict[made.Pair, JudgeGradeStored | None]
 Chosen = Callable[[replay.Change], bool]
 
 
+HOLDS: Final = "pay-unstated-holds"
+"""A policy that takes jobs away. The primary change removes none in the invented world."""
+
+
 @cache
-def certain() -> Scored:
-    return scored(made.slate_answers(0.0, 0.0))
+def certain(policy: str = NEW) -> Scored:
+    return scored(made.slate_answers(0.0, 0.0), policy)
 
 
-def scored(answers: Any) -> Scored:
+def scored(answers: Any, policy: str = NEW) -> Scored:
     w = judged_world(answers)
-    return compared(w, w.ids("evaluate"), "full", DRAWS)
+    return compared(w, w.ids("evaluate"), "full", DRAWS, policy)
 
 
 def judged_world(answers: Any) -> Any:
@@ -167,15 +171,15 @@ def answered(changed: Iterable[replay.Change], answer: JudgeGradeStored | None) 
     return {**made.slate_answers(0.0, 0.0), **dict.fromkeys(pairs, answer)}
 
 
-def judged_changes(chosen: Chosen) -> list[replay.Change]:
+def judged_changes(chosen: Chosen, policy: str = NEW) -> list[replay.Change]:
     """Changed jobs that the judge decides. Evaluation grades move no threshold."""
     known = made.slate_answers(0.0, 0.0)
-    return [c for c in certain().found.changes
+    return [c for c in certain(policy).found.changes
             if chosen(c) and (c.person_id, c.opening_id) in known]  # fmt: skip
 
 
-def rows_of(answers: Answers) -> tuple[Scored, dict[str, MetricRow]]:
-    found = scored(answers)
+def rows_of(answers: Answers, policy: str = NEW) -> tuple[Scored, dict[str, MetricRow]]:
+    found = scored(answers, policy)
     return found, by_id(effects.effect_rows(judged_world(answers), found, DRAWS))
 
 
@@ -197,18 +201,18 @@ def range_by_hand(found: Scored, name: str) -> tuple[float, float]:
 
 
 def test_a_removed_job_that_nobody_could_judge_earns_the_new_rule_nothing() -> None:
-    removed = judged_changes(lambda c: not c.added)
-    assert removed, "the invented change removes no judged job"
-    found, rows = rows_of(answered(removed, made.grade(None)))
+    removed = judged_changes(lambda c: not c.added, HOLDS)
+    assert len(removed) >= 5
+    found, rows = rows_of(answered(removed, made.grade(None)), HOLDS)
     assert {c.label for c in found.found.changes if not c.added} >= {"cannot_tell"}
     (_, bad), (good, _) = (range_by_hand(found, name) for name in ("d_bad", "d_good"))
     assert bad > range_by_hand(found, "d_bad")[0], "the readings do not differ"
-    assert rows[f"d_bad:{NEW}"].value == pytest.approx(bad)
-    assert rows[f"d_good:{NEW}"].value == pytest.approx(good)
+    assert rows[f"d_bad:{HOLDS}"].value == pytest.approx(bad)
+    assert rows[f"d_good:{HOLDS}"].value == pytest.approx(good)
     for name in ("d_bad", "d_good"):
         low, high = range_by_hand(found, name)
-        assert f"from {low:+.3f} to {high:+.3f}" in str(rows[f"{name}:{NEW}"].reason)
-        assert "worst for the new policy" in str(rows[f"{name}:{NEW}"].reason)
+        assert f"from {low:+.3f} to {high:+.3f}" in str(rows[f"{name}:{HOLDS}"].reason)
+        assert "worst for the new policy" in str(rows[f"{name}:{HOLDS}"].reason)
 
 
 def test_an_added_job_that_nobody_could_judge_counts_as_bad() -> None:
@@ -235,19 +239,26 @@ def test_with_few_labels_the_row_still_shows_both_extremes() -> None:
     assert rows[f"bad_morning_new:{NEW}"].value == pytest.approx(m.bad_morning_rate(sends, bad))
 
 
-def test_the_ranges_people_and_groups_use_the_reading_that_is_shown() -> None:
-    answers = answered(judged_changes(lambda c: not c.added), made.grade(None))
-    found, rows = rows_of(answers)
-    record = effects.comparison_record(judged_world(answers), found, rows.values())
+@pytest.mark.parametrize("policy", [NEW, HOLDS])
+def test_the_ranges_people_and_groups_use_the_reading_that_is_shown(policy: str) -> None:
+    answers = answered(judged_changes(lambda c: True, policy), made.grade(None))
+    found, rows = rows_of(answers, policy)
+    label = None
+    if policy != NEW:
+        inputs = {policy: found.found.secondary_inputs()}
+        label = stats.secondary_results(world().rule, inputs)[policy]
+    record = effects.comparison_record(judged_world(answers), found, rows.values(), label)
     n = len(found.ids)
-    for name in ("d_bad", "d_good"):
-        shown = rows[f"{name}:{NEW}"].value
+    for name, worst in (("d_bad", 1), ("d_good", 0)):
+        shown = rows[f"{name}:{policy}"].value
+        assert shown == pytest.approx(range_by_hand(found, name)[worst])
         assert shown == pytest.approx(sum(getattr(p, name) for p in record.people) / n)
-        groups = [rows[f"by_appetite.{a}.{name}:{NEW}"] for a in effects.APPETITES]
-        assert shown == pytest.approx(sum((g.value or 0) * (g.n or 0) for g in groups) / n)
         for left_out in ("company", "morning"):
-            row = rows[f"{name}.without_one_{left_out}:{NEW}"]
+            row = rows[f"{name}.without_one_{left_out}:{policy}"]
             assert row.value == shown
+        if policy == NEW:
+            groups = [rows[f"by_appetite.{a}.{name}:{NEW}"] for a in effects.APPETITES]
+            assert shown == pytest.approx(sum((g.value or 0) * (g.n or 0) for g in groups) / n)
 
 
 def test_certain_labels_need_no_words_about_readings() -> None:
@@ -364,7 +375,7 @@ def test_a_job_that_was_never_judged_is_certainly_bad_in_the_corrected_range(
     one = compared(w, w.ids("evaluate"), "full", DRAWS)
     sends = m.of_run(one.old).only(w.scene.panel.indices(one.ids))
     label = w.labels["full"][w.scene.panel.indices(one.ids)]
-    person, morning, _ = np.nonzero(sends.sent)
+    person, _, _ = np.nonzero(sends.sent)
     sent = label[person, sends.openings[sends.sent]]
     assert (sent == replay.UNLABELLED).sum() >= 5
     plain = sends.of(w.plainly_bad[w.scene.panel.indices(one.ids)])[sends.sent]
