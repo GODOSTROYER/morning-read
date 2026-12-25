@@ -152,6 +152,17 @@ def test_the_simulations_are_checked_with_the_hash_that_wrote_them() -> None:
     }
 
 
+def test_a_stale_selftest_is_caught_by_the_rule_that_evals_keeps(tmp_path: Path) -> None:
+    """`reports/wide.json` and `reports/selftest.json` carry a hash too. Without them, no complaint."""
+    (tmp_path / "reports").mkdir()
+    assert "0 files" in verify.check_simulations(tmp_path, {})
+    made_from = {"input_hashes": {"policies/base.yaml": "sha256:bb"}}  # not there any more
+    path = tmp_path / "reports" / "wide.json"
+    path.write_text(json.dumps({"scored": made_from}), "utf-8")
+    with pytest.raises(verify.Failed, match=r"reports/wide\.json was not made from"):
+        verify.check_simulations(tmp_path, {})
+
+
 def report_project(root: Path, recipe: str) -> Path:
     (root / "reports").mkdir()
     (root / "reports" / "report.json").write_text("one\n", "utf-8", newline="\n")

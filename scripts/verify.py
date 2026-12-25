@@ -27,6 +27,7 @@ from functools import partial
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))  # for `evals`, which is imported only by the step that needs it
 TESTS = Path("tests") / "morning_read"
 SCANS = ("lint", "types", "check-license", "check-claims")
 REPORTS = ("reports/report.json", "reports/report.md", "docs/RESULTS.md")
@@ -113,8 +114,6 @@ def check_milestones(root: Path) -> str:
 
 def simulation_hashes(root: Path) -> dict[str, str]:
     """The files `make sim` writes, each with the hash of the inputs as they stand."""
-    if str(root) not in sys.path:
-        sys.path.insert(0, str(root))
     from evals import simulate
 
     found = {"reports/sim.json": simulate.input_hash(simulate.Settings())}
@@ -126,8 +125,11 @@ def simulation_hashes(root: Path) -> dict[str, str]:
 
 
 def check_simulations(root: Path, wanted: Mapping[str, str]) -> str:
-    """Compares hashes only. The simulations themselves run in `make sim`."""
-    problems = []
+    """Compares hashes only. The simulations themselves run in `make sim`. The wide panel and the
+    self-test have a rule of their own, which says nothing while they do not exist."""
+    from evals import inputs
+
+    problems = inputs.stale(root)
     for name, digest in sorted(wanted.items()):
         path = root / name
         if not path.is_file():
