@@ -6,7 +6,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from morning_read.mornings import mornings, pools
+from morning_read.mornings import KNOWN_BIAS, mornings, pools
 from morning_read.schemas import Opening
 
 
@@ -46,3 +46,7 @@ def test_a_pool_holds_what_was_published_by_that_morning() -> None:
     rows = [opening("c", "2026-12-23"), opening("a", "2026-01-01"), opening("b", "2026-12-25")]
     a, b, c = (f"invented:tools:{name}" for name in "abc")
     assert pools(rows, "2026-12-25") == {1: (a,), 2: (a,), 3: (a, c), 4: (a, c), 5: (a, b, c)}
+
+
+def test_the_printed_bias_says_that_days_are_utc() -> None:
+    assert len(KNOWN_BIAS) == 4 and any("UTC" in line for line in KNOWN_BIAS)

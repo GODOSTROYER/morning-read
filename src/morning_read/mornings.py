@@ -1,15 +1,21 @@
-"""The five reconstructed mornings and what was open on each (docs/DATA.md section 4).
-
-Known bias, printed on the page: openings that closed before the capture are missing, Ashby
-dates are the last publish, and this is a backlog worked through, not a steady daily flow.
-"""
+"""The five reconstructed mornings and what was open on each (docs/DATA.md section 4)."""
 
 from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Iterable
+from typing import Final
 
 from morning_read.schemas import Opening
+
+KNOWN_BIAS: Final = (
+    "Openings that closed before the capture are missing.",
+    "Dates from Ashby are the last publish, not the first.",
+    "This is a backlog being worked through, not a steady daily flow.",
+    "Days are counted in UTC, so a job posted before 5:30 in the morning in India counts for "
+    "the day before.",
+)
+"""To be printed wherever reconstructed mornings are shown."""
 
 
 def mornings(capture_date: str) -> tuple[str, ...]:
