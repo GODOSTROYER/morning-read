@@ -652,7 +652,15 @@ class _Judgement(Record):
 class JudgeGrade(_Judgement):
     """One posting's grade, as it appears under its item id in an answer file."""
 
-    quote: Text | None
+    # The locked prompt gives no minimum, so the pack says it here, in its answer schema.
+    quote: Annotated[
+        Text | None,
+        Field(
+            description="At least three consecutive whole words, exactly as they appear in the "
+            "posting, and at most 25. When the deciding phrase is shorter than three words, "
+            "extend the quote to the neighbouring words on the same line."
+        ),
+    ]
 
     @model_validator(mode="after")
     def _quote(self) -> Self:

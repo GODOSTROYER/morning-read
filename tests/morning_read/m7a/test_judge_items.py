@@ -67,6 +67,17 @@ def test_only_the_three_blocks_go_out() -> None:
         assert (item.group, item.replicate) == (one.group, one.replicate)
 
 
+def test_a_pack_states_the_shortest_quote_that_import_takes(config: Settings) -> None:
+    words = {1: "one", 2: "two", 3: "three", 4: "four"}
+    least = words[TASKS["judge_fit"].quote_words]
+    [pack_id] = packs.export(config, "judge_fit", run(slate(1, 1, 1, size=3)).items, "judge_fit@1")
+    pack = json.loads((config.packs / f"{pack_id}.json").read_text("utf-8"))
+    rule = pack["answer_schema"]["properties"]["quote"]["description"]
+    assert f"at least {least} consecutive whole words" in rule.lower()
+    assert f"shorter than {least} words" in rule and "at most 25" in rule
+    assert "neighbouring words on the same line" in rule
+
+
 def test_groups_fill_in_order_and_the_last_ones_are_cut() -> None:
     work = run(FULL)
     assert len(work.asked) == judge_items.CAP == 4000
