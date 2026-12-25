@@ -274,7 +274,12 @@ def run_slates(
 
 
 def _checked(scene: Scene, policy: Policy, transforms: Transforms) -> dict[CheckName, Codes]:
-    codes = scene.check_codes(policy)
+    return _hooked(scene, scene.check_codes(policy), transforms)
+
+
+def _hooked(
+    scene: Scene, codes: dict[CheckName, Codes], transforms: Transforms
+) -> dict[CheckName, Codes]:
     if transforms.checks is None:
         return codes
     people = tuple(view.person_id for view in scene.panel.views)
@@ -678,6 +683,22 @@ class _Waiting:
         ]
         return tuple(alone) or pending
 
+    def _codes(self, one: Scene, view: int) -> dict[CheckName, Codes]:
+        """The checks of one view under one reading.
+
+        A checks hook is written for the run's own people. So it gets the tables of all of them,
+        as in the run, with this one view settled, and only that view is read back.
+        """
+        settled = one.check_codes(self._slates.policy)
+        if self._transforms.checks is None:
+            return settled
+        everyone = self._slates.scene
+        tables = {n: t.copy() for n, t in everyone.check_codes(self._slates.policy).items()}
+        for name, table in tables.items():
+            table[view] = settled[name][0]
+        changed = _hooked(everyone, tables, self._transforms)
+        return {name: table[view : view + 1] for name, table in changed.items()}
+
     def _list(self, person: int, morning: int, view: int, reading: int) -> set[int]:
         """The jobs allowed under one reading. What was slated on earlier mornings, or went to as
         many people as allowed, stays out: an answer today does not undo it."""
@@ -688,7 +709,7 @@ class _Waiting:
             alone = View(person_id, (state,), hash_json(state.content()))
             days = len(slates.scene.corpus.dates)
             one = slates.scene.with_panel(make_panel({person_id: [alone] * days}))
-            codes = _checked(one, slates.policy, self._transforms)
+            codes = self._codes(one, view)
             self._settled[view, reading] = one, _pairs(one, slates.policy, codes)
         one, pairs = self._settled[view, reading]
         stage = slates.stage[person, morning]

@@ -753,3 +753,28 @@ def test_a_better_job_from_the_same_company_leaves_no_place_either() -> None:
     run = week(rows, person_events("p0001", ME))
     assert run.sent[0, 0].sum() == 1
     assert (run.ask_row[0] >= 0).tolist() == [False, True, False, False, False]
+
+
+def test_a_checks_hook_always_gets_the_people_of_the_run() -> None:
+    """Also when the engine works out what a morning would be if a change were settled."""
+    job = JOB | {"pay": PENDING_PAY, "employment_type": "full_time"}
+    people = {"p0001": with_floor(), "p0002": person_events("p0002", ME)}
+    scene = Scene(build_corpus([(opening(0, "C", "Engineer"), job)]), panel(people))
+    seen: list[tuple[Any, Any]] = []
+
+    def plain(given: engine.ChecksSeen) -> Any:
+        seen.append((given.person_ids, given.codes["pay"].shape))
+        return given.codes
+
+    def no_floor(given: engine.ChecksSeen) -> Any:
+        return {**given.codes, "pay": np.zeros_like(given.codes["pay"])}
+
+    def asked(hook: Any) -> list[bool]:
+        run = engine.run(
+            scene, BASE, MODEL, 1.0, seed=1, transforms=engine.Transforms("x", checks=hook)
+        )
+        return [run.change_question("p0001", m) is not None for m in range(1, 6)]
+
+    assert asked(plain) == asked(None) == [True, False, False, False, False]
+    assert len(seen) > 1 and set(seen) == {(("p0001", "p0002"), (2, 1))}
+    assert not any(asked(no_floor))  # the floor plays no part, so its change is not asked about
