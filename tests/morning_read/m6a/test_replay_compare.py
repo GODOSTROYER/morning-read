@@ -20,15 +20,20 @@ from morning_read.world import Scene
 
 from ._engine_world import (
     BASE,
+    DAYS,
     ROOT,
     STRETCH,
     build_corpus,
     changed,
     made_up_labels,
     model,
+    opening,
     panel,
+    person_events,
+    place,
     random_people,
     random_rows,
+    years,
 )
 
 RULE: dict[str, Any] = yaml.safe_load((ROOT / "evals" / "verdict_rule.yaml").read_text("utf-8"))
@@ -330,3 +335,32 @@ def test_a_verdict_needs_a_count_of_rule_breaks() -> None:
     assert found.rule_breaks is None
     with pytest.raises(ValueError, match="rule_breaks"):
         found.secondary_inputs()
+
+
+def test_each_change_names_the_morning_its_job_was_sent() -> None:
+    old, new = runs()
+    corpus, people = scene().corpus, scene().panel.index_of
+    result = compare(old, new, made_up_labels(scene()))
+    seen = set()
+    for change in result.changes:
+        run, p = new if change.added else old, people[change.person_id]
+        sent = run.slates.openings[p] == corpus.index_of[change.opening_id]
+        mornings = [m for m in range(1, 6) if (sent & run.sent[p])[m - 1].any()]
+        assert change.morning == mornings[0]
+        seen.add((change.added, change.morning))
+    assert all(max(m for a, m in seen if a == added) > 1 for added in (True, False))
+
+
+def test_the_morning_of_a_change_by_hand() -> None:
+    """One job, published on Wednesday. The new rule sends it that day, the old one never."""
+    job = {"experience_years": years(3.5), "location": place("Pune")}
+    world = Scene(
+        build_corpus([(opening(0, "Acme", "Engineer", DAYS[2]), job)]),
+        panel({"p0001": person_events("p0001", {"years_experience": 3.0})}),
+    )
+    old, new = (engine.run(world, p, MODEL, 1.0, seed=1) for p in (BASE, STRETCH))
+    labels = np.zeros((1, 1), dtype=np.int8)
+    [change] = compare(old, new, labels).changes
+    assert (change.added, change.morning) == (True, 3)
+    [change] = compare(new, old, labels).changes
+    assert (change.added, change.morning) == (False, 3)

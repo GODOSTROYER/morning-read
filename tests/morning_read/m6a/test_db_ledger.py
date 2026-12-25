@@ -9,10 +9,14 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 import sqlalchemy as sa
 
 from morning_read import build_db, db, engine, reasons
+from morning_read.hashing import hash_json
+from morning_read.prefs.state import current_state
+from morning_read.risk import FEATURES
 from morning_read.schemas import CANARIES, DecisionEvent, ReaderField
 from morning_read.world import Scene
 
@@ -31,6 +35,7 @@ from ._engine_world import (
     random_people,
     random_rows,
     small_scene,
+    years,
 )
 
 SCENE = small_scene()
@@ -284,3 +289,42 @@ def test_a_change_to_a_name_table_gives_another_run_id(tmp_path: Path, name: str
     with (tmp_path / name).open("a", encoding="utf-8") as file:
         file.write("\n# changed\n")
     assert input_hash() != before
+
+
+def test_the_stored_values_are_those_of_the_run() -> None:
+    """The five values a reader follows from a decision back to what it was made of."""
+    result, given = make()
+    corpus, people, events = SCENE.corpus, SCENE.panel, random_people(1, 12)
+    reasons_seen = set()
+    for e in given.events:
+        p, m, o = people.index_of[e.person_id], e.morning - 1, corpus.index_of[e.opening_id]
+        rows = result.slates.mornings[m]
+        [row] = np.flatnonzero((rows.person == p) & (rows.opening == o))
+        assert e.risk == rows.risk[row]
+        if e.slate_position:
+            assert e.risk == result.slates.risks[p, m, e.slate_position - 1]
+        assert e.lambda_ == result.lam == 0.35
+        assert e.content_hash == corpus.openings[o].content_hash
+        state = current_state(events[e.person_id], e.person_id, DAYS[m])
+        assert e.pref_state_hash == hash_json(state.content())
+        assert e.stage == engine.STAGES[result.stage[p, m, o]]
+        if e.action == "ASK":
+            [open_check] = [n for n, c in e.checks.items() if c.result == "unknown"]
+            assert e.reason_code in (f"ask:{open_check}", f"ask_change:{open_check}")
+        else:
+            expected = {"sent": "fits", "gate_hold": "risk_above_limit"}.get(e.stage, e.stage)
+            assert e.reason_code == expected
+        reasons_seen.add(e.reason_code.partition(":")[0])
+    assert reasons_seen >= {"fits", "risk_above_limit", "ask", "below_slate", "company_limit"}
+
+
+def test_a_reason_and_a_risk_worked_out_by_hand() -> None:
+    """Risk is 1 / (1 + e^-0.2) with every weight at zero: 0.549833997312."""
+    flat = model(**dict.fromkeys(FEATURES, 0.0))
+    me = person_events("p0001", {"years_experience": 3.0})
+    rows = [(opening(0, "Acme", "Engineer"), {"experience_years": years(2)})]
+    scene = Scene(build_corpus(rows), panel({"p0001": me}))
+    for lam, reason in ((0.55, "fits"), (0.54, "risk_above_limit")):
+        run = engine.run(scene, BASE, flat, lam, seed=1)
+        first = engine.ledger(run, "code", lambda e: None).events[0]
+        assert (first.reason_code, first.risk, first.lambda_) == (reason, 0.549833997312, lam)
