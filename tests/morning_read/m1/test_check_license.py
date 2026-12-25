@@ -315,7 +315,7 @@ KEYS = {
     "a Google key": ("AIza", "aB3d_" * 7),
     "a Slack token": ("xoxb-", "1234567890-abc"),
     "a Hugging Face token": ("hf_", "aBcD" * 9),
-    "a signed web token": ("eyJ", "hbGciOiJI.eyJzdWIiOiIxMjM0NTY3.c2lnbmF0dXJl"),
+    "a signed web token": ("eyJ", "hbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3.c2lnbmF0dXJl"),
     "a private key": ("-----BEGIN ", "RSA PRIVATE KEY-----"),
     "a password in an address": ("postgres:", "//me:hunter22@db.example/x"),
     "a value assigned to a key, token or password": ("API_KEY = ", '"' + "aB3d" * 7 + '"'),

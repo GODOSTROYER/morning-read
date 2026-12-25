@@ -157,7 +157,8 @@ as the audit's; they were removed. No code, test or result depended on the first
 - **2026-12-25. Pack numbers can repeat after a lost disk.** The next number follows the highest
   in the manifest, `work/packs` and `work/pack_state.json`. A pack that was exported and never
   imported is in none of them once `work/` is lost, so its number is given out again. No answer
-  was stored under it. Exports and imports take a lock and wait for each other (not on Windows).
+  was stored under it. Exports and imports take a lock and wait for
+  each other, on Windows too (`msvcrt` there, `fcntl` elsewhere).
 - **2026-12-25. `mr packs` does not ask for `MR_MODEL_MODE=record`.** ARCHITECTURE section 5 says
   that only `mr packs` uses that mode, and nothing else writes packs or fixtures, so running the
   command is the choice. `make_client` refuses `record`.
@@ -180,6 +181,32 @@ as the audit's; they were removed. No code, test or result depended on the first
   raises exactly that finding and holds only that line under a text key, and that the same
   finding on any other version still fails. From now on the scan is run after staging and its
   exit code is checked directly.
+- **2026-12-25. Audit of the pack files.** (a) `mr packs import --close PACK_ID` closes a pack whose
+  agent is done but whose answer file is broken or missing. Its items count one try and go back
+  out. A readable file is imported as always. (b) A name given twice in an answer file, or an item
+  the pack does not hold, refuses the whole file, because other answers may be misplaced too.
+  (c) A skill read from a posting has at most four words and repeats no six words of the posting.
+  No stored skill has more than four words. (d) Judge packs are numbered in a seeded random order
+  after the cap. Before, the planted packs always had the lowest numbers. No judge pack was out,
+  other tasks are numbered as before, and a test reads the manifest's history to hold every id.
+- **2026-12-25. Shortest quotes (owner's decision, DATA section 7).** Import refuses a judge's quote
+  of fewer than three whole words and any other quote without one. "Whole word" is the rule of
+  `find_quote`; a letter of a script without spaces counts as a word. `mr packs short-quotes` counts
+  stored answers that would fail today: none of 2,513. The locked judge prompt states no minimum.
+- **2026-12-25. Live answers keep their effort.** A row under `work/live/` has an `effort` key that
+  recorded rows do not have. It is reused only for the same model and effort; a replaced row moves
+  to `work/live/replaced.jsonl`. A failure row holds usage, model and effort. The fixture example in
+  DATA section 7 leaves the `fit_policy` hash out of `input_refs`; the code requires it.
+- **2026-12-25. What a stored row proves.** Its key is recomputed from the version and role in the
+  row, so old rows stay readable after a version change. A subagent's row may claim no token usage
+  and no model of another family. An edited `response` is not detected; only git shows it.
+- **2026-12-25. Long texts and keys in the licence scan.** A text over 400 characters in `data/`,
+  `fixtures/`, `reports/` or `tests/` needs a line in `LONG_TEXT`, which names file, key and a
+  length; a test pins the list. Docstrings of tests may have 800. Shorter pieces under unknown keys,
+  comments and commit messages stay unseen, as the script's docstring says. No old file version
+  had to be cleared for the new rules.
+- **2026-12-25. The claims check reads clauses.** A denial counts only in the same clause and at most
+  five words before the claim. It still knows phrases and no meaning, so a person must read too.
 
 ## M3
 
