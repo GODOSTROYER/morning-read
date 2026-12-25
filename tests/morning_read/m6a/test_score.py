@@ -1,6 +1,8 @@
 """Code labels (EVAL_PLAN 2.1 and the check rulebook), one pair at a time and in bulk."""
 
+import json
 import time
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -29,7 +31,8 @@ from .test_reference_checks import (
 
 ROOT = load_settings().root
 RULES = score.Rules.load(ROOT / "data")
-SKILLS = ["python", "sql", "go", "docker", "kafka", "linux", "git", "redis", "java", "rust"]
+OUTSIDE = [f"invented skill {letter}" for letter in "abcdefgh"]
+SKILLS = ["python", "sql", "go", "docker", "kafka", "linux", "git", "redis", "java", "react"]
 
 
 def card(**changes: Any) -> SealedCard:
@@ -143,13 +146,42 @@ def test_experience(
         (SKILLS[:2], ["excel"], False),  # fewer than 3 listed
         (["postgres", "k8s", "reactjs"], ["postgresql"], False),
         (["postgresql", "k8s", "reactjs"], ["postgres"], False),
-        (["llm", "llms", "large language model"], ["excel"], False),  # one skill, three spellings
-        (["underwater welding", "sql", "go"], ["underwater welding"], False),  # not in the table
+        (["react", "reactjs", "react.js"], ["excel"], False),  # one skill, three spellings
+        # Amendment 11: only names in the table that cards are drawn from count.
+        ([*OUTSIDE, "sql", "go"], ["excel"], False),  # 2 of 10 count: too few to say
+        ([*OUTSIDE[:6], *SKILLS[:4]], SKILLS[:2], False),  # 2 of 4, though only 2 of 10 names
+        ([*OUTSIDE[:6], *SKILLS[:4]], SKILLS[4:6], True),  # none of 4
+        ([*OUTSIDE[:6], "postgres", "k8s", "reactjs"], ["postgresql"], False),  # 1 of 3
+        (["postgres", "k8s", "rust"], ["excel"], False),  # 2 count once the aliases are resolved
     ],
 )
 def test_skills(wanted: list[str], has: list[str], bad: bool) -> None:
     found = label(card(skills=has), posting(skills=wanted))
     assert found == score.CodeLabel(False, bad, ("few_skills",) if bad else ())
+
+
+def test_the_skills_rule_as_written_counts_every_name() -> None:
+    job = posting(skills=[*OUTSIDE[:6], *SKILLS[:4]])
+    who = card(skills=SKILLS[:2])
+    assert label(who, job).reasons == ()
+    assert score.label_pair(who, job, RULES.as_written()).reasons == ("few_skills",)
+
+
+def test_rules_can_be_built_without_files() -> None:
+    table = {"any_case": {"weaving": ["loom work"]}}
+    rules = score.Rules.build(CITIES, table, ["Loom Work", "dyeing", "spinning"])
+    assert rules.counted == {"weaving", "dyeing", "spinning"}
+    job = posting(skills=["weaving", "dyeing", "spinning", "sql"])
+    assert score.label_pair(card(skills=["sql"]), job, rules).reasons == ("few_skills",)
+    assert score.label_pair(card(skills=["loom work"]), job, rules).reasons == ()
+
+
+def test_no_skill_on_any_card_is_left_out_of_the_count() -> None:
+    assert len(score.card_skill_names(score.TABLES)) == 117
+    assert RULES.counted
+    for name in ("cards", "wide"):
+        for one in load_cards(ROOT / f"evals/truth/{name}.jsonl"):
+            assert RULES.skill_set(one.skills) <= RULES.counted, one.person_id
 
 
 def test_a_card_is_read_through_the_same_places_as_a_conversation() -> None:
@@ -269,6 +301,70 @@ def test_the_reference_checker_agrees_when_it_reads_the_same_fields(
     # Conditions are ignored by the label and cannot be checked by the checker, so on
     # experience a plain contradiction and a fail also coincide.
     assert ("experience" in reasons) == (checks.results["experience"] == "fail")
+
+
+# --------------------------------------------------------------------------------------
+# How often the skills rule fires, for the dev people
+# --------------------------------------------------------------------------------------
+
+
+def test_dev_rates_count_both_readings() -> None:
+    people = [card(person_id="p0001", skills=SKILLS[:2]), card(person_id="p0002", skills=["excel"])]
+    jobs = [
+        posting(role_family="software", skills=[*OUTSIDE[:6], *SKILLS[:4]]),
+        posting(role_family="software", skills=[*OUTSIDE[:6], "sql"]),
+        posting(role_family="gtm", skills=SKILLS[:4]),  # another kind of role
+        posting(role_family="software", work_mode="onsite", skills=SKILLS[:4]),  # bad anyway
+        posting(skills=SKILLS[:4]),  # the kind of role is not stated
+    ]
+    rates = score.dev_rates(people, jobs, RULES)
+    assert (rates["people"], rates["openings"], rates["pairs"]) == (2, 5, 10)
+    assert rates["bad_for_another_reason"] == 4
+    assert rates["every_name_counted"] == {
+        "skills_rule_fires": 2 + 5,
+        "good_pairs": 1,
+        "people_without_a_good_job": 1,
+        "good_pairs_per_person": {"min": 0, "median": 0.5, "max": 1},
+        "own_role": {"pairs": 4, "enough_skills": 4, "skills_rule_fires": 4, "share": 1.0},
+    }
+    assert rates["card_names_counted"] == {
+        "skills_rule_fires": 4,
+        "good_pairs": 3 + 1,
+        "people_without_a_good_job": 0,
+        "good_pairs_per_person": {"min": 1, "median": 2.0, "max": 3},
+        "own_role": {"pairs": 4, "enough_skills": 2, "skills_rule_fires": 1, "share": 0.5},
+    }
+
+
+def test_dev_rates_refuse_everyone_else() -> None:
+    wide = card(person_id="w0001", split=None)
+    for other in (card(split="calibrate"), card(split="evaluate"), wide):
+        with pytest.raises(ValueError, match="dev people only"):
+            score.dev_rates([card(), other], [posting()], RULES)
+    with pytest.raises(SystemExit):
+        score.main(["evaluate"])
+
+
+def test_dev_rates_with_nothing_to_divide_by() -> None:
+    assert score.dev_rates([card()], [posting()], RULES)["card_names_counted"]["own_role"] == {
+        "pairs": 0, "enough_skills": 0, "skills_rule_fires": 0, "share": None
+    }  # fmt: skip
+
+
+def test_the_dev_report_names_nobody(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(
+        score, "load_dev", lambda settings: ([card()], [posting(skills=SKILLS)], RULES, {})
+    )
+    monkeypatch.setattr(score, "dev_report_path", lambda settings: tmp_path / "rates.json")
+    assert score.main(["dev"]) == 0
+    assert not (tmp_path / "rates.json").exists()
+    assert score.main(["dev", "--write"]) == 0
+    text = (tmp_path / "rates.json").read_text("utf-8")
+    assert json.loads(text)["people"] == 1
+    assert text == json.dumps(json.loads(text), indent=2, sort_keys=True) + "\n"
+    assert "p0001" not in text + capsys.readouterr().out
 
 
 # --------------------------------------------------------------------------------------

@@ -4,14 +4,20 @@
 alternative. `bad` adds three softer rules (docs/EVAL_PLAN.md 2.1 and the check rulebook in
 docs/BUILD_LOG.md). The hard rules are those of `reference_checks`, with the card's values.
 
+    python -m evals.score dev           # how often the skills rule fires for the 40 dev people
+    python -m evals.score dev --write   # also writes reports/label_rates_dev.json
+
 These labels share an idea of fit with the matcher. They show whether the check notices harm,
 not whether a match is good.
 """
 
 from __future__ import annotations
 
+import argparse
+import json
+import sys
 from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Final, NamedTuple, Self
 
@@ -19,7 +25,7 @@ import numpy as np
 import yaml
 from numpy.typing import NDArray
 
-from evals.card_prefs import card_state
+from evals.card_prefs import card_state, load_cards
 
 # Reused on purpose: each field has one meaning, in one place. A test that compares these labels
 # with the reference checker therefore checks the wiring, not a second reading of the rules. The
@@ -34,6 +40,9 @@ from evals.reference_checks import (
     state_limits,
     stated,
 )
+from morning_read.config import Settings, load_settings
+from morning_read.corpus import file_hash, read_openings
+from morning_read.model_client import read_jsonl, write_file
 from morning_read.schemas import Experience, Opening, ReaderField, SealedCard
 from morning_read.text import Cities
 
@@ -52,6 +61,9 @@ PLAIN_REASONS: Final = (
 SOFT_REASONS: Final = ("short_for_steady", "far_over_maximum", "few_skills")
 REASONS: Final = PLAIN_REASONS + SOFT_REASONS
 
+TRUTH: Final = Path(__file__).resolve().parent / "truth"
+TABLES: Final = TRUTH / "tables.yaml"
+
 CARD_DATE: Final = "2026-12-25"
 """A card's preferences do not lapse, so any day gives the same limits."""
 
@@ -63,21 +75,49 @@ SKILL_PERCENT: Final = 30
 
 @dataclass(frozen=True)
 class Rules:
-    """The committed tables of other names for cities and skills."""
+    """The committed tables of other names for cities and skills, and the skills that count."""
 
     cities: Cities
     skills: Mapping[str, str]
+    counted: frozenset[str] | None
+    """Skills a card can hold, under their usual names. A posting's other skills say nothing
+    about a person (amendment 11). None counts every name; see `as_written`."""
 
     @classmethod
-    def load(cls, data: Path) -> Self:
-        """From the folder that holds `cities.yaml` and `skills.yaml`."""
-        table = yaml.safe_load((data / "skills.yaml").read_text("utf-8"))
-        return cls(Cities.load(data / "cities.yaml"), skill_names(table))
+    def build(
+        cls,
+        cities: Cities,
+        skill_table: Mapping[str, Mapping[str, Sequence[str]]],
+        card_skills: Iterable[str],
+    ) -> Self:
+        rules = cls(cities, skill_names(skill_table), None)
+        return replace(rules, counted=rules.skill_set(card_skills))
+
+    @classmethod
+    def load(cls, data: Path, tables: Path = TABLES) -> Self:
+        """From the folder that holds `cities.yaml` and `skills.yaml`, and the card tables."""
+        skill_table = yaml.safe_load((data / "skills.yaml").read_text("utf-8"))
+        return cls.build(Cities.load(data / "cities.yaml"), skill_table, card_skill_names(tables))
+
+    def as_written(self) -> Self:
+        """EVAL_PLAN 2.1 word for word: every name counts. Used only to publish what it gives."""
+        return replace(self, counted=None)
+
+    def counted_skills(self, names: Iterable[str]) -> frozenset[str]:
+        skills = self.skill_set(names)
+        return skills if self.counted is None else skills & self.counted
 
     def skill_set(self, names: Iterable[str]) -> frozenset[str]:
         """Distinct skills. A name that is not in the table stands for itself."""
         plain = (_plain(name) for name in names)
         return frozenset(self.skills.get(name, name) for name in plain)
+
+
+def card_skill_names(tables: Path) -> frozenset[str]:
+    """Every skill that `evals/make_people.py` can put on a card, as the table spells it."""
+    drawn = yaml.safe_load(tables.read_text("utf-8"))["skills"]
+    groups = [group for key, group in drawn.items() if key != "count"]
+    return frozenset(name for group in groups for names in group.values() for name in names)
 
 
 def skill_names(table: Mapping[str, Mapping[str, Sequence[str]]]) -> dict[str, str]:
@@ -242,9 +282,13 @@ def experience_gap(years: float, wanted: Experience | None) -> Gap:
     )
 
 
+def _wanted_skills(jobs: Sequence[Posting], rules: Rules) -> list[frozenset[str]]:
+    return [rules.counted_skills(stated(job.fields, "skills") or ()) for job in jobs]
+
+
 def _few_skills(cards: Sequence[SealedCard], jobs: Sequence[Posting], rules: Rules) -> Grid:
-    """Postings that list 3 or more distinct skills, of which the card has fewer than 30%."""
-    wanted = [rules.skill_set(stated(job.fields, "skills") or ()) for job in jobs]
+    """Postings that list 3 or more skills that count, of which the card has fewer than 30%."""
+    wanted = _wanted_skills(jobs, rules)
     column = {name: n for n, name in enumerate(sorted(frozenset().union(*wanted)))}
     has = np.zeros((len(cards), len(column)), dtype=np.int64)
     for row, card in enumerate(cards):
@@ -282,3 +326,101 @@ def _distinct(
 
 def _plain(name: str) -> str:
     return " ".join(name.split()).casefold()
+
+
+# --------------------------------------------------------------------------------------
+# How often the skills rule fires, for the dev people only
+# --------------------------------------------------------------------------------------
+
+
+def dev_rates(cards: Sequence[SealedCard], jobs: Sequence[Posting], rules: Rules) -> dict[str, Any]:
+    """Counts under both readings of the skills rule (amendment 11). Names nobody."""
+    if any(card.split != "dev" for card in cards):
+        raise ValueError("label rates are for dev people only")
+    table = label_all(cards, jobs, rules)
+    other = np.logical_or.reduce([table.reasons[n] for n in REASONS if n != "few_skills"])
+    own_role = _spread(
+        [card.role_family for card in cards],
+        [stated(job.fields, "role_family") for job in jobs],
+        lambda person, job: person == job,
+    )
+    return {
+        "people": len(cards),
+        "openings": len(jobs),
+        "pairs": int(other.size),
+        "bad_for_another_reason": int(other.sum()),
+        "every_name_counted": _skill_rates(cards, jobs, rules.as_written(), other, own_role),
+        "card_names_counted": _skill_rates(cards, jobs, rules, other, own_role),
+    }
+
+
+def _skill_rates(
+    cards: Sequence[SealedCard], jobs: Sequence[Posting], rules: Rules, other: Grid, own_role: Grid
+) -> dict[str, Any]:
+    few = _few_skills(cards, jobs, rules)
+    good = (~other & ~few).sum(axis=1)
+    enough = np.array([len(names) >= FEWEST_SKILLS for names in _wanted_skills(jobs, rules)])
+    open_pairs = own_role & ~other
+    asked, fires = int((open_pairs & enough).sum()), int((open_pairs & few).sum())
+    return {
+        "skills_rule_fires": int(few.sum()),
+        "good_pairs": int(good.sum()),
+        "people_without_a_good_job": int((good == 0).sum()),
+        "good_pairs_per_person": {
+            "min": int(good.min()),
+            "median": float(np.median(good)),
+            "max": int(good.max()),
+        },
+        # Pairs in the person's own kind of role that no other rule makes bad. The share is of
+        # those whose posting lists enough skills for the rule to apply.
+        "own_role": {
+            "pairs": int(open_pairs.sum()),
+            "enough_skills": asked,
+            "skills_rule_fires": fires,
+            "share": round(fires / asked, 4) if asked else None,
+        },
+    }
+
+
+def load_dev(settings: Settings) -> tuple[list[SealedCard], list[Posting], Rules, dict[str, str]]:
+    """The 40 dev people, every opening, the rules, and the hash of each file they came from."""
+    fields = settings.data / "frozen" / "reader_fields.jsonl"
+    rows = [ReaderField.model_validate(r) for r in read_jsonl(fields) if r["reader"] == "reference"]
+    cards = [card for card in load_cards(TRUTH / "cards.jsonl") if card.split == "dev"]
+    inputs = {
+        "data/cities.yaml": settings.data / "cities.yaml",
+        "data/frozen/openings.jsonl": settings.data / "frozen" / "openings.jsonl",
+        "data/frozen/reader_fields.jsonl": fields,
+        "data/skills.yaml": settings.data / "skills.yaml",
+        "evals/truth/cards.jsonl": TRUTH / "cards.jsonl",
+        "evals/truth/tables.yaml": TABLES,
+    }
+    return (
+        cards,
+        postings(read_openings(settings), rows),
+        Rules.load(settings.data),
+        {name: file_hash(path) for name, path in inputs.items()},
+    )
+
+
+def dev_report_path(settings: Settings) -> Path:
+    return settings.root / "reports" / "label_rates_dev.json"
+
+
+def main(args: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(prog="python -m evals.score")
+    parser.add_argument("split", choices=["dev"], help="the only people these counts are for")
+    parser.add_argument("--write", action="store_true", help="also write the report file")
+    asked = parser.parse_args(args)
+    settings = load_settings()
+    cards, jobs, rules, inputs = load_dev(settings)
+    report = dev_rates(cards, jobs, rules) | {"split": asked.split, "inputs": inputs}
+    text = json.dumps(report, indent=2, sort_keys=True) + "\n"
+    print(text, end="")
+    if asked.write:
+        write_file(dev_report_path(settings), text)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
