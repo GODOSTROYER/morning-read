@@ -19,7 +19,16 @@ import numpy as np
 import numpy.typing as npt
 
 from morning_read import gate
-from morning_read.checks import CHECKS, DEPENDS, FAIL, PASS, UNKNOWN, Codes, references
+from morning_read.checks import (
+    CHECKS,
+    DEPENDS,
+    FAIL,
+    PASS,
+    UNKNOWN,
+    Codes,
+    behind,
+    references,
+)
 from morning_read.exposure import (
     CODE,
     STAGES,
@@ -31,7 +40,7 @@ from morning_read.exposure import (
     allocate,
     in_order,
 )
-from morning_read.hashing import hash_json, number
+from morning_read.hashing import canonical_json, hash_json, number
 from morning_read.risk import DIGITS, FEATURES, RiskModel
 from morning_read.schemas import (
     CANARIES,
@@ -40,6 +49,7 @@ from morning_read.schemas import (
     DecisionEvent,
     LabelSource,
     Policy,
+    PrefEvent,
     RiskScore,
     Stage,
 )
@@ -47,7 +57,7 @@ from morning_read.world import Corpus, FieldsHook, Scene, View, make_panel
 
 __all__ = [
     "CODE", "GRID", "PLAIN", "STAGES", "ChecksSeen", "Ledger", "RiskSeen", "Run", "Scene", "Slates",
-    "TrainingSet", "Transforms", "answer_changes_list", "decide", "each_check", "each_risk",
+    "TrainingSet", "Transforms", "answer_changes_list", "change_key", "decide", "each_check", "each_risk",
     "ledger", "losses", "permissive", "run", "run_slates", "training_set",
 ]  # fmt: skip
 
@@ -393,6 +403,18 @@ class Run:
     """Passed the gate and was withheld at random. Only when `withhold_epsilon` is above 0."""
     ask_row: Ints
     """`[people, mornings]`: the row of `slates.mornings` asked about, or -1."""
+    changes_asked: Mapping[tuple[int, int], PrefEvent]
+    """By person and morning, both from 0: the unconfirmed change asked about. Use
+    `change_question`."""
+
+    def change_question(self, person_id: str, morning: int) -> PrefEvent | None:
+        """The unconfirmed change that this morning's question (1 to 5) is about, or None.
+
+        Set for a job that waits for the change (`ask_change:...` in the ledger), and also when no
+        single job can be asked about but the answer would alter today's list. A change is asked
+        about once in 7 days, however many jobs wait for it.
+        """
+        return self.changes_asked.get((self.slates.scene.panel.index_of[person_id], morning - 1))
 
     @cached_property
     def shown(self) -> Ints:
@@ -465,30 +487,99 @@ def decide(slates: Slates, lam: float | None, *, seed: int) -> Run:
         lam = slates.transforms.lambda_override(lam)
     allowed = gate.passes(slates.risks, lam)
     waiting = _Waiting(slates, lam, allowed)
+    memory = _Memory(slates)
     withheld = _withheld(slates, allowed)
     asks = np.full(slates.openings.shape[:2], -1, dtype=np.int64)
-    asked: dict[tuple[int, int, int], int] = {}
     for m, (rows, place) in enumerate(zip(slates.mornings, slates.places, strict=True)):
         action = gate.decide(rows.risk, rows.if_answered, rows.n_unknown, place > 0, lam)
         # Only a place in the slate, or an opening set aside for an unknown, may be asked about.
         worth = np.flatnonzero((action == gate.ASK) & ((place > 0) | rows.held))
+        worth = worth[np.array([memory.fresh(m, row) for row in worth.tolist()], dtype=np.bool_)]
         worth = worth[waiting.worth_asking(m, worth)]
-        day = int(slates.scene.corpus.days[m])
-        questions = _questions(rows, worth)
-        fresh = [day - asked[q] >= ASK_AGAIN_DAYS if q in asked else True for q in questions]
-        worth = worth[np.array(fresh, dtype=np.bool_)]
         chosen = worth[
             gate.one_question(rows.person[worth], rows.if_answered[worth], rows.tie[worth])
         ]
         asks[rows.person[chosen], m] = chosen
-        asked |= dict.fromkeys(_questions(rows, chosen), day)
-    return Run(slates, lam, seed, allowed & ~withheld, withheld, asks)
+        for row in chosen.tolist():
+            memory.ask(m, row)
+        for person in np.flatnonzero(asks[:, m] < 0).tolist():
+            if memory.unasked(m, person):
+                change = memory.oldest_new(m, person, waiting.changes(person, m))
+                if change is not None:
+                    memory.ask_change(m, person, change)
+    return Run(slates, lam, seed, allowed & ~withheld, withheld, asks, memory.changes)
 
 
-def _questions(rows: _Morning, at: Ints) -> list[tuple[int, int, int]]:
-    """A question is the person, the opening and the check."""
-    parts = (rows.person[at].tolist(), rows.opening[at].tolist(), rows.lone[at].tolist())
-    return list(zip(*parts, strict=True))
+def change_key(person_id: str, change: PrefEvent) -> tuple[str, str, str, str]:
+    """What makes two questions about an unconfirmed change the same one: the person, and what
+    would change. Saying the same maybe again gives a new event and no new question."""
+    return person_id, change.field, change.op, canonical_json(change.row()["value"])
+
+
+class _Memory:
+    """What was asked in the last 7 days.
+
+    A question about a job is the person, the opening and the check. One about an unconfirmed
+    change is the person and the change, because its answer is the same for every job.
+    """
+
+    def __init__(self, slates: Slates) -> None:
+        self._slates = slates
+        self._panel = slates.scene.panel
+        self._days = slates.scene.corpus.days.tolist()
+        self._asked: dict[tuple[object, ...], int] = {}
+        self.changes: dict[tuple[int, int], PrefEvent] = {}
+
+    def fresh(self, morning: int, row: int) -> bool:
+        waits, change = self._change_behind(morning, row)
+        if waits:
+            return change is not None
+        return self._is_new(morning, self._job_key(morning, row))
+
+    def ask(self, morning: int, row: int) -> None:
+        change = self._change_behind(morning, row)[1]
+        if change is None:
+            self._asked[self._job_key(morning, row)] = self._days[morning]
+        else:
+            self.ask_change(morning, int(self._slates.mornings[morning].person[row]), change)
+
+    def ask_change(self, morning: int, person: int, change: PrefEvent) -> None:
+        self._asked[change_key(self._panel.person_ids[person], change)] = self._days[morning]
+        self.changes[person, morning] = change
+
+    def unasked(self, morning: int, person: int) -> bool:
+        """Whether some unconfirmed change of the person was not asked about lately."""
+        view = self._panel.views[int(self._panel.view_of[person, morning])]
+        return self.oldest_new(morning, person, view.pending) is not None
+
+    def oldest_new(
+        self, morning: int, person: int, changes: Iterable[PrefEvent]
+    ) -> PrefEvent | None:
+        person_id = self._panel.person_ids[person]
+        new = (c for c in changes if self._is_new(morning, change_key(person_id, c)))
+        return next(new, None)
+
+    def _is_new(self, morning: int, key: tuple[object, ...]) -> bool:
+        day = self._asked.get(key)
+        return day is None or self._days[morning] - day >= ASK_AGAIN_DAYS
+
+    def _job_key(self, morning: int, row: int) -> tuple[object, ...]:
+        rows = self._slates.mornings[morning]
+        return int(rows.person[row]), int(rows.opening[row]), int(rows.lone[row])
+
+    def _change_behind(self, morning: int, row: int) -> tuple[bool, PrefEvent | None]:
+        """(whether the job waits for a change, the change to ask about)."""
+        slates, rows = self._slates, self._slates.mornings[morning]
+        name, opening = CHECKS[int(rows.lone[row])], int(rows.opening[row])
+        v = int(slates.pairs.view[rows.pair[row]])
+        if slates.codes[name][v, opening] != DEPENDS:
+            return False, None
+        view, corpus = self._panel.views[v], slates.scene.corpus
+        changes = behind(
+            name, corpus.postings[opening], view.readings, slates.policy, corpus.resolve,
+            view.pending,
+        )  # fmt: skip
+        return True, self.oldest_new(morning, int(rows.person[row]), changes or view.pending)
 
 
 def _withheld(slates: Slates, allowed: Bools) -> Bools:
@@ -569,6 +660,23 @@ class _Waiting:
         return any(
             self._list(person, morning, view, reading) != today for reading in range(len(readings))
         )
+
+    def changes(self, person: int, morning: int) -> tuple[PrefEvent, ...]:
+        """The unconfirmed changes whose answer alters the list, oldest first."""
+        if not self.matters(person, morning):
+            return ()
+        view = int(self._slates.scene.panel.view_of[person, morning])
+        pending = self._slates.scene.panel.views[view].pending
+        if len(pending) == 1:
+            return pending
+        # Reading 0 is the state as it stands, and reading n has the nth change alone.
+        now = self._list(person, morning, view, 0)
+        alone = [
+            change
+            for n, change in enumerate(pending, start=1)
+            if self._list(person, morning, view, n) != now
+        ]
+        return tuple(alone) or pending
 
     def _list(self, person: int, morning: int, view: int, reading: int) -> set[int]:
         """The jobs allowed under one reading. What was slated on earlier mornings, or went to as
@@ -740,7 +848,14 @@ def _event(
         name: CheckResult.model_validate(
             {
                 "result": _NAMES[code],
-                **references(name, scene.corpus.postings[o], view.readings[0], policy),
+                **references(
+                    name,
+                    scene.corpus.postings[o],
+                    view.readings,
+                    policy,
+                    scene.corpus.resolve,
+                    view.pending,
+                ),
             }
         )
         for name, code in codes.items()

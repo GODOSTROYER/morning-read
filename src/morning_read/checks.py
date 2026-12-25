@@ -25,6 +25,7 @@ from morning_read.schemas import (
     Pay,
     Place,
     Policy,
+    PrefEvent,
     PrefName,
 )
 
@@ -278,27 +279,86 @@ def evaluate(
         person = _person_key(name, prefs, policy, resolve)
         code = _judge(name, person, _posting_key(name, posting, resolve), policy.checks.experience)
         found[name] = CheckResult.model_validate(
-            {"result": names[code], **references(name, posting, prefs, policy)}
+            {"result": names[code], **references(name, posting, (prefs,), policy, resolve)}
         )
     return found
 
 
 def references(
-    name: CheckName, posting: Posting, prefs: PrefState, policy: Policy
+    name: CheckName,
+    posting: Posting,
+    readings: Sequence[PrefState],
+    policy: Policy,
+    resolve: Resolve,
+    pending: Sequence[PrefEvent] = (),
 ) -> dict[str, str | None]:
-    """`field_ref` is `{content_hash}/{field}`; `pref_ref` lists the preference events in force."""
+    """What a check was decided on.
+
+    `field_ref` is `{content_hash}/{field}`, and for a location that only the remote rule settles
+    also the way of working, after a comma. `pref_ref` lists the preference events in force, then
+    any unconfirmed change on which the result depends. `readings` and `pending` come from
+    `prefs.state`, the state as it stands first.
+    """
     if name == "excluded_company":
         field_ref: str | None = "opening/company"
     else:
-        field = FIELD_OF[name]
-        field_ref = f"{posting.content_hash}/{field}" if field in posting.fields else None
-    wanted = PREFS_OF[name]
-    if name == "experience" and policy.checks.experience.short_tolerance_who == "opted_in":
-        wanted = (*wanted, "stretch_ok")
+        names = [FIELD_OF[name]]
+        if name == "location" and _remote_decides(posting, readings, policy, resolve):
+            names.append("work_mode")
+        field_ref = ",".join(f"{posting.content_hash}/{n}" for n in names if n in posting.fields)
+    facts = readings[0].facts
     events = [
-        source.event_id for p in wanted if p in prefs.facts for source in prefs.facts[p].sources
+        source.event_id
+        for p in _prefs_read(name, policy)
+        if p in facts
+        for source in facts[p].sources
     ]
-    return {"field_ref": field_ref, "pref_ref": ",".join(events) or None}
+    events += [e.event_id for e in behind(name, posting, readings, policy, resolve, pending)]
+    return {"field_ref": field_ref or None, "pref_ref": ",".join(events) or None}
+
+
+def behind(
+    name: CheckName,
+    posting: Posting,
+    readings: Sequence[PrefState],
+    policy: Policy,
+    resolve: Resolve,
+    pending: Sequence[PrefEvent],
+) -> tuple[PrefEvent, ...]:
+    """The unconfirmed changes, oldest first, that would alter the result of one check.
+
+    `prefs.state.readings` gives the state as it stands, then each change taken alone, then the
+    combinations.
+    """
+    if not pending:
+        return ()
+    read, rule = _posting_key(name, posting, resolve), policy.checks.experience
+    codes = [_judge(name, _person_key(name, s, policy, resolve), read, rule) for s in readings]
+    alone = [e for e, code in zip(pending, codes[1:], strict=False) if code != codes[0]]
+    if not alone and len(set(codes)) > 1:  # only together do they alter it
+        alone = [e for e in pending if e.field in _prefs_read(name, policy)]
+    return tuple(alone)
+
+
+def _prefs_read(name: CheckName, policy: Policy) -> tuple[PrefName, ...]:
+    if name == "experience" and policy.checks.experience.short_tolerance_who == "opted_in":
+        return (*PREFS_OF[name], "stretch_ok")
+    return PREFS_OF[name]
+
+
+def _remote_decides(
+    posting: Posting, readings: Sequence[PrefState], policy: Policy, resolve: Resolve
+) -> bool:
+    """Whether the location would be judged otherwise if the job were not remote."""
+    read = cast(tuple[bool, Any] | None, _posting_key("location", posting, resolve))
+    if read is None or not read[0]:
+        return False
+    rule = policy.checks.experience
+    people = [_person_key("location", state, policy, resolve) for state in readings]
+    return any(
+        _judge("location", p, read, rule) != _judge("location", p, (False, read[1]), rule)
+        for p in people
+    )
 
 
 def tables(

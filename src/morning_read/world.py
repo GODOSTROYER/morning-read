@@ -184,6 +184,8 @@ class View:
     person_id: str
     readings: tuple[PrefState, ...]
     state_hash: str
+    pending: tuple[PrefEvent, ...] = ()
+    """The unconfirmed changes behind the other readings, oldest first."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -246,7 +248,7 @@ def panel_from_events(events: Mapping[str, Sequence[PrefEvent]], dates: Sequence
         for date in sorted(set(dates)):
             state = current_state(given, person_id, date)
             ways = readings(given, person_id, date) if state.pending else (state,)
-            by_date[date] = View(person_id, ways, hash_json(state.content()))
+            by_date[date] = View(person_id, ways, hash_json(state.content()), state.pending)
         people[person_id] = [by_date[date] for date in dates]
     return make_panel(people)
 

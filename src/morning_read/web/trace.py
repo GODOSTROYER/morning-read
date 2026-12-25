@@ -219,7 +219,14 @@ def _results(
             name: CheckResult.model_validate(
                 {
                     "result": names.get(code, "unknown"),
-                    **references(name, posting, view.readings[0], week.ruled[rule].policy),
+                    **references(
+                        name,
+                        posting,
+                        view.readings,
+                        week.ruled[rule].policy,
+                        week.scene.corpus.resolve,
+                        view.pending,
+                    ),
                 }
             )
             for name, code in found.items()
