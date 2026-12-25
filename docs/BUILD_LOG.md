@@ -48,6 +48,13 @@ order they happened. Each milestone writes under its own heading. Entries are da
   but is not enforced by the harness here; `/limits` already says that blindness is procedural.
   A dry run on an invented pack outside the repository confirmed the mechanism; its answer was
   discarded. In a later session the definitions load as agent types and should be used by name.
+- **2026-12-25. The role definitions became selectable later the same day.** The first seven
+  packs (`writer-0001` to `0004`, `writer-0025` to `0027`) were recorded the way described
+  above. From `system-reader-0001` onwards every recording agent is started as its committed
+  agent type by name (`writer`, `system-reader`, `reference-reader`, `adjudicator`, `judge`,
+  `planted-writer`), which gives it the Read and Write tools only, and its whole prompt is two
+  lines: the pack path and the answer path. One fresh agent per pack; packs of one role run
+  several at a time.
 
 ## M1
 
