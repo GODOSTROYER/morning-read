@@ -90,6 +90,39 @@ def test_each_fault_in_a_posting_is_found(extra: str, expected: str) -> None:
     assert any(expected in problem for problem in CHECKER.problems(job, answer))
 
 
+@pytest.mark.parametrize(
+    "words",
+    [
+        "This is not a fit for you if you like to sit still.",
+        "This role is not a match for a beginner.",
+        "It isn't the right fit for everyone.",
+        "It would not be a good match.",
+        "The job would not suit someone who dislikes travel.",
+        "It won\u2019t suit people who want quiet days.",
+        "This does not fit candidates from other fields.",
+        "The role may not be suitable for juniors.",
+        "This job is not right for you if you want to work alone.",
+        "It is never an ideal fit for a specialist.",
+    ],
+)
+def test_words_on_whom_the_job_suits_are_a_leak(words: str) -> None:
+    assert freeze_planted.LEAKS.search(words)
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "The system holds a count that does not match the shelf.",
+        "A clinic asks why two totals do not match and we find out.",
+        "When it does not match somebody has to find out why it does not match the order.",
+        "We choose the work and cut what does not fit.",
+        "Two records that do not match people in the register are set aside.",
+    ],
+)
+def test_ordinary_uses_of_match_and_fit_are_no_leak(words: str) -> None:
+    assert not freeze_planted.LEAKS.search(words)
+
+
 def test_missing_facts_pay_and_length_are_found() -> None:
     job = job_of("posting", kind="pay_silent")
     whole = posting_text(job.brief)

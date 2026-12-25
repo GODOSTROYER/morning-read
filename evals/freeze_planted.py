@@ -41,9 +41,18 @@ SHORTEST, LONGEST = 0.6, 1.7
 """Accepted length of a posting, as shares of the length the brief asked for."""
 CHAT_WORDS: Final = (70, 450)
 
-# Words that would hand a grader the answer, or show that the text was made to order.
+# Words that would hand a grader the answer, or show that the text was made to order. "Fit" and
+# "match" count only where they say whom the job suits: "two totals do not match" is no leak.
+_NOT: Final = r"(?:\b(?:not|never|hardly)|n['\u2019]t) (?:be )?"
+_WHOM: Final = (
+    r"(?:you|some(?:one|body)|any(?:one|body)|every(?:one|body)|people|persons?|candidates?"
+    r"|applicants?|those|juniors?|seniors?|beginners?|(?:a|the) (?:person|candidate|applicant))\b"
+)
 LEAKS: Final = re.compile(
-    r"\b(?:not|isn't|isn’t|never|hardly) (?:be )?(?:an? |the )?(?:\w+ )?(?:fit|match)\b"  # noqa: RUF001
+    rf"{_NOT}(?:an?|the) (?:\w+ )?(?:fit|match)\b"
+    rf"|{_NOT}(?:suit|fit) {_WHOM}"
+    rf"|{_NOT}(?:suitable|suited|right|ideal|meant) (?:for|to) {_WHOM}"
+    r"|\b(?:bad|poor|wrong) (?:fit|match) for\b"
     r"|\b(?:mis-?match|deal-?breaker|careful friend|worth sending|borderline|planted|canary)\b"
     r"|\b(?:invented|fictional|fictitious|made-up|imaginary|synthetic) (?:\w+ )?"
     r"(?:company|person|posting|job|role)\b"
