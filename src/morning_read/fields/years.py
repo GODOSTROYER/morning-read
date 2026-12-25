@@ -213,7 +213,7 @@ _NOT_AFTER: Final = re.compile(
     r"cycle|streak|journey|history|vest|probation|notice|internship|retention|period)|"
     r"(?:full[- ]time )?(?:degree|course))\b|"
     # "of growth" ends the thought. "of growth marketing" is a line of work.
-    r"of (?!(?:\w+ ){0,2}experience)(?:\w+ ){0,3}(?:growth|funding|runway|operations?|business|history|existence|success|"
+    r"of (?!(?:\w+ ){0,2}experience)(?:(?!in )\w+ ){0,3}(?:growth|funding|runway|operations?|business|history|existence|success|"
     r"innovation|trust|data|revenue|profitability|vesting|heritage|leave|study|education|schooling|"
     r"college|university|partnership|commitment|service agreement|excellence|bond)"
     r"(?=\s*(?:$|[^\w\s]|(?:and|or|in|at|to|for|with|from|behind|on|as|before|under)\b)))",
@@ -264,6 +264,30 @@ _OPTIONAL: Final = re.compile(
     re.I,
 )
 
+_WISH: Final = r"(?:preferred|preferably|ideally|(?:nice|good)[- ]to[- ]have|bonus(?: points?)?)"
+_WISH_OPENS: Final = re.compile(
+    rf"(?:^|[.;(•])\W*{_WISH}\b(?! (?:candidate|location|start|joining)\b)(?P<rest>[^;()]*)$", re.I
+)
+"""A wish that opens its clause covers all that follows, up to another figure or a "but"."""
+_WISH_NEAR: Final = re.compile(r"\b(?:ideally|preferably)\b(?P<rest>[^,;()]*)$", re.I)
+_WISH_ENDS: Final = re.compile(
+    r"\b(?:but|though|while|must|required|need)\b|\d[^,]*,(?!\s(?:with|including)\b)", re.I
+)
+_WISH_HEADING: Final = re.compile(
+    rf"^\W*(?:what['’]?s? |what (?:would be|is) |skills |qualifications |experience )?(?:a |an )?{_WISH}\b",
+    re.I,
+)
+_NO_WISH: Final = re.compile(
+    r"\b(?:minimum|required|must|basic|mandatory|candidates?|profile|locations?|start|joining)\b",
+    re.I,
+)
+_HEADING: Final = re.compile(
+    r":\W*$|\b(?:requirements?|required|qualifications?|responsibilit\w+|must[- ]haves?|minimum|"
+    r"basic|mandatory|essentials?|what you|what we|who you|who we|you have|you bring|about|benefits|perks|"
+    r"compensation|education|eligibility|the role|your role|why|how to)\b",
+    re.I,
+)
+
 # Lines of work. Years in one of these are years of experience for the job.
 _LINE: Final = re.compile(
     r"\b(?:engineering|engineers?|developers?(?! level)|(?:software|web|full[- ]?stack|back[- ]?end|"
@@ -272,6 +296,11 @@ _LINE: Final = re.compile(
     r"back[- ]?end|front[- ]?end|full[- ]?stack|dev(?:sec)?ops|infrastructure|site reliability|sre|"
     r"data (?:science|engineering|platforms?)|(?<!google )analytics|machine learning|artificial intelligence|"
     r"deep learning|computer vision|ai research|(?:distributed|storage) systems|databases?|dba|"
+    r"b[2f]b|b2c|b2g|d2c|bfsi|nbfcs?|fmcg|fmcd|bpo|kpo|ites|r&d|m&a|fp&a|p&l|ux|ui|ui/ux|vc|pe|"
+    r"pharma(?:ceuticals?)?|retail|telecom|media|e-?commerce|automotive|energy|gaming|travel|food|"
+    r"fashion|law|tax|taxation|treasury|credit|lending|payments|crypto|real estate|government|"
+    r"healthcare|sports?|film|music|chemicals?|textiles?|steel|oil|gas|freight|trade|trading|"
+    r"childcare|ml|ai/ml|(?:ed|health|med|agri|prop|insur|ad|mar|legal|clean|climate|bio|reg)[- ]?tech|big \d|agile|scrum|"
     r"gtm|go[- ]to[- ]market|demand generation|reliability|relationships|"
     r"product (?:management|management roles?|marketing|roles?|ownership|manager|owner|design)|"
     r"(?:project|program(?:me)?|account|risk|category|supply chain|operations) management|"
@@ -313,10 +342,81 @@ _FILLER: Final = re.compile(
 _USED_BEFORE: Final = re.compile(
     r"[^,.;]{0,60}?(?:\b(?:for|of)|[:(–—-]|\bexperience|\bexp|\bskills?)\s{0,2}\(?$", re.I
 )
+_NAME_BEFORE: Final = re.compile(
+    r"\b(?!(?:MBA|PGDM|MCA|BCA|CTC|YOE|EXP|JD|PM|AM|HR|IT|QA|US|UK|USA|UAE)\b)"
+    r"(?:[A-Z][a-z]+[A-Z]\w*|[A-Z][A-Z0-9+#]{2,}|"
+    r"(?<=\bused )[A-Z][\w.+#]*(?: [A-Z0-9][\w.+#]*){0,2}|(?<=\busing )[A-Z][\w.+#]*(?: [A-Z0-9][\w.+#]*){0,2})"
+    r"(?=\W|$)"
+)
+"""A name in odd capitals before a figure ("AutoCAD: 4+ years"), or any name that one has used."""
 _PART: Final = re.compile(
     r"(?:\b(?:includ(?:ing|es)|of which|out of which|incl\.?|with|where)\W{0,2}(?:the last\s)?)$",
     re.I,
 )
+
+
+_GOES_ON: Final = re.compile(
+    r"(?:and|or|is|are|was|will|would|must|should|required|needed|mandatory|essential|but|so|since|"
+    r"because|before|while|plus|if|when|under|to)\b",
+    re.I,
+)
+"""Words after a figure that no longer say what the years are of."""
+_IT: Final = re.compile(r"(?:(?:of|in|with|using) )*(?:it|them|this|these)\b")  # not "IT"
+_LEAD_IN: Final = re.compile(
+    r"(?:(?:of|in|on|with|using|writing|coding|programming|scripting|administering|configuring|"
+    r"running|operating|maintaining|supporting)\s)+",
+    re.I,
+)
+_WORD: Final = re.compile(r"[^\W_][\w.+#&/'’-]*")
+_PLAIN_WORD: Final = re.compile(
+    r"(?:\w*(?:ing|ion|ions|ment|ance|ence|ity|ics|ship|care|tech|ology|ure|ism|graphy|ery|ware|"
+    r"ness|work|works|ial|ical|ive|ary|ate|ous|al|ed|er|ers|or|ors|s)|"
+    r"an?|the|any|all|this|that|our|your|my|one|two|both|either|other|another|such|same|"
+    r"more|most|some|high|large|big|small|fast|early|senior|lead|team|code|copy|content|text|"
+    r"india|apac|emea|asia|europe|africa|us|usa|uk|uae|the)",
+    re.I,
+)
+"""A word that names a trade, a place or a thing in general, by itself or by its ending."""
+
+
+_TRADE: Final = re.compile(r"\w*(?:ing|ology|tion|ment|ance|ence|ics|care|tech|ship)", re.I)
+_TRADE_NOUN: Final = re.compile(
+    r"\s(?:roles?|positions?|domain|sector|space|team|function|field)\b", re.I
+)
+_SOME_PLACE: Final = re.compile(
+    r"india|asia|apac|europe|emea|africa|us|usa|uk|uae|singapore|dubai|london|mumbai|delhi|pune|"
+    r"bengaluru|bangalore|hyderabad|chennai|kolkata|gurgaon|gurugram|noida|english|hindi|"
+    r"big|tier|series|i|a|the",
+    re.I,
+)
+
+
+def _unlisted_name(words: str, led: bool, shouted: bool) -> bool:
+    """Whether the words open with a name that `data/skills.yaml` does not have, such as "COBOL".
+
+    A name has a capital, or is one odd word that ends the thought ("in cobol"). A trade in
+    capitals ("Investment Banking") was found before this by `_LINE`. `led` says that "of" came
+    just before, and `shouted` that the whole sentence is in capitals, which then say nothing.
+    """
+    lead = _LEAD_IN.match(words)
+    rest = words[lead.end() :] if lead else words
+    first = _WORD.match(rest)
+    if first is None or _LINE.match(rest):
+        return False
+    word = first[0].rstrip(".,'’-/")
+    capitals = re.match(r"[A-Z0-9][\w.+#&/-]*(?:\s[A-Z0-9][\w.+#&/-]*)*", rest)
+    if _SOME_PLACE.fullmatch(word):
+        return False
+    if re.search(r"[A-Z]", word[1:]) and not shouted:  # "COBOL", "AutoCAD"
+        return True
+    if capitals and not shouted:
+        if _TRADE_NOUN.match(rest[capitals.end() :]):  # "a Collections role"
+            return False
+        if " " not in capitals[0]:
+            return not _TRADE.fullmatch(word)
+        return not _PLAIN_WORD.fullmatch(capitals[0].split()[-1])
+    ends = re.match(r"\s*(?:$|[^\w\s]|(?:and|or|for|at|is|are)\b)", rest[first.end() :], re.I)
+    return bool((lead or led) and ends) and not _PLAIN_WORD.fullmatch(word)
 
 
 def _kind(sentence: str, figure: Figure, stop: int, skills: FindSkills) -> str:
@@ -326,23 +426,30 @@ def _kind(sentence: str, figure: Figure, stop: int, skills: FindSkills) -> str:
     )[0]
     filler = _FILLER.match(after)
     about = after[filler.end() :] if filler else after
-    if about.strip(" ,:-–—()"):
-        return _about(about.strip(" ,:-–—()"), skills)
+    about = about.strip(" ,:-–—()")
+    if about and not _GOES_ON.match(about):
+        rest = sentence[figure.end : min(stop, figure.end + 200)]
+        clause = re.split(r"[;\n(]|\.(?!\w)", rest[rest.find(about) :])[0]
+        led = filler is not None and re.search(r"\bof\W*$", filler[0], re.I) is not None
+        return _about(about, skills, led, clause, shouted=not re.search(r"[a-z]{2}", sentence))
     return "skill" if _names_skill_before(sentence, figure, skills) else "overall"
 
 
 def _names_skill_before(sentence: str, figure: Figure, skills: FindSkills) -> bool:
     """ "Python: 3+ years", "Tableau (2+ years)", "have used Terraform for 2 years"."""
     before = re.split(r"[;\n]|\.(?!\w)", sentence[max(0, figure.start - 120) : figure.start])[-1]
-    named = skills(before)
-    if not named or _LINE.search(before):
+    if _LINE.search(before):
         return False
-    return _USED_BEFORE.fullmatch(before[named[-1][1] :]) is not None
+    ends = [end for _, end, _ in skills(before)[-1:]]
+    ends += [match.end() for match in list(_NAME_BEFORE.finditer(before))[-1:]]
+    return any(_USED_BEFORE.fullmatch(before[end:]) for end in ends)
 
 
-def _about(words: str, skills: FindSkills) -> str:
+def _about(words: str, skills: FindSkills, led: bool, clause: str, shouted: bool) -> str:
     if _PLACE_OF_WORK.match(words):
         return "overall"
+    if _IT.match(words):
+        return "skill"
     if _TOOLS.match(words):
         return "skill"
     line, people, named = _LINE.search(words), _PEOPLE.search(words), skills(words)
@@ -352,6 +459,8 @@ def _about(words: str, skills: FindSkills) -> str:
     if people and people.start() <= min(at_line, at_skill):  # "leading sales teams"
         return "skill"
     # "enterprise sales" is a known skill and also a line of work, so an overlap counts as work.
+    if not named and _unlisted_name(words, led, shouted) and not _belongs(clause):
+        return "skill"
     if at_line < far and at_line < max([at_skill + 1] + [end for _, end, _ in named[:1]]):
         return "overall"
     if at_skill < far:
@@ -359,6 +468,34 @@ def _about(words: str, skills: FindSkills) -> str:
     if _PRODUCT.match(words):
         return "skill"
     return "skill" if re.match(r"(?:with|using)\s(?!an?\s)", words, re.I) else "overall"
+
+
+def _belongs(clause: str) -> bool:
+    """Whether a line of work goes with the name before it: "UX design", or trades in a list such
+    as "Growth, Brand Marketing", but not "COBOL in banking". A small letter makes no name, so
+    then any line of work in the clause is enough."""
+    line = _LINE.search(clause)
+    if line is None:
+        return False
+    between = clause[: line.start()]
+    opening = _LEAD_IN.match(between)
+    between = between[opening.end() if opening else 0 :]
+    if not re.search(r"[A-Z]", between.split(" ")[0]):
+        return True
+    joints = r"\b(?:in|for|at|on|with)\b|[;(]"
+    if re.match(r"\w*[a-z][A-Z]|[A-Z]{4}", between):  # "COBOL and testing": odd capitals are a name
+        joints += r"|\b(?:and|or)\b|,"
+    return not re.search(joints, between)
+
+
+def _wished(sentence: str, figure: Figure) -> bool:
+    """ "Preferred: 10+ years", "ideally 8+ years": the figure is a wish."""
+    before = sentence[: figure.start]
+    for pattern in (_WISH_OPENS, _WISH_NEAR):
+        match = pattern.search(before)
+        if match and not _WISH_ENDS.search(match["rest"]):
+            return True
+    return False
 
 
 def _ruled_out(sentence: str, figure: Figure) -> bool:
@@ -375,6 +512,7 @@ def _ruled_out(sentence: str, figure: Figure) -> bool:
         # "a 3-month charter" describes the charter. "a 5-year track record" is experience.
         or (_HYPHENED.search(sentence[: figure.end]) and not _SOON_EXPERIENCE.match(after))
         or _WISHED.match(after)
+        or _wished(sentence, figure)
         or _LEARN_FROM.search(tail)
         or _OTHERS.search(tail)
     )
@@ -551,8 +689,13 @@ def read_years(text: str, skills: FindSkills) -> Asked | None:
     A `skill` minimum is given only if there is no other. What is merely welcome is left out.
     """
     found: list[Asked] = []
-    heading = ""
+    heading, wishes = "", False
     for start, end in sentences(text):
+        sentence = text[start:end]
+        if _is_heading(text, start, end):
+            wishes = bool(_WISH_HEADING.match(sentence)) and not _NO_WISH.search(sentence)
+        if wishes:
+            continue
         found += [a for a in _asked_in(text, (start, end), heading, skills) if not a.optional]
         if end - start < 80:
             heading = text[start:end]
@@ -560,6 +703,15 @@ def read_years(text: str, skills: FindSkills) -> Asked | None:
     if overall:
         return max(overall, key=_height)  # the first of equals
     return found[0] if found else None
+
+
+def _is_heading(text: str, start: int, end: int) -> bool:
+    """A short line of its own, with no figure, that names what follows it."""
+    line = text[start:end].strip()
+    own = (start == 0 or text[start - 1] == "\n") and (end == len(text) or text[end] == "\n")
+    if not own or len(line.split()) > 8 or re.search(r"\d|[.!?]$", line):
+        return False
+    return bool(_HEADING.search(line) or _WISH_HEADING.match(line))
 
 
 def _height(asked: Asked) -> tuple[float, bool]:

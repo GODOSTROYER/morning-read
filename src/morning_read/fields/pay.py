@@ -42,12 +42,21 @@ _PER: Final = (
     r"(?:\s?(?:/|per|an?|p\.?)\s?(?P<period>annum|year|yr|month|mo|week|wk|day|hour|hr|a|m)(?![a-z])\.?"
     r"|\s(?P<adverb>annually|yearly|annual|monthly|hourly|weekly|daily))"
 )
+# "30L+" is thirty or more. "30L + ESOPs", "30L+ESOPs" and "30L + 10% bonus" are thirty and an extra.
+_EXTRA: Final = (
+    r"(?:esops?|equity|stocks?|shares|rsus?|options|bonus(?:es)?|variable|incentives?|commissions?|"
+    r"benefits|perks|performance|joining|retention|pf|gratuity|insurance|medical|health|meals|"
+    r"allowances?)\b"
+)
+_AND_MORE: Final = (
+    rf"\+(?!\s?(?:{_EXTRA}|\d))|\s\+(?!\s?(?:\d|(?!(?:per|p\.?a|{_CODES}|rupees)\b)[^\W\d]))"
+)
 _PAY: Final = re.compile(
     rf"(?P<cap>\b(?:up\s?to|upto|max(?:imum)?(?:\sof)?|under)\s)?"
     rf"(?P<c1>{_CURRENCY})?\s?(?<![\w.,])(?P<a>{_AMOUNT})\s?(?P<s1>{_SCALE})?"
     rf"(?:\s?(?:/|per\s)\s?(?:annum|year|yr|month|hour)(?=\s?(?:-|–|—|to\b|and\b)))?"
     rf"(?:\s?(?:-|–|—|−|\bto\b|\band\b)\s?(?P<c2>{_CURRENCY})?\s?(?P<b>{_AMOUNT})\s?(?P<s2>{_SCALE})?)?"
-    rf"(?P<plus>\s?\+)?(?:\s(?P<c3>{_CODES}|rupees)\b)?{_PER}?(?![\w%])",
+    rf"(?P<plus>{_AND_MORE})?(?:\s(?P<c3>{_CODES}|rupees)\b)?{_PER}?(?![\w%])",
     re.I,
 )
 _SCALES: Final[Mapping[str, float]] = {
@@ -70,9 +79,10 @@ _NOT_PAY: Final = re.compile(
     r"coverage|allowance|reimburse\w*|referral|quota|aum|assets|transactions?|payments? (?:of|worth)|"
     r"process(?:ed|ing|es)|investors?|series [a-f]|customers?|users?|merchants|deals?|deal size|"
     r"portfolio|learning|wellness|gym|budgets? of|managing budgets?|joining bonus|"
-    r"accident|life|\d(?:\.\d)?x|sign[- ]?(?:on|ing) bonus|bonus of|donat\w*|savings?|market|turnover|loans?|relocation)\b",
+    r"acv|in sales|(?:sales|revenue|annual|monthly|quarterly) targets?|accident|life|\d(?:\.\d)?x|sign[- ]?(?:on|ing) bonus|bonus of|donat\w*|savings?|market|turnover|loans?|relocation)\b",
     re.I,
 )
+_TARGET: Final = re.compile(r"\b(?<!on[- ])targets?\b", re.I)
 _ANNUAL: Final = re.compile(r"\b(?:annual|annually|yearly|ctc|per year|p\.a)\b", re.I)
 _MONTHLY: Final = re.compile(r"\b(?:monthly|per month|stipend)\b", re.I)
 _FLOOR: Final = re.compile(
@@ -105,6 +115,13 @@ def _currency(match: re.Match[str]) -> str | None:
     return "INR" if scale.startswith(("lpa", "lakh", "lac", "crore")) else None
 
 
+def _stands_alone(match: re.Match[str], sentence: str) -> bool:
+    """Nothing else is said about the amount, as in "Pune | Full-time | ₹12 lakhs per year"."""
+    before = re.split(r"[|•·;\n]", sentence[: match.start()])[-1]
+    after = re.split(r"[|•·;\n]", sentence[match.end() :])[0]
+    return not re.search(r"\w", before + after)
+
+
 def _read(match: re.Match[str], sentence: str, heading: str) -> Pay | None:
     """The amount as pay, or None. `heading` is the line above an amount that stands alone."""
     currency = _currency(match)
@@ -115,10 +132,12 @@ def _read(match: re.Match[str], sentence: str, heading: str) -> Pay | None:
     near = sentence[max(0, match.start() - 90) : match.end() + 60]
     if _NOT_PAY.search(near) or _NOT_PAY.search(heading):
         return None
+    before = sentence[: match.start()]
+    target = list(_TARGET.finditer(before))
+    if target and not _ABOUT_PAY.search(before[target[-1].end() :]):
+        return None  # "a target of ₹2 crore" is what the job brings in
     about_pay = _ABOUT_PAY.search(f"{heading} {sentence}")
-    if not (is_lpa or match["period"] or about_pay):
-        return None
-    if not is_lpa and not about_pay and len(sentence) > 80:
+    if not (is_lpa or about_pay or (match["period"] and _stands_alone(match, sentence))):
         return None
     low = _amount(match["a"], first)
     high = _amount(match["b"], second) if match["b"] else low

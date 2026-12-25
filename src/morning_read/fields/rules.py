@@ -201,10 +201,12 @@ def _places(text: str, cities: Cities) -> list[dict[str, str | None]]:
     return [{"country": country, "city": city} for country, city in kept]
 
 
-_PLACE_LINE: Final = re.compile(
-    r"\b(?:job |work |office |base )?locations?\s?[:–—-]\s?(?P<where>[^\n]{2,120})|"
+_PLACE_LABEL: Final = re.compile(
+    r"\b(?:job |work |office |base )?locations?\s?[:–—-]\s?(?P<where>[^\n]{2,120})", re.I
+)
+_PLACE_SAID: Final = re.compile(
     r"\b(?:based (?:in|out of|at)|located in|(?:role|position|job) is in|join us in|"
-    r"(?:in|from|at) our)\s(?P<place>[^\n.;]{2,60})",
+    r"(?:in|from|at) our)\s(?P<where>[^\n.;]{2,60})",
     re.I,
 )
 
@@ -254,6 +256,37 @@ _TECHNICAL: Final = re.compile(
 )
 
 
+_DENIED: Final = re.compile(
+    r"(?:\b(?:not|no|never|nor|without|cannot|isn['’]?t|aren['’]?t|don['’]?t|doesn['’]?t|won['’]?t)\b"
+    r"(?: (?!but\b|just\b|only\b)[\w-]+,?){0,4} ?|\bnon[- ])$",
+    re.I,
+)
+_LIMITED_BEFORE: Final = re.compile(
+    r"\b(?:occasional(?:ly)?|sometimes|(?:days?|weeks?|months?)(?: (?:a|per|each|every) (?:week|month|"
+    r"quarter|year))?(?: of)?)\s$",
+    re.I,
+)
+_LIMITED_AFTER: Final = re.compile(
+    r"\s(?:(?:for|up to|on|a|an?|maximum|about) ){0,3}(?:(?:\d{1,3}|one|two|three|four|five|six|a few|some) "
+    r"(?:\w+ )?(?:days?|weeks?|months?)|occasional(?:ly)?|sometimes|when (?:needed|required)|"
+    r"as needed|once (?:a|per)|from time to time)\b",
+    re.I,
+)
+
+
+def _first(pattern: re.Pattern[str], text: str, limited: bool = False) -> re.Match[str] | None:
+    """The first match that is not denied and, for `limited`, not for some days or weeks only."""
+    for match in pattern.finditer(text):
+        line = text.rfind("\n", 0, match.start()) + 1
+        before = text[max(line, match.start() - 60) : match.start()]
+        if _DENIED.search(re.split(r"[.!?;:]", before)[-1]):
+            continue
+        if limited and (_LIMITED_BEFORE.search(before) or _LIMITED_AFTER.match(text, match.end())):
+            continue
+        return match
+    return None
+
+
 def _hybrid(text: str) -> Span | None:
     """The first words that call the job, or how people work here, hybrid."""
     for start, end in sentences(text):
@@ -261,9 +294,9 @@ def _hybrid(text: str) -> Span | None:
         if ("ybrid" not in sentence and "YBRID" not in sentence) or _LINK.search(sentence):
             continue
         match = (
-            _HYBRID.search(sentence)
+            _first(_HYBRID, sentence)
             or re.search(r"(?i)\(hybrid model\)", sentence)
-            or (_HYBRID_MODEL.search(sentence) if _ABOUT_WORK.search(sentence) else None)
+            or (_first(_HYBRID_MODEL, sentence) if _ABOUT_WORK.search(sentence) else None)
         )
         if match:
             return start + match.start(), start + match.end()
@@ -509,11 +542,14 @@ class RulesReader:
         places = _places(location, self.cities)
         if places:
             return FieldRead(places, "stated", None, "location")
-        for match in _PLACE_LINE.finditer(text):
-            part = "where" if match["where"] else "place"
-            places = _places(match[part], self.cities)
-            if places:
-                return _quoted(text, match.span(), places)
+        for pattern in (
+            _PLACE_LABEL,
+            _PLACE_SAID,
+        ):  # a label says more than a sentence about a team
+            for match in pattern.finditer(text):
+                places = _places(match["where"], self.cities)
+                if places:
+                    return _quoted(text, match.span(), places)
         for n, line in enumerate(re.finditer(r"[^\n]+", text)):  # a listing's head: title, place
             if n >= 5:
                 break
@@ -542,7 +578,7 @@ class RulesReader:
             listed = _listed_mode(line[0]) if len(line[0]) <= 120 else None
             if listed:
                 return _quoted(text, line.span(), listed)
-        remote, onsite = _REMOTE.search(text), _ONSITE.search(text)
+        remote, onsite = _first(_REMOTE, text, limited=True), _first(_ONSITE, text)
         if onsite and remote and "remote" not in onsite[0].lower():
             return _quoted(text, remote.span(), None, "ambiguous")
         if onsite:
