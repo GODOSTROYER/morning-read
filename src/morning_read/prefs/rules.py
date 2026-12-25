@@ -186,6 +186,13 @@ _BREAK: Final = re.compile(
     re.I,
 )
 _LIST_BREAK: Final = re.compile(r"^\s*(?:,|and\b|,\s*and\b|,\s*or\b)\s*$", re.I)
+# "Hybrid or remote, any of them is fine", "On-site, though, I don't want that".
+_POINTS_BACK: Final = re.compile(
+    r"^\W*(?:though\W*$|(?:both|either|each|all|any)(?: one)?(?: of)?(?: (?:it|them|those|these|"
+    r"the (?:two|three)|\[pronoun\]))?(?: \w+)? (?:is|are|works?|suits?)\b|i'm (?:\w+ )?(?:open to|"
+    r"ok(?:ay)? with|fine with|easy with|happy with) (?:either|both|any|all)\b|"
+    r"i (?:don't|do not|won't) (?:want|do) (?:that|it|this|those)\b)"
+)
 _PREDICATE: Final = re.compile(
     r"\b(?:i'm|i|am|is|are|was|can|can't|could|would|want|need|will|won't|have|no|not|only|open|"
     r"also|prefer|looking|happy|don't|live|living|based|works?|fine|ok|okay|yes|too|never)\b|'s\b"
@@ -276,7 +283,8 @@ def _clauses(sentence: str, start: int, cities: Cities) -> list[Clause]:
             both_say = bool(_PREDICATE.search(before) and _PREDICATE.search(piece))
             only_time = not _kinds_in(piece, cities) and _only_marker(piece)
             before_time = not _kinds_in(before, cities) and _only_marker(before)
-            if (listed and not both_say) or only_time or before_time:
+            points_back = bool(_POINTS_BACK.match(piece)) and bool(_kinds_in(before, cities))
+            if (listed and not both_say) or only_time or before_time or points_back:
                 merged[-1] = (merged[-1][0], b)
                 continue
         merged.append((a, b))
@@ -302,19 +310,29 @@ Sense = tuple[Literal["only", "no", "add", "want", "bare"], Span]
 def _sense(low: str, mark: str) -> Sense | None:
     """The part the words around a list play, and the stretch of text that says so."""
     item = rf"{mark}+"
-    many = rf"{item}(?:(?:\s*(?:,|/|&|\bor\b|\band\b)\s*)+{item})*"
+    noun = r"(?:\s+(?:jobs?|roles?|positions?|work|every day)\b)?"
+    many = rf"{item}(?:{noun}(?:\s*(?:,|/|&|\bor\b|\band\b)\s*)+(?:(?:an?|the|to|in)\s+)?{item})*"
     gap = rf"\b[^{mark}]{{0,45}}?"
     neutral = re.sub(FINE_AFTER_ALL, lambda m: " " * (len(m.group()) - 4) + "open", low)
     tests: tuple[tuple[Literal["only", "no", "add", "want", "bare"], str], ...] = (
         ("no", rf"\b{NOT}{gap}{many}"),
-        ("no", rf"{many}\s*(?:jobs?|roles?|work)?\s*(?:is|are|'s|would be)?\s*"
+        ("no", rf"{many}\s*(?:jobs?|roles?|work)?[\s,]*(?:though)?[\s,]*(?:i\s+)?"
+               r"\b(?:(?:do|does|did|would|will|could|can) not|don't|doesn't|won't|wouldn't|can't)"
+               r" (?:suit|want|work|do|like|take|accept)\b(?: (?:that|it|this|for me|me))?"),
+        ("no", rf"\b(?:take|keep|leave|strike|cross)\s+{many}\s+(?:off|out)\b"),
+        ("only", rf"{many}\s+(?:is|are)\s+the only\b(?: \w+){{0,5}}"),
+        ("no", rf"{many}\s*(?:jobs?|roles?|work)?\s*(?:is|are|'s|would be)?\s*(?:both|all)?\s*"
                r"(?:\bnot\b|\bout\b|\bnever\b|\bno\b(?! (?:problem|issue))|n't|\bdoesn't\b|"
                r"\bdon't\b|\bwon't\b|\bisn't\b)(?: \w+){0,3}"),
         ("only", rf"\b(?:only|strictly|exclusively|purely|nothing but|has to be|must be|just)"
                  rf"\s+(?:\w+\s+){{0,3}}?{many}"),
         ("only", rf"{many}\s+(?:\w+\s+)?(?:only|or nothing)\b"),
         ("add", rf"{many}\s*(?:jobs?|roles?|work)?\s*(?:is|are|'s|would be|would|will|also|sounds?|"
-                rf"looks?|be|seems?|both|all|perfectly|totally|absolutely|\s)*\b{GOOD}\b"),
+                rf"looks?|be|seems?|both|all|perfectly|totally|absolutely|equally|each|just as|\s)*"
+                rf"\b{GOOD}\b"),
+        ("add", rf"\bso (?:is|are)\s+{many}"),
+        ("add", rf"{many}[\s,]+(?:i'm|both|either|each|all|any)\b[^{mark}]{{0,45}}?"
+                rf"\b(?:{GOOD}|either|any|both|all)\b"),
         ("add", rf"\b{OPEN}{gap}{many}"),
         ("want", rf"\b{WANT}{gap}{many}"),
         ("want", rf"{many}(?=.*{FROM_NOW})"),
@@ -339,6 +357,9 @@ _OPS: Final[dict[str, tuple[PrefOp, Strength]]] = {
 }
 
 
+_MUST: Final = r"\b(?:should|must|has to|have to|want|need|looking for|only)\b"
+
+
 def _list_wish(clause: Clause, name: PrefName, marked: _Marked, mark: str) -> None:
     if not marked.items:
         return
@@ -347,19 +368,24 @@ def _list_wish(clause: Clause, name: PrefName, marked: _Marked, mark: str) -> No
         return
     sense, span = said
     inside = [item for item in marked.items if span[0] <= item[0][0] < span[1]]
-    others = [item for item in marked.items if item not in inside]
+    values = sorted({value for _, value in inside})
+    others = [item for item in marked.items if item not in inside and item[1] not in values]
     op, strength = _OPS[sense]
     certain = sense != "bare" and not (sense == "want" and re.search(SOFT, clause.low))
     core = (inside[0][0][0], inside[-1][0][1])
-    values = sorted({value for _, value in inside})
     clause.add(name, op, values, strength, core, span, certain)
     if others and sense == "no":  # "remote, not hybrid"
         rest = _paint(marked.low[: span[0]], others, mark)
         if rest.items and rest.items[-1][0][1] <= span[0]:
             first = [item for item in others if item[0][1] <= span[0]]
-            clause.add(name, "add", sorted({v for _, v in first}), "prefer",
-                       (first[0][0][0], first[-1][0][1]),
-                       (first[0][0][0], first[-1][0][1]))  # fmt: skip
+            here = (first[0][0][0], first[-1][0][1])
+            wanted = sorted({v for _, v in first})
+            if wanted == ["full_time"] and re.search(_MUST, clause.low[: here[0]]):
+                # "It should be a full-time job, no contract work": full-time is all there is.
+                clause.found.pop()
+                clause.add(name, "set", wanted, "never", here, here)
+            else:
+                clause.add(name, "add", wanted, "prefer", here, here)
 
 
 # --------------------------------------------------------------------------------------
@@ -374,12 +400,16 @@ _MOVE_TAIL: Final = (
 _NO_MOVE: Final = (
     rf"(?:can't|cannot|can not|won't|will not|don't|do not|not|never|no|unable|refuse|rather not|"
     rf"wouldn't|isn't|nor)\s+(?:\w+\s+){{0,3}}?(?:{_MOVE}|leave|leaving|relocation){_MOVE_TAIL}"
-    rf"|\bstay(?:ing)? put\b|\brelocation (?:is |'s )?(?:not|out|a no|impossible|off)\b[\w ]{{0,20}}"
+    rf"|\bstay(?:ing)? put\b|\b(?:i'm|i am|we're) staying (?:right )?here\b"
+    r"|\bnot looking (?:at|in) (?:any )?other cit(?:y|ies)\b"
+    r"|\bnothing (?:in|that needs a move to) (?:another|any other|other) cit(?:y|ies)\b"
+    r"|\brelocation (?:is |'s )?(?:not|out|a no|impossible|off)\b[\w ]{{0,20}}"
 )
 _CAN_MOVE: Final = (
     rf"(?:can|could|willing|open|happy|ready|fine|ok|okay|would|able|prepared|up for|glad|like|"
     rf"want|keen|flexible|comfortable|don't mind|considering|consider|might|may|about|yes to)"
     rf"\s+(?:\w+\s+){{0,3}}?{_MOVE}{_MOVE_TAIL}"
+    r"|\bpack (?:up|my bags)\b"
     r"|\brelocation (?:is |'s |would be )?(?:also )?(?:fine|ok|okay|possible|works?|no problem|"
     r"not (?:a|an) (?:problem|issue)|welcome|good)\b"
     r"|\banywhere in india\b|\bany city\b|\bany indian city\b"
@@ -390,6 +420,15 @@ _LIVES: Final = (
     r"back|returned|returning|came|come|coming|gone|went|going|go|stuck|put up|be|here|home)\b"
     rf"(?:\s+[\w']+){{0,4}}?\s+(?:in|at|to|from|out of|near|around|is)\s+(?:the\s+)?{CITY}+"
     rf"|\b(?:home|home city|city|location)\s*(?:is|:|=)\s*(?:now\s+)?{CITY}+"
+)
+
+
+_CITY_LIST: Final = rf"{CITY}+(?:[\s,/&]*(?:\bor\b|\band\b)?[\s,]*(?:to\s+)?{CITY}+)*"
+# "I'd move to Pune" offers a city. "I'm moving to Pune" is a change of home.
+_WOULD_MOVE: Final = (
+    rf"\b(?:would|could|can|i'd|we'd|open|willing|happy|ready|glad|okay|ok|fine)\b[^{CITY}]{{0,30}}?"
+    rf"\b(?:move|moving|shift(?:ing)?|relocat(?:e|ing)|pack(?:ing)? (?:up|my bags))\b"
+    rf"\s+(?:\w+\s+)?(?:to|for)\s+{_CITY_LIST}"
 )
 
 
@@ -416,6 +455,14 @@ def _read_city(clause: Clause, cities: Cities) -> None:
     if re.search(rf"\b(?:from|weather in|trip to|visit\w*|flight to|holiday in)\s+{CITY}", low):
         return
 
+    would = re.search(_WOULD_MOVE, low)
+    if would and not re.search(rf"\b{NOT}\b", re.sub(FINE_AFTER_ALL, "open", low)):
+        named = [item for item in marked.items if would.start() <= item[0][0] < would.end()]
+        core = (named[0][0][0], named[-1][0][1])
+        values = sorted({city for _, city in named})
+        clause.add("cities_ok", "add", values, "prefer", core, would.span())
+        clause.add("relocation", "set", True, "prefer", core, would.span())
+        return
     lives = re.search(_LIVES, low)
     offers = re.search(rf"\b(?:{OPEN}|{WANT})\b[^{CITY}]{{0,45}}{CITY}", low)
     refuses = re.search(rf"\b{NOT}\b", re.sub(FINE_AFTER_ALL, "open", low))
@@ -679,6 +726,23 @@ def months_worked(low: str, today: str) -> tuple[int, list[Span]]:
     return len(covered), spans
 
 
+_WORK_NAME: Final = (
+    r"(?:engineer(?:ing)?|developer|development|sales|marketing|product|management|manager|data|"
+    r"science|scientist|learning|analyst|analytics|design|designer|tester|testing|backend|frontend)"
+)
+_CORRECTED: Final = re.compile(
+    r"\b(?:wrong|correct(?:ion)?|mistake|slip|fix|sorry|said|told)\b[^\n]*?(?<!not )"
+    r"\b(?:it's|it is|(?:number|figure) is|make that|i meant|should be)(?: actually| really)? "
+    rf"(?=(?:{_AMOUNT})\s*(?:years?|yrs?|months?)\b)"
+)
+
+
+def _years_in(m: re.Match[str]) -> float:
+    if m["only"]:
+        return round(number(m["only"]) / 12, 1)
+    return round(number(m["y"]) + (number(m["m"]) / 12 if m["m"] else 0), 1)
+
+
 def _total_years(low: str) -> tuple[float, Span] | None:
     """A stated total. "3 years of Java" is a skill, not a total."""
     if m := re.search(
@@ -687,29 +751,37 @@ def _total_years(low: str) -> tuple[float, Span] | None:
         low,
     ):
         return 0.0, m.span()
+    if corrected := _CORRECTED.search(low):
+        m = cast("re.Match[str]", _TOTAL.match(low, corrected.end()))
+        return _years_in(m), m.span()
     for m in _TOTAL.finditer(low):
         before, after = low[max(0, m.start() - 45) : m.start()], low[m.end() : m.end() + 45]
         follows = re.match(
             r"\s*(?:of\s+)?(?:total\s+|overall\s+|work\s+|working\s+|professional\s+|relevant\s+|"
             r"full-time\s+|industry\s+)*(?:experience|exp\b|work\b|under my belt|in (?:the )?"
             r"(?:industry|total|all|sales|product|tech|data|software)|as an?\b|total|overall|"
-            r"into my career|now\b|so far|behind me)",
+            r"into my career|(?:in|into it|of it|in it)(?=[\s,]*(?:now)?[\s]*(?:[.,!;]|$))|now\b|so far|"
+            r"behind me)",
             after,
         )
         leads = re.search(
-            r"\b(?:experience(?: is| of|:)?|total(?: of)?|been (?:working|\w+ing|an? [\w ]+)|"
+            r"\b(?:experience(?: is| of|:)?|total(?: of)?|been (?:working|\w+ing(?: (?:this|it))?|at it|"
+            r"an? [\w ]+)|"
             r"worked|working|for the (?:last|past))\s*(?:for |about |around |over |roughly |"
             r"almost |nearly |of |is |in \w+ (?:for )?|as an? [\w ]+? for )*$",
             before,
         )
-        if not (follows or leads) or re.match(r"\s*(?:ago|old|break|gap|notice|bond)", after):
+        # "Software engineer, 11.5 years." A figure on its own, right after a kind of work.
+        alone = re.match(r"\s*[.!;]\s|\s*[.!;]?$", after) and re.search(
+            rf"\b{_WORK_NAME}[\s\w]{{0,20}}[.,]\s+(?:for )?$", before
+        )
+        if not (follows or leads or alone) or re.match(
+            r"\s*(?:ago|old|break|gap|notice|bond)", after
+        ):
             continue
-        if m["only"]:
-            years = number(m["only"]) / 12
-        else:
-            years = number(m["y"]) + (number(m["m"]) / 12 if m["m"] else 0)
+        years = _years_in(m)
         if years <= 60:
-            return round(years, 1), (m.start(), m.end() + (follows.end() if follows else 0))
+            return years, (m.start(), m.end() + (follows.end() if follows else 0))
     return None
 
 
@@ -978,11 +1050,12 @@ def parse_conversation(
     dropped = False
     for turn, text in turns:
         reading = parse_message(text, person_id, today, cities, turn)
-        known = {event.field for event in events}
-        events += [
-            e if e.status == "active" or e.field in known else _with(e, status="active")
-            for e in reading.events
-        ]
+        for event in reading.events:
+            same = [earlier for earlier in events if earlier.field == event.field]
+            if event.status == "pending" and any(e.value == event.value for e in same):
+                continue  # said before, so there is nothing to ask
+            known = bool(same)
+            events.append(event if known else _with(event, status="active"))
         unread += reading.not_understood
         dropped |= reading.reason_dropped
     numbered = tuple(_with(e, event_id=f"new-{n}") for n, e in enumerate(events, 1))

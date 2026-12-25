@@ -77,6 +77,11 @@ def test_recorded_quotes_are_cut_the_same_way(text: str, gone: str, kept: str) -
     assert not any(re.search(rf"(?i)\b{re.escape(w)}\b", quote) for w in gone.split())
 
 
+@pytest.mark.parametrize("text", ["my folks are in Pune", "I'm with the folks at home"])
+def test_folks_at_home_are_private(text: str) -> None:
+    assert is_private(text)
+
+
 def test_the_example_in_the_architecture() -> None:
     text = "My father is unwell, so I'm back in Jaipur for now"
     assert limit_quote(text, "Jaipur") == ("back in Jaipur for now", True)
@@ -91,6 +96,8 @@ def test_the_example_in_the_architecture() -> None:
         "I want healthcare product roles",
         "channel partner sales",
         "backend engineering in Pune",
+        "I build dashboards for the business folks",
+        "I will not work at FamPay, so please skip that one",
         "strong in operations",
         "I will not go below 18 LPA",
         "ill-defined roles are fine",

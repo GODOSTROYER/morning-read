@@ -34,7 +34,7 @@ _FAMILY: Final = (
     r"brothers?|sisters?|siblings?|grand(?:father|mother|parent|pa|ma|dad|mum|mom)s?|"
     r"in-?laws?|uncles?|aunt(?:y|ie)?s?|nephews?|nieces?|cousins?|famil(?:y|ies)|"
     r"marri\w+|weddings?|divorc\w+|fianc[eé]+s?|maternity|paternity|parental|caregiv\w+|"
-    r"custody|widow\w*|elderly|folks|look(?:ing)? after (?:him|her|them)|"
+    r"custody|widow\w*|elderly|(?:my|our|your|old|the) folks(?= (?:are|live|at home|back home|need|and i)\b)|(?:my|our) folks|look(?:ing)? after (?:him|her|them)|"
     r"tak(?:e|ing) care of (?:him|her|them)"
 )
 _BELIEF: Final = (

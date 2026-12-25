@@ -283,3 +283,83 @@ def test_any_text_is_read_quickly_and_never_breaks() -> None:
         if text.strip() and not reading.events and not reading.reason_dropped:
             assert reading.not_understood or _small_talk(_straight(text))  # never silent
     assert slowest < 3
+
+
+# --- ways of speaking met in the conversations of the 40 dev people. Reworded here. ---
+
+
+@pytest.mark.parametrize(
+    ("text", "years"),
+    [
+        ("Backend work, 7 years and 5 months in.", 7.4),
+        ("Data engineer, 11.5 years. Mostly SQL.", 11.5),
+        ("Field sales. 14.3 years of it, all in Pune.", 14.3),
+        ("I'm in marketing, been at it 5 years and 2 months now.", 5.2),
+        ("I'm a tester, been doing this for 12.2 years.", 12.2),
+        ("Machine learning, for 14 years and 1 month.", 14.1),
+        ("I said it wrong, it's not 9.6 years, it's 8 years and 7 months.", 8.6),
+        ("I told you 23 years, that was a slip, the right number is 21.2 years.", 21.2),
+        ("A correction: I said 4.6 years earlier, that was wrong, it is 2.6 years.", 2.6),
+        ("I said 12 years but that's wrong, it's actually 10 years and 2 months.", 10.2),
+    ],
+)
+def test_experience_as_people_say_it(text: str, years: float) -> None:
+    assert [e.value for e in parse(text).events if e.field == "years_experience"] == [years]
+
+
+@pytest.mark.parametrize("text", ["3 years of Java", "a two year notice bond, 2 years ago"])
+def test_other_years_are_not_experience(text: str) -> None:
+    assert not [e for e in parse(text).events if e.field == "years_experience"]
+
+
+ALL_MODES = ["hybrid", "onsite", "remote"]
+
+
+@pytest.mark.parametrize(
+    ("text", "field", "value"),
+    [
+        ("Office, hybrid, fully remote, any of them is fine.", "work_modes_ok", ALL_MODES),
+        ("On-site, hybrid or remote are all equally fine with me.", "work_modes_ok", ALL_MODES),
+        ("On-site, hybrid or remote, any of the three is fine.", "work_modes_ok", ALL_MODES),
+        ("Remote, hybrid, in the office, I'm okay with any of it.", "work_modes_ok", ALL_MODES),
+        ("Coming to office every day, hybrid, remote, any of them is fine.", "work_modes_ok",
+         ALL_MODES),
+        ("Remote is good. On-site I don't want, sitting in an office isn't for me.",
+         "work_modes_ok", ["remote"]),
+        ("I want remote only. Hybrid and on-site are both out.", "work_modes_ok", ["remote"]),
+        ("Remote is great, but fully in-office I don't want.", "work_modes_ok", ["remote"]),
+        ("Remote is good. Fully on-site, though, I don't want that.", "work_modes_ok", ["remote"]),
+        ("Remote is fine. A role that is on-site does not suit me.", "work_modes_ok", ["remote"]),
+        ("Hybrid is nice and so is remote. What I don't want is being on-site.",
+         "work_modes_ok", ["hybrid", "remote"]),
+        ("Hybrid is fine, and remote is equally fine.", "work_modes_ok", ["hybrid", "remote"]),
+        ("Full-time or an internship, both work.", "employment_types_ok",
+         ["full_time", "internship"]),
+        ("It can be a full-time position or a contract, I'm open to either.",
+         "employment_types_ok", ["contract", "full_time"]),
+        ("It should be a proper full-time job, no contract work and no internships.",
+         "employment_types_ok", ["full_time"]),
+        ("I'm in Mumbai. I'd move to Pune.", "home_city", "Mumbai"),
+        ("I'm in Mumbai. I'd move to Pune.", "cities_ok", ["Pune"]),
+        ("I live in Pune, and I'd be glad to move to Delhi for work.", "home_city", "Pune"),
+        ("I live in Pune, and I'd shift to Delhi or Kochi.", "cities_ok", ["Delhi NCR", "Kochi"]),
+        ("I'd pack my bags for Kochi", "relocation", True),
+        ("I live in Pune and I'd move to Kochi or Mumbai. Take Mumbai off, I would not move there.",
+         "cities_ok", ["Kochi"]),
+        ("I live in Pune. Kochi is the only city I would move to.", "cities_ok", ["Kochi"]),
+        ("I'm in Pune and I'm staying here.", "relocation", False),
+        ("I'm in Pune, not looking at other cities.", "relocation", False),
+        ("I live in Pune, so nothing in another city.", "relocation", False),
+    ],
+)  # fmt: skip
+def test_limits_as_people_say_them(text: str, field: str, value: object) -> None:
+    prefs = Preferences({})
+    reading = parse_conversation([(2, text)], PERSON, TODAY, CITIES)
+    prefs.record(PERSON, reading.events, TODAY)
+    state = prefs.current_state(PERSON, TODAY)
+    assert state.get(field) == value  # type: ignore[arg-type]
+    assert not state.pending
+
+
+def test_staying_somewhere_for_now_is_not_a_limit() -> None:
+    assert not [e for e in parse("I'm staying here for now.").events if e.status == "active"]
