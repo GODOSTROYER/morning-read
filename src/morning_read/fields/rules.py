@@ -160,11 +160,21 @@ _MODE_WORDS: Final = re.compile(
 )
 
 
+_REMOTE_IN: Final = re.compile(r"\bremote (?:in|within|from) (?:the )?$", re.I)
+
+
 def _places(text: str, cities: Cities) -> list[dict[str, str | None]]:
     """Known places in a location text, such as "Bengaluru, India; Remote - US"."""
     found: list[tuple[str | None, str | None]] = []
+    whole: set[str | None] = set()  # countries offered as such, beside any city in them
     for part in re.split(r"[;|•\n]|\bor\b", text):
-        named = [mention.place for mention in cities.find(part)]
+        mentions = cities.find(part)
+        named = [mention.place for mention in mentions]
+        whole |= {
+            mention.place.country
+            for mention in mentions
+            if not mention.place.city and _REMOTE_IN.search(part[: mention.start])
+        }
         if not named:  # short names such as "US" count only when they stand alone
             alone = cities.resolve(_MODE_WORDS.sub("", part).strip(" ,-–—/()"))
             named = [alone] if alone else []
@@ -184,10 +194,10 @@ def _places(text: str, cities: Cities) -> list[dict[str, str | None]]:
         elif len(known) == 1 and len(countries) == 1 and known[0][0] != countries[0]:
             known = [(countries[0], known[0][1])]  # London, Canada
         else:
-            known += [(c, None) for c in countries if c not in {country for country, _ in known}]
+            inside = {country for country, _ in known}
+            known += [(c, None) for c in countries if c not in inside or c in whole]
         found += known
-    whole = {country for country, city in found if city}
-    kept = [(c, city) for c, city in dict.fromkeys(found) if city or c not in whole]
+    kept = dict.fromkeys(found)
     return [{"country": country, "city": city} for country, city in kept]
 
 
@@ -210,24 +220,85 @@ _OFFICE_DAYS: Final = re.compile(
     r"from (?:the |our )?(?:\w+ )?office|on-?site|in person|wfo)",
     re.I,
 )
-_HYBRID: Final = re.compile(
-    r"\bhybrid\b(?![ -](?:cloud|clouds|infrastructure|app|apps|application|mobile|data|search|"
-    r"environment|environments|deployment|it|multi|quantum|solution|solutions|architecture|"
-    r"model of|vehicle|threat|retrieval|on-prem))",
+_OFFICE_THEN_DAYS: Final = re.compile(
+    r"\b(?:from|in|at) (?:the |our )?(?:[\w-]+ )?office (?:for )?(?:at least |a minimum of )?"
+    r"(?P<days>[1-6]|one|two|three|four|five|six) days?\s?(?:(?:a|per|each|every|/)\s?week)\b",
     re.I,
 )
+_JOB: Final = r"(?:role|position|job|opportunity|opening|internship)"
+# A hybrid of two crafts, a hybrid cloud or a hybrid model of search says nothing about the job.
+_HYBRID: Final = re.compile(
+    r"\bhybrid(?:\s?\([^)\n]{2,40}\)|\s[-–—]\s\w+)?,?\s(?:remote |flexible |on-?site )?"
+    r"(?:(?:role|position|job|opportunity|opening|internship)\b(?!\s(?:of|between|combining|blending|spanning|that))|"
+    r"(?:work(?:ing|place)?|workweek|schedule|office|capacity|basis|mode)\b(?!\s?(?:loads?|flows?)))|"
+    rf"\b(?:{_JOB}|this|work|team|we|you) (?:is|are|will be|can be) (?:a |fully )?hybrid"
+    r"(?=\s*(?:$|[.,;:(–—-]|(?:with|and|in|from|based|requiring|where)\b))|"
+    r"#\s?(?:LI\s?-\s?)?hybrid\b",
+    re.I | re.M,
+)
+_HYBRID_MODEL: Final = re.compile(r"\bhybrid model\b", re.I)
+_ABOUT_WORK: Final = re.compile(
+    r"\b(?:office|remote(?:ly)?|home|days|relocate|based (?:in|out))\b", re.I
+)
+_LINK: Final = re.compile(
+    r"\b(?:learn|read|find out|see|click)\b.{0,12}\b(?:more|about|here)\b", re.I
+)
+_LISTED: Final = re.compile(
+    r"(?:^|[|•·,;:(\[/–—-])\s*(?P<mode>hybrid|remote|on-?site|in[- ]office)\s*(?=$|[|•·,;:)\]/.–—-])",
+    re.I,
+)
+"""A mode that stands alone between marks, as in "Pune | Hybrid" or "Engineer (Remote)"."""
+_TECHNICAL: Final = re.compile(
+    r"\b(?:cloud|infrastructure|architectures?|aws|azure|gcp|identity|networks?|search|pricing|access)\b",
+    re.I,
+)
+
+
+def _hybrid(text: str) -> Span | None:
+    """The first words that call the job, or how people work here, hybrid."""
+    for start, end in sentences(text):
+        sentence = text[start:end]
+        if ("ybrid" not in sentence and "YBRID" not in sentence) or _LINK.search(sentence):
+            continue
+        match = (
+            _HYBRID.search(sentence)
+            or re.search(r"(?i)\(hybrid model\)", sentence)
+            or (_HYBRID_MODEL.search(sentence) if _ABOUT_WORK.search(sentence) else None)
+        )
+        if match:
+            return start + match.start(), start + match.end()
+    return None
+
+
+def _listed_mode(line: str) -> str | None:
+    """The one mode that stands alone in a title or a short line."""
+    if len(line.split()) > 10 or _TECHNICAL.search(line):
+        return None
+    named = {re.sub(r"\W", "", match["mode"]).lower() for match in _LISTED.finditer(line)}
+    named = {"onsite" if name == "inoffice" else name for name in named}
+    mode = _bare_mode(line)  # None if the line names more than one
+    return mode if mode in named and not re.search(r"(?i)office[- ]based", line) else None
+
+
+def _title_mode(title: str) -> str | None:
+    leads = re.match(
+        r"remote (?!sensing|support|access|monitoring|desktop|infrastructure)", title, re.I
+    )
+    return _listed_mode(title) or ("remote" if leads else None)
+
+
 _REMOTE: Final = re.compile(
-    r"\b(?:fully|100%|completely|entirely|permanent(?:ly)?) remote\b|\bremote[- ]first\b|"
-    r"\bremote (?:role|position|job|opportunity|opening|work from|within|in|from|across|only|"
-    r"\(|-|–|,)|\b(?:role|position|job|this) (?:is|can be|will be) (?:fully |100% )?remote\b|"
+    r"\b(?:fully|100%|completely|entirely|permanent(?:ly)?) remote\b(?!,? or\b)|\bremote[- ]first\b|"
+    r"\bremote (?:(?:role|position|job|opportunity|opening|work from|within|in|from|across|only)\b|\()|"
+    r"#\s?(?:LI\s?-\s?)?remote\b|\b(?:role|position|job|this) (?:is|can be|will be) (?:fully |100% )?remote\b|"
     r"\bwork(?:ing)? (?:fully )?(?:remotely|from (?:home|anywhere))\b(?! (?:allowance|stipend|setup))|"
-    r"\bwfh\b",
+    r"\bwfh\b(?! (?:allowance|stipend|setup|budget|support))",
     re.I,
 )
 _ONSITE: Final = re.compile(
     r"\b(?:role|position|job|this|work) (?:is|will be) (?:fully |100% |an? )?(?:on-?site|in[- ]office|"
-    r"in[- ]person|office[- ]based)\b|\b(?:on-?site|in[- ]office|office[- ]based) (?:role|position|job|only)|"
-    r"\bwork(?:ing)? from (?:the |our )?office\b|\bwfo\b|\bfully (?:on-?site|in[- ]office)\b|"
+    r"in[- ]person|office[- ]based)\b|\b(?:on-?site|in[- ]office|office[- ]based) (?:role|position|job|only)\b|"
+    r"#\s?(?:LI\s?-\s?)?on-?site\b|\bwork(?:ing)? from (?:the |our )?office\b|\bwfo\b|\bfully (?:on-?site|in[- ]office)\b|"
     r"\b(?:no|not(?: a)?) remote\b",
     re.I,
 )
@@ -259,27 +330,84 @@ _TYPES: Final[Mapping[str, re.Pattern[str]]] = {
     "part_time": re.compile(r"\bpart[- ]?time\b", re.I),
     "full_time": re.compile(r"\bfull[- ]?time\b|\bpermanent\b|\bon[- ]roll\b", re.I),
 }
+_TERMS: Final = (
+    r"(?:role|position|job|opportunity|opening|employment|engagement|contract|schedule|basis)"
+)
+_OTHERS_TERMS: Final = re.compile(
+    r"\b(?:every|each|all|any|other|most|eligible|benefits?|for|our|support\w*|convert\w*)\W+(?:\w+\W+){0,2}$",
+    re.I,
+)
+"""Words before "full-time" that make it about staff in general and not about this job."""
+
+
+def _of_this_job(kind: str) -> re.Pattern[str]:
+    """ "a full-time position", "this role is full-time", "join us full-time", or a line of its own."""
+    return re.compile(
+        rf"(?P<noun>\b{kind}\b(?:,?\s(?!and\b|or\b)[\w-]+){{0,3}}?\s{_TERMS}\b)|"
+        rf"\b(?:{_JOB}|this|it) (?:is|will be) (?:an? )?{kind}\b(?=\s*(?:$|[.,;:(]|and\b|with\b|in\b|based\b))|"
+        rf"\b(?:you|you['’]ll|you will|candidates? (?:must|will|should)|us|team) (?:(?:be|join|work|working) )?"
+        rf"(?:us )?(?:on an? )?{kind}\b(?=\s*(?:$|[.,;:(]|and\b|with\b|in\b|from\b|for\b|building\b))|"
+        rf"^\W*{kind}\W*(?:$|[|•·,;/(–—-])",
+        re.I | re.M,
+    )
+
+
+_FULL, _PART_TIME = r"full[- ]?time", r"part[- ]?time"
+_EITHER: Final = re.compile(
+    rf"\b(?:{_FULL} (?:or|/) {_PART_TIME}|{_PART_TIME} (?:or|/) {_FULL})\b", re.I
+)
 _TYPE_SAID: Final[Mapping[str, re.Pattern[str]]] = {
     "internship": re.compile(
-        r"\b(?:this|the|our|\d+[- ]month) internship\b|\binternship (?:program(?:me)?|duration|role|"
-        r"position|opportunity)\b|\bas an intern\b|\bstipend\b",
+        r"\b(?:this|\d+[- ]months?|(?:one|two|three|four|six)[- ]months?) internship\b|"
+        r"\binternship (?:duration|role|position|opportunity)\b|"
+        r"\b(?:join\w*|work|working|you|hired|us|team) (?:\w+ )?as an? (?:\w+ )?intern\b",
         re.I,
     ),
     "contract": re.compile(
-        r"\b(?:on (?:a )?contract|contract(?:ual)? (?:role|position|basis|job|to[- ]hire)|"
+        r"\bon (?:a )?contract(?= (?:for|with us|until)\b|\s*(?:$|[.,;:)]))|"
+        r"\b(?:contract(?:ual)? (?:role|position|basis|job|to[- ]hire)|"
         r"contract[- ]to[- ]hire|fixed[- ]term (?:role|position|contract|basis)|"
         r"\d+[- ]months? contract|freelance (?:role|position|basis))\b",
-        re.I,
+        re.I | re.M,
     ),
-    "part_time": re.compile(
-        r"\bpart[- ]time\b(?! (?:work |jobs? |study )?(?:experience|studies))", re.I
-    ),
-    "full_time": re.compile(
-        r"\bfull[- ]time\b(?! (?:work |professional |industry |relevant )*(?:experience|degree|course|mba|education|"
-        r"internships?|studies|years))|\bpermanent (?:role|position|job|employment|employee)\b",
-        re.I,
-    ),
+    "part_time": _of_this_job(_PART_TIME),
+    "full_time": _of_this_job(_FULL),
 }
+_PERMANENT: Final = re.compile(r"\bpermanent (?:role|position|job|opportunity|contract)\b", re.I)
+
+
+def _said(name: str, text: str) -> Span | None:
+    """The first words that give this job's terms, not those of staff in general."""
+    if name == "full_time" and (fixed := _PERMANENT.search(text)):
+        return fixed.span()
+    for match in _TYPE_SAID[name].finditer(text):
+        general = name in ("full_time", "part_time") and match["noun"]
+        line = text.rfind("\n", 0, match.start()) + 1
+        before = text[max(line, match.start() - 60) : match.start()]
+        if not (general and _OTHERS_TERMS.search(before)) or re.search(r"\bthis\W*$", before, re.I):
+            return match.span()
+    either = _EITHER.search(text) if name in ("full_time", "part_time") else None
+    return either.span() if either else None
+
+
+_TITLE_CONTRACT: Final = re.compile(
+    r"(?:^|[(\[|,–—-])\s*(?:\d+[- ]months?\s)?contract(?:or|ual)?\s*(?:$|[)\]|,–—-])|"
+    r"\bcontract(?:ual)? (?:role|position|basis|to[- ]hire)\b|\bon contract\b|\bfixed[- ]term\b|"
+    r"\btemporary\b|\bfreelance\b",
+    re.I,
+)
+_TITLE_INTERN: Final = re.compile(
+    r"\bintern\b|\binternship\b(?! (?:program(?:me)?|coordinator|manager|lead))", re.I
+)
+
+
+def _title_types(title: str) -> list[str]:
+    """Types a title gives. "Contract Manager" and "Internship Program Manager" give none."""
+    found = _types(title)
+    ruled = {"contract": _TITLE_CONTRACT, "internship": _TITLE_INTERN}
+    return [name for name in found if name not in ruled or ruled[name].search(title)]
+
+
 _TYPE_LABEL: Final = re.compile(
     r"\b(?:employment|job|contract|position|engagement)[ -]?(?:type|status|nature)\s?[:–—-]\s?"
     r"(?P<type>[^\n]{2,60})",
@@ -395,22 +523,25 @@ class RulesReader:
         return NOT_STATED
 
     def _work_mode(self, text: str, title: str, location: str) -> FieldRead:
-        for place, field in ((location, "location"), (title, "title")):
-            mode = _bare_mode(place)
+        for mode, field in ((_bare_mode(location), "location"), (_title_mode(title), "title")):
             if mode:
                 return FieldRead(mode, "stated", None, field)
         for label in _MODE_LABEL.finditer(text):
             mode = _bare_mode(label["mode"])
             if mode:
                 return _quoted(text, label.span(), mode)
-        days = _OFFICE_DAYS.search(text)
+        days = _OFFICE_DAYS.search(text) or _OFFICE_THEN_DAYS.search(text)
         if days:
             word = days["days"].lower()
             count = _DAYS.get(word) or int(word)
             return _quoted(text, days.span(), "onsite" if count >= 5 else "hybrid")
-        hybrid = _HYBRID.search(text)
+        hybrid = _hybrid(text)
         if hybrid:
-            return _quoted(text, hybrid.span(), "hybrid")
+            return _quoted(text, hybrid, "hybrid")
+        for line in re.finditer(r"[^\n]+", text):
+            listed = _listed_mode(line[0]) if len(line[0]) <= 120 else None
+            if listed:
+                return _quoted(text, line.span(), listed)
         remote, onsite = _REMOTE.search(text), _ONSITE.search(text)
         if onsite and remote and "remote" not in onsite[0].lower():
             return _quoted(text, remote.span(), None, "ambiguous")
@@ -438,19 +569,19 @@ class RulesReader:
         return FieldRead(found[0].value.row(), "stated", ref)
 
     def _employment_type(self, text: str, title: str) -> FieldRead:
-        named = _types(title)
+        named = _title_types(title)
         if len(named) == 1:
             return FieldRead(named[0], "stated", None, "title")
         for label in _TYPE_LABEL.finditer(text):
             named = _types(label["type"])
             if len(named) == 1:
                 return _quoted(text, label.span(), named[0])
-        said = [(name, match) for name, p in _TYPE_SAID.items() if (match := p.search(text))]
+        said = [(name, span) for name in _TYPE_SAID if (span := _said(name, text))]
         if not said:
             return NOT_STATED
         if len(said) == 1:
-            return _quoted(text, said[0][1].span(), said[0][0])
-        return _quoted(text, said[0][1].span(), None, "ambiguous")
+            return _quoted(text, said[0][1], said[0][0])
+        return _quoted(text, said[0][1], None, "ambiguous")
 
     def _role_family(self, text: str, title: str) -> FieldRead:
         if title.strip():

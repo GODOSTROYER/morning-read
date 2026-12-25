@@ -1,7 +1,8 @@
 """The owner's hand check of 50 reference fields: a sheet to fill in, and its import.
 
 Only the owner may fill the sheet. The import refuses any row that is not marked as checked by
-the owner, that is marked synthetic, or that is not one of the fields drawn.
+the owner, that is marked synthetic, that names an agent, or that is not one of the fields drawn.
+It cannot prove that a person typed the answers. It only refuses what says otherwise.
 """
 
 from __future__ import annotations
@@ -9,21 +10,23 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from random import Random
-from typing import Final
+from typing import Final, get_args
 
 from morning_read.config import Settings
 from morning_read.fields.read import Posting
 from morning_read.model_client import canonical_json, read_jsonl, write_file
-from morning_read.schemas import ReaderField, RefCheck
+from morning_read.schemas import FieldName, ReaderField, RefCheck
 
 DRAWN: Final = 50
 COLUMNS: Final = (
     "number", "content_hash", "name", "value", "state", "quote", "title", "url", "text_file",
     "agrees", "note", "checked_by",
 )  # fmt: skip
+_AGENT: Final = re.compile(r"\bagent[-_]\w|\b(?:reader|adjudicator|judge|writer)-run-\d", re.I)
 HOW: Final = """How to fill in sheet.csv
 
 Open the file named in `text_file`. Decide whether the posting says what `value` and `state` say,
@@ -46,12 +49,30 @@ def checked_path(settings: Settings) -> Path:
 
 
 def draw(rows: Sequence[ReaderField], seed: int) -> list[ReaderField]:
-    """50 reference fields, each with the same chance, in a seeded order."""
-    pool = sorted(
-        (row for row in rows if row.reader == "reference"),
-        key=lambda row: (row.content_hash, row.name),
-    )
-    return Random(f"{seed} refcheck").sample(pool, min(DRAWN, len(pool)))
+    """50 reference fields in a seeded order: about 7 of each field, mostly stated ones.
+
+    Drawn evenly, the sheet would hold mostly "not stated" for pay and employment type, and say
+    nothing about their values. So the share that agrees is no estimate over all fields.
+    """
+    random = Random(f"{seed} refcheck")
+    pools: dict[str, list[ReaderField]] = {name: [] for name in get_args(FieldName)}
+    for row in sorted(rows, key=lambda row: (row.content_hash, row.name)):
+        if row.reader == "reference":
+            pools[row.name].append(row)
+    drawn: list[ReaderField] = []
+    spare: list[ReaderField] = []
+    for pool in pools.values():
+        random.shuffle(pool)
+        unsure = [[row for row in pool if row.state == s][:1] for s in ("ambiguous", "not_stated")]
+        others = [row for part in unsure for row in part]
+        first = [*others, *(row for row in pool if row.state == "stated")]
+        first += [row for row in pool if row.state != "stated" and row not in others]
+        drawn += first[: DRAWN // len(pools)]
+        spare += first[DRAWN // len(pools) :]
+    spare.sort(key=lambda row: row.state != "stated")
+    drawn += spare[: DRAWN - len(drawn)]
+    random.shuffle(drawn)
+    return drawn
 
 
 def _value(row: ReaderField) -> str:
@@ -133,6 +154,8 @@ def read_sheet(
             raise ValueError(f"{where}: marked synthetic; only a real check may be imported")
         if not (cell["agrees"] or cell["checked_by"] or cell["note"]):
             continue
+        if any(_AGENT.search(cell[name]) for name in ("agrees", "note", "checked_by")):
+            raise ValueError(f"{where}: names an agent; only a person may fill in the sheet")
         if cell["checked_by"] != "owner":
             raise ValueError(f"{where}: checked_by must be owner")
         if cell["agrees"].lower() not in ("yes", "no"):

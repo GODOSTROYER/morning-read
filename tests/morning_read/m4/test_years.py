@@ -181,6 +181,16 @@ def test_alternatives(text: str, expected: list[tuple[float, float | None, bool]
         "In the next 5 years we want to reach 100 million people.",
         "Paid sabbatical after 5 years of service.",
         "2+ years with Rust is a plus.",
+        # Lengths of time that nobody asks a candidate for
+        "In 9 months, you will run the whole shop.",
+        "In four months you'll have shipped your first lamp.",
+        "Your First Task (3-Month Charter)",
+        "You will share a 2-month, day and night on-call rotation.",
+        "Nobody should have to fix this again seven months later.",
+        "Experience winning six-figures deals",
+        "A lamp that took five years to build and cannot be bought.",
+        "Lampco spent six years building the brand.",
+        "Three years of university study or similar, with deep knowledge of optics.",
     ],
 )
 def test_silence_is_not_stated(text: str) -> None:
@@ -245,3 +255,56 @@ def test_every_held_out_open_sentence_has_no_ceiling() -> None:
     # The other 160 have a target, not a gate: PASS or MISSED is printed and never fails.
     assert scores["other"]["result"] in ("PASS", "MISSED")
     assert scores["other"]["hits"] == sum(scores["other"]["by_form"].values())
+
+
+@pytest.mark.parametrize(
+    "work",
+    [
+        "years in GTM strategy, consulting or banking",
+        "years of experience leading marketing, including events",
+        "years of experience managing supplier relationships",
+        "years of experience designing large distributed systems",
+        "years of experience managing the reliability of busy services",
+        "years in deep learning or applied AI research",
+        "years of experience managing bank partnerships",
+        "years of engineering management experience",
+        "years of DBA experience with a focus on MySQL",
+        "years of experience in storage systems and databases",
+    ],
+)
+def test_years_in_a_line_of_work_are_for_the_job(work: str) -> None:
+    assert years(f"6+ {work}") == ("overall", [(6, None, False)])
+
+
+@pytest.mark.parametrize(
+    "work",
+    [
+        "years of experience with marketing tools like LampMailer",
+        "years with modern front-end frameworks",
+        "years of experience in an object-oriented language, ideally Java",
+        "years of broad programming experience in a language like Java",
+        "years of experience with infrastructure-as-code tools such as Terraform",
+        "years of LampSuite development experience",
+        "years leading sales teams",
+        "years of experience in developer level Linux work",
+    ],
+)
+def test_years_with_a_tool_or_leading_people_are_for_a_skill(work: str) -> None:
+    assert years(f"6+ {work}") == ("skill", [(6, None, False)])
+
+
+@pytest.mark.parametrize(
+    ("text", "low"),
+    [
+        ("6+ years of sales experience preferred and at least 4 years in retail", 4),
+        ("Minimum 4 years of design experience, but most would typically have 12+ years.", 4),
+        (
+            "3+ years of design experience\n"
+            "Candidates with 6+ years of experience are also encouraged to apply.",
+            3,
+        ),
+        ("4+ years of management consulting, with at least 7+ years of prior experience", 7),
+    ],
+)
+def test_a_wish_is_no_minimum_and_a_part_is_no_larger_than_the_whole(text: str, low: float) -> None:
+    assert years(text) == ("overall", [(low, None, False)])

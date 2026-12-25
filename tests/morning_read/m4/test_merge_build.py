@@ -8,12 +8,19 @@ from typing import Any
 
 import pytest
 
-from evals.fields_report import accuracy, build_report, findings, merged_reads, report_text
+from evals.fields_report import (
+    accuracy,
+    ats_against_text,
+    build_report,
+    findings,
+    merged_reads,
+    report_text,
+)
 from morning_read.config import Settings, load_settings
 from morning_read.fields.build import build, load_postings, save
 from morning_read.fields.read import CANARY
 from morning_read.fields.rules import FIELDS, merge, span_problems
-from morning_read.model_client import write_file
+from morning_read.model_client import hash_text, write_file
 from morning_read.schemas import ReaderField
 
 SENTENCES = "evals/sentences.jsonl"
@@ -158,3 +165,73 @@ def test_the_licence_scan_accepts_the_report(reported: Settings) -> None:
     done = subprocess.run([*scan, "--root", str(root)], capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stdout + done.stderr
     assert "checked 1 files" in done.stdout
+
+
+def quoted(name: str, value: Any, text: str, words: str) -> ReaderField:
+    start = text.index(words)
+    digest = hash_text(words)
+    ref = {"start": start, "end": start + len(words), "span_hash": digest, "multiple": False}
+    row = {"content_hash": HASH, "name": name, "reader": "rules", "value": value}
+    more = {"state": "stated", "quote_ref": ref, "ats_field": None, "canary": CANARY}
+    return ReaderField.model_validate({**row, **more})
+
+
+HASH = "sha256:" + "cd" * 32
+LONG = [f"{name} " + " ".join(f"{name}{n}" for n in range(23)) for name in "abcde"]
+"""Five invented quotes of 24 words. Four fit the 100 words of one posting."""
+WORK: Any = {"alternatives": [{"min": 5, "max": None, "condition": None}], "scope": "overall"}
+PAID = {"min": 1, "max": 2, "currency": "INR", "period": "year"}
+
+
+def test_the_least_needed_quotes_give_up_their_words_first() -> None:
+    text = ". ".join(LONG)
+    values = {
+        "role_family": "software",
+        "employment_type": "full_time",
+        "work_mode": "remote",
+        "location": [{"country": "India", "city": None}],
+        "experience_years": WORK,
+    }
+    rows = [
+        quoted(name, v, text, words) for (name, v), words in zip(values.items(), LONG, strict=True)
+    ]
+    merged = {row.name: row for row in merge(HASH, rows, text)}
+    assert merged["role_family"].span is None
+    assert all(merged[name].span for name in values if name != "role_family")
+    # The place and hash of the quote stay.
+    assert merged["role_family"].start == 0 and merged["role_family"].span_hash
+
+    same = [quoted(n, v, text, LONG[0]) for n, v in (("work_mode", "remote"), ("pay", PAID))]
+    wider = quoted("experience_years", WORK, text, LONG[0][:60])
+    kept = {row.name: row.span for row in merge(HASH, [*same, wider], text) if row.span}
+    assert set(kept) == {"experience_years"}
+
+
+def test_a_quote_that_does_not_fit_its_hash_is_a_problem() -> None:
+    text = "Work from home. Ship lamps to Pune."
+    row = merge(HASH, [quoted("work_mode", "remote", text, "Work from home")], text)
+    good = next(r for r in row if r.name == "work_mode")
+    assert span_problems([good], lambda _: None) == span_problems([good], lambda _: text) == []
+    other = good.model_copy(update={"span": "Ship lamps"})
+    assert "not that of the span" in span_problems([other], lambda _: None)[0]
+    moved = good.model_copy(update={"start": 1, "end": 15})
+    assert "something else there" in span_problems([moved], lambda _: text)[0]
+    reader = quoted("work_mode", "remote", text, "Work from home")
+    ref = reader.quote_ref
+    assert ref
+    shifted = reader.model_copy(update={"quote_ref": ref.model_copy(update={"start": 3})})
+    assert "something else there" in span_problems([shifted], lambda _: text)[0]
+
+
+def test_listing_fields_that_contradict_the_text_are_counted() -> None:
+    one, two, three = (f"sha256:{number:064x}" for number in range(3))
+    rows = [
+        reading(one, "ats", "full_time"), reading(one, "model", "contract"),
+        reading(two, "ats", "full_time"), reading(two, "model", "full_time"),
+        reading(three, "ats", "full_time"), reading(three, "model", None),
+    ]  # fmt: skip
+    assert ats_against_text(rows)["employment_type"] == {
+        "both_state_it": 2,
+        "differ": 1,
+        "kinds": {"listing field full_time, text contract": 1},
+    }

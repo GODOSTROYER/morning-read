@@ -25,13 +25,18 @@ PER_YEAR: Final[Mapping[str, float]] = {
 }  # fmt: skip
 MOST: Final = 1e10
 
-_CODES: Final = "INR|USD|EUR|GBP|SGD|AED|AUD|CAD|JPY|CHF"
+_CODES: Final = (
+    "INR|USD|EUR|GBP|SGD|AED|AUD|CAD|JPY|CHF|PLN|SEK|NOK|DKK|CZK|NZD|HKD|ILS|BRL|MXN|ZAR"
+)
 _SIGNS: Final[Mapping[str, str]] = {
     "₹": "INR", "rs": "INR", "rupees": "INR", "us$": "USD", "$": "USD", "€": "EUR", "£": "GBP",
-    "s$": "SGD", "a$": "AUD", "c$": "CAD", "ca$": "CAD",
+    "s$": "SGD", "a$": "AUD", "c$": "CAD", "ca$": "CAD", "zł": "PLN",
 }  # fmt: skip
-_CURRENCY: Final = rf"(?:₹|\bRs\b\.?|US\$|CA\$|[SAC]\$|\$|€|£|\b(?:{_CODES})\b)"
-_AMOUNT: Final = r"\d{1,3}(?:,\d{2,3}){1,4}(?:\.\d{1,2})?|\d{1,9}(?:\.\d{1,2})?"
+_CURRENCY: Final = rf"(?:₹|\bRs\b\.?|US\$|CA\$|[SAC]\$|\$|€|£|zł|\b(?:{_CODES})\b)"
+# "80.000" with groups of three is a European way to write 80,000.
+_AMOUNT: Final = (
+    r"\d{1,3}(?:\.\d{3}){1,2}(?![\d.])|\d{1,3}(?:,\d{2,3}){1,4}(?:\.\d{1,2})?|\d{1,9}(?:\.\d{1,2})?"
+)
 _SCALE: Final = r"(?:LPA|L\.P\.A\.?|lakhs?|lacs?|crores?|cr|mn|million|k|L)(?![a-z])"
 _PER: Final = (
     r"(?:\s?(?:/|per|an?|p\.?)\s?(?P<period>annum|year|yr|month|mo|week|wk|day|hour|hr|a|m)(?![a-z])\.?"
@@ -40,6 +45,7 @@ _PER: Final = (
 _PAY: Final = re.compile(
     rf"(?P<cap>\b(?:up\s?to|upto|max(?:imum)?(?:\sof)?|under)\s)?"
     rf"(?P<c1>{_CURRENCY})?\s?(?<![\w.,])(?P<a>{_AMOUNT})\s?(?P<s1>{_SCALE})?"
+    rf"(?:\s?(?:/|per\s)\s?(?:annum|year|yr|month|hour)(?=\s?(?:-|–|—|to\b|and\b)))?"
     rf"(?:\s?(?:-|–|—|−|\bto\b|\band\b)\s?(?P<c2>{_CURRENCY})?\s?(?P<b>{_AMOUNT})\s?(?P<s2>{_SCALE})?)?"
     rf"(?P<plus>\s?\+)?(?:\s(?P<c3>{_CODES}|rupees)\b)?{_PER}?(?![\w%])",
     re.I,
@@ -64,7 +70,7 @@ _NOT_PAY: Final = re.compile(
     r"coverage|allowance|reimburse\w*|referral|quota|aum|assets|transactions?|payments? (?:of|worth)|"
     r"process(?:ed|ing|es)|investors?|series [a-f]|customers?|users?|merchants|deals?|deal size|"
     r"portfolio|learning|wellness|gym|budgets? of|managing budgets?|joining bonus|"
-    r"sign[- ]?(?:on|ing) bonus|bonus of|donat\w*|savings?|market|turnover|loans?|relocation)\b",
+    r"accident|life|\d(?:\.\d)?x|sign[- ]?(?:on|ing) bonus|bonus of|donat\w*|savings?|market|turnover|loans?|relocation)\b",
     re.I,
 )
 _ANNUAL: Final = re.compile(r"\b(?:annual|annually|yearly|ctc|per year|p\.a)\b", re.I)
@@ -82,10 +88,15 @@ class StatedPay:
 
 def _amount(text: str, scale: str | None) -> float:
     word = (scale or "").lower().replace(".", "")
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+", text):
+        text = text.replace(".", "")
     return round(float(text.replace(",", "")) * _SCALES.get(word.removesuffix("s") or word, 1.0), 2)
 
 
 def _currency(match: re.Match[str]) -> str | None:
+    code = (match["c3"] or "").upper()
+    if len(code) == 3:  # "$100,000 CAD": the code says which dollar it is
+        return code
     for name in ("c1", "c2", "c3"):
         sign = (match[name] or "").strip().rstrip(".")
         if sign:
@@ -94,16 +105,20 @@ def _currency(match: re.Match[str]) -> str | None:
     return "INR" if scale.startswith(("lpa", "lakh", "lac", "crore")) else None
 
 
-def _read(match: re.Match[str], sentence: str) -> Pay | None:
+def _read(match: re.Match[str], sentence: str, heading: str) -> Pay | None:
+    """The amount as pay, or None. `heading` is the line above an amount that stands alone."""
     currency = _currency(match)
     if currency is None:
         return None
     first, second = match["s1"] or match["s2"], match["s2"] or match["s1"]
     is_lpa = any((s or "").lower().replace(".", "") == "lpa" for s in (first, second))
     near = sentence[max(0, match.start() - 90) : match.end() + 60]
-    if _NOT_PAY.search(near) or not (is_lpa or match["period"] or _ABOUT_PAY.search(sentence)):
+    if _NOT_PAY.search(near) or _NOT_PAY.search(heading):
         return None
-    if not is_lpa and not _ABOUT_PAY.search(sentence) and len(sentence) > 80:
+    about_pay = _ABOUT_PAY.search(f"{heading} {sentence}")
+    if not (is_lpa or match["period"] or about_pay):
+        return None
+    if not is_lpa and not about_pay and len(sentence) > 80:
         return None
     low = _amount(match["a"], first)
     high = _amount(match["b"], second) if match["b"] else low
@@ -134,16 +149,19 @@ def _read(match: re.Match[str], sentence: str) -> Pay | None:
 def read_pay(text: str) -> list[StatedPay]:
     """Every different pay stated in the text, in order. Usually none or one."""
     found: list[StatedPay] = []
+    above = ""
     for start, end in sentences(text):
         sentence = text[start:end]
         for match in _PAY.finditer(sentence):
-            pay = _read(match, sentence)
+            alone = not re.search(r"\w", sentence[: match.start()] + sentence[match.end() :])
+            pay = _read(match, sentence, above if alone else "")
             if pay is None or any(same_pay(pay, other.value) for other in found):
                 continue
             core: Span = (start + match.start(), start + match.end())
             quote = quote_around(text, core, (start, end))
             if quote:
                 found.append(StatedPay(pay, quote))
+        above = sentence
     return found
 
 

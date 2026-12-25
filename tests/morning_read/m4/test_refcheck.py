@@ -12,6 +12,7 @@ from morning_read.config import SEED, Settings, load_settings
 from morning_read.corpus import read_openings
 from morning_read.fields import refcheck
 from morning_read.fields.build import build, load_postings, save
+from morning_read.fields.rules import FIELDS
 from morning_read.schemas import ReaderField
 
 Rows = list[dict[str, str]]
@@ -48,11 +49,15 @@ def test_the_draw_is_seeded_and_only_of_reference_fields(
     assert refcheck.draw(list(reversed(readers)), SEED) == drawn
     assert len(drawn) == 21 and {row.reader for row in drawn} == {"reference"}
     many = [
-        row.model_copy(update={"content_hash": f"sha256:{number:064x}"})
-        for number in range(10)
-        for row in drawn
+        row.model_copy(update={"content_hash": f"sha256:{100 * number + n:064x}"})
+        for number in range(100)
+        for n, row in enumerate(drawn)
     ]
-    assert len(refcheck.draw(many, SEED)) == refcheck.DRAWN == 50
+    sheet = refcheck.draw(many, SEED)
+    assert len(sheet) == refcheck.DRAWN == 50 and refcheck.draw(many[::-1], SEED) == sheet
+    for name in FIELDS:
+        states = [row.state for row in sheet if row.name == name]
+        assert len(states) >= 7 and states.count("stated") >= 5, name
 
 
 def test_the_sheet_is_blank_and_stays_in_the_ignored_folder(
@@ -81,6 +86,8 @@ def test_a_synthetic_row_is_refused(drawn: list[ReaderField], recorded: Settings
     [
         ({"checked_by": "an agent"}, "must be owner"),
         ({"checked_by": ""}, "must be owner"),
+        ({"checked_by": "agent-7"}, "names an agent"),
+        ({"note": "filled in by agent-7"}, "names an agent"),
         ({"agrees": "perhaps"}, "yes or no"),
         ({"content_hash": "sha256:" + "0" * 64}, "not one of the fields drawn"),
         ({"value": '"another"'}, "not the reference value"),

@@ -13,6 +13,7 @@ countries:
   South Korea: [Korea, KR]
   Netherlands: [The Netherlands, Holland, NL]
   Czechia: [Czech Republic]
+  Croatia: [Hrvatska]
 # Names that contain a listed name and mean something else. Nothing is read from them.
 not_places: [New England, New Mexico, Latin America, NCR Corporation, "Hyderabad, Pakistan",
   "Hyderabad, Sindh", "Dublin, OH", "Dublin, Ohio", "Dublin, CA", "Dublin, California"]
@@ -32,7 +33,7 @@ cities:
     Goa: [Panaji, Panjim]
     Guntur: []
     Guwahati: [Gauhati]
-    Hyderabad: [Secunderabad, Hyd, Cyberabad]
+    Hyderabad: [Secunderabad, Hyd, Cyberabad, Hyderbad]
     Indore: []
     Jaipur: []
     Jodhpur: []

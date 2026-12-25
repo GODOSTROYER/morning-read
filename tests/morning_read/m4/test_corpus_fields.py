@@ -8,6 +8,7 @@ import sys
 import tarfile
 import tempfile
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -21,10 +22,10 @@ from evals.fields_report import (
 )
 from morning_read.capture import raw_text
 from morning_read.config import load_settings
-from morning_read.corpus import read_openings
-from morning_read.fields.build import build, load_refs
+from morning_read.corpus import file_hash, read_lock, read_openings
+from morning_read.fields.build import build, load_committed, load_refs, make_reader
 from morning_read.fields.read import load_guide, posting_refs
-from morning_read.fields.rules import FIELDS, RulesReader, merge, span_problems
+from morning_read.fields.rules import FIELDS, RulesReader, merge, span_problems, to_rows
 from morning_read.model_client import FixtureStore, hash_text, read_jsonl
 from morning_read.schemas import MergedField, ReaderField
 
@@ -78,12 +79,53 @@ def test_merged_values_follow_from_the_committed_readings() -> None:
     grouped: dict[str, list[ReaderField]] = {}
     for row in readers:
         grouped.setdefault(row.content_hash, []).append(row)
-    again = {
-        (row.content_hash, row.name): (row.state, row.value)
-        for key, group in grouped.items()
-        for row in merge(key, group, None)
-    }
-    assert again == {(row.content_hash, row.name): (row.state, row.value) for row in merged}
+    again = [row for key in sorted(grouped) for row in merge(key, grouped[key], None)]
+    assert without_words(again) == without_words(merged)
+
+
+def without_words(rows: list[MergedField]) -> dict[tuple[str, str], dict[str, Any]]:
+    """Everything a row holds but the quoted words, which `span_hash` stands for."""
+    return {(r.content_hash, r.name): {**r.row(), "span": None} for r in rows}
+
+
+def test_model_and_reference_rows_follow_from_the_recorded_answers() -> None:
+    """Values, states, offsets, hashes and listing fields. Needs no posting text."""
+    _, readers = rows()
+    reader = make_reader(SETTINGS)
+    again = []
+    for known in load_committed(SETTINGS):
+        found = reader.without_text(known)
+        again += [*found.model.rows.values(), *found.reference]
+    committed = [row for row in readers if row.reader in ("model", "reference")]
+
+    def order(row: ReaderField) -> tuple[str, str, str]:
+        return row.content_hash, row.name, row.reader
+
+    assert sorted(again, key=order) == sorted(committed, key=order)
+
+
+def test_rows_from_the_listing_follow_from_the_openings() -> None:
+    """Places and role families come from the title and place, which are committed."""
+    _, readers = rows()
+    rules = RulesReader.load(SETTINGS.data)
+    found = {(row.content_hash, row.name, row.reader): row for row in readers}
+    for opening in read_openings(SETTINGS):
+        read = rules.read("", opening.title, opening.location_text)
+        for name in ("location", "role_family"):
+            row = found[opening.content_hash, name, "rules"]
+            if read[name].state == "stated":
+                assert (row.value, row.ats_field) == (
+                    to_rows(opening.content_hash, "rules", {name: read[name]})[0].value,
+                    read[name].ats_field,
+                )
+
+
+def test_the_field_files_are_the_locked_ones() -> None:
+    """Rows of the rules reader cannot be made again without posting text. The lock covers them."""
+    rows()
+    lock = read_lock(SETTINGS)
+    for path in (FIELDS_PATH, READERS_PATH):
+        assert lock.files[path.name] == file_hash(path)
 
 
 def test_the_build_from_raw_text_gives_the_committed_files() -> None:
@@ -163,7 +205,7 @@ def test_the_committed_report_is_what_the_files_give() -> None:
 def test_the_logged_sentence_scores_can_be_recomputed_from_git() -> None:
     """Every logged run, the held-out one first, scored again with the reader of its commit."""
     rows, runs = load_sentences(SETTINGS.root), load_runs(SETTINGS.root)
-    assert [run["held_out"] for run in runs] == [True, False, False]
+    assert [run["held_out"] for run in runs] == [n == 0 for n in range(len(runs))]
     code = (
         "import json, sys; from pathlib import Path; "
         "from morning_read.fields.rules import RulesReader; "

@@ -7,7 +7,14 @@ import pytest
 
 from evals import posting_items
 from morning_read.config import Settings, load_settings
-from morning_read.fields.build import build, load_postings, load_refs, make_reader, save_refs
+from morning_read.fields.build import (
+    build,
+    load_committed,
+    load_postings,
+    load_refs,
+    make_reader,
+    save_refs,
+)
 from morning_read.fields.read import adjudicate_refs, load_guide, posting_refs
 from morning_read.model_client import (
     FixtureMissing,
@@ -109,6 +116,19 @@ def test_reference_rows_are_what_was_agreed_or_settled(recorded: Settings) -> No
     assert ref and backend.text[ref.start : ref.end] == "7+ years of experience"
 
 
+def test_answers_read_the_same_without_posting_text(recorded: Settings) -> None:
+    built = build(recorded)
+    shutil.rmtree(recorded.raw)
+    shutil.rmtree(recorded.work)
+    reader = make_reader(recorded)
+    again = []
+    for known in load_committed(recorded):
+        found = reader.without_text(known)
+        again += [*found.model.rows.values(), *found.reference]
+    before = [row for row in built.readers if row.reader in ("model", "reference")]
+    assert sorted(map(str, again)) == sorted(map(str, before)) and len(again) == 42
+
+
 def test_a_missing_answer_is_an_error_unless_given_up(project: Settings) -> None:
     postings = load_postings(project)
     save_refs(project, postings)
@@ -123,7 +143,7 @@ def test_a_missing_answer_is_an_error_unless_given_up(project: Settings) -> None
 
 def test_missing_raw_text_is_an_error(project: Settings) -> None:
     shutil.rmtree(project.raw / "text")
-    with pytest.raises(ValueError, match="no raw text for 3 openings"):
+    with pytest.raises(ValueError, match=r"no raw text for 3 openings.*never in git.*make m4"):
         load_postings(project)
 
 

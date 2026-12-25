@@ -13,11 +13,12 @@ import json
 import re
 import sys
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from morning_read.config import Settings, load_settings
-from morning_read.fields.build import FIELDS_FILE, READER_FILE, load_refs, make_reader
+from morning_read.fields.build import FIELDS_FILE, READER_FILE, load_committed, make_reader
 from morning_read.fields.refcheck import DRAWN, load
 from morning_read.fields.rules import (
     FIELDS,
@@ -163,7 +164,7 @@ def with_history(scores: Mapping[str, Any], runs: Sequence[Row]) -> dict[str, An
         f"Held out, the reader gave {first['open_ended']['max_null']} of 40 open-ended sentences "
         f"no ceiling (gate {first['open_ended']['gate']}) and read {first['other']['hits']} of the "
         f"other 160 exactly ({first['other']['result']} against {TARGET}). Bugs seen in those "
-        f"misses were then fixed. So the present {gate['max_null']} of 40 and {other['hits']} of "
+        f"misses were then fixed, and later more that real postings showed. So the present {gate['max_null']} of 40 and {other['hits']} of "
         f"160 ({other['result']} against {TARGET}) are not held out."
     )
     return {**scores, "held_out": first, "note": note, "runs": list(runs)}
@@ -206,6 +207,7 @@ def compare(reads: Reads, truth: Reads) -> dict[str, Any]:
                 for key in stated
                 if key in reads
             ]
+            row["identical"] = sum(overlap == 1 for overlap in overlaps)
             row["mean_overlap"] = sum(overlaps) / len(overlaps) if overlaps else None
         result[name] = row
     return result
@@ -266,6 +268,22 @@ def findings(report: Mapping[str, Any]) -> list[str]:
         "the text. The reference readers never saw those fields, only the text with the title and "
         "the location line."
     )
+    modes = report.get("listing_field_against_text", {}).get("work_mode")
+    if modes and modes["differ"]:
+        kinds = "; ".join(f"{n} with {kind}" for kind, n in sorted(modes["kinds"].items()))
+        lines.append(
+            f"work_mode: in {modes['differ']} jobs the listing field contradicts the text ({kinds}). "
+            "The merge keeps the listing field, so such a job can be wrongly rejected for someone "
+            "who accepts only what the text says."
+        )
+    both = report.get("agreement_over_all_fields")
+    if both:
+        system, two = both["system_and_one_reference_read"], both["two_reference_reads"]
+        lines.append(
+            f"The system's read agrees with one reference read on {system['hits']} of {system['n']} "
+            f"fields, and the two reference reads agree on {two['hits']} of {two['n']}. So this "
+            "agreement shows that the readings are repeatable, not that they are right."
+        )
     for name, clash in report.get("merge_found_a_conflict", {}).items():
         lines.append(
             f"{name}: for {clash} the rules state a value that the model does not share. The merge "
@@ -283,25 +301,59 @@ def findings(report: Mapping[str, Any]) -> list[str]:
     return lines
 
 
-def reference_agreement(settings: Settings) -> tuple[dict[str, Any], int]:
-    """How often the two reference reads agree before a third settles them, and postings read once
-    or never. Works without posting text."""
+@dataclass(frozen=True)
+class Agreement:
+    between_reads: dict[str, Any]
+    """The two reference reads, before a third settles them."""
+    system_with_first: dict[str, Any]
+    """The system's read and the first reference read."""
+    short: int
+    """Postings without two reference reads and a system read."""
+
+
+def reference_agreement(settings: Settings) -> Agreement:
+    """How often recorded reads of one posting agree. Works without posting text."""
     reader = make_reader(settings)
-    passes: tuple[dict[tuple[str, str], FieldRead], ...] = ({}, {})
+    first: dict[tuple[str, str], FieldRead] = {}
+    second: dict[tuple[str, str], FieldRead] = {}
+    system: dict[tuple[str, str], FieldRead] = {}
+    left_out = FieldRead(state="ambiguous", ats_field="left out")
     short = 0
-    for content_hash, blocks in sorted(load_refs(settings).items()):
+    for known in load_committed(settings):
         try:
-            both = [
-                reader.values_only(content_hash, str(blocks["posting_text"]), n) for n in (0, 1)
-            ]
+            found = reader.without_text(known)
         except FixtureMissing:
             short += 1
             continue
-        for name in {*both[0], *both[1]}:
-            for found, rows in zip(passes, both, strict=True):
-                left_out = FieldRead(state="ambiguous", ats_field="left out")
-                found[content_hash, name] = read_of(rows[name]) if name in rows else left_out
-    return compare(passes[0], passes[1]), short
+        for name in {*found.one.rows, *found.other.rows, *found.model.rows}:
+            for reads, answer in ((first, found.one), (second, found.other), (system, found.model)):
+                row = answer.rows.get(name)
+                reads[known.content_hash, name] = read_of(row) if row else left_out
+    return Agreement(compare(first, second), compare(system, first), short)
+
+
+def overall(table: Mapping[str, Any]) -> dict[str, Any]:
+    return share(
+        sum(row["hits"] for row in table.values()), sum(row["n"] for row in table.values())
+    )
+
+
+def ats_against_text(readers: Iterable[ReaderField]) -> dict[str, Any]:
+    """Where a listing field and the model's reading of the text both state a value, and differ."""
+    found: dict[tuple[str, str], dict[str, ReaderField]] = {}
+    for row in readers:
+        if row.reader in ("ats", "model") and row.state == "stated":
+            found.setdefault((row.content_hash, row.name), {})[row.reader] = row
+    result: dict[str, Any] = {}
+    for name in ("work_mode", "employment_type"):
+        both = [pair for key, pair in found.items() if key[1] == name and len(pair) == 2]
+        kinds: dict[str, int] = {}
+        for pair in both:
+            if pair["ats"].value != pair["model"].value:
+                kind = f"listing field {pair['ats'].value}, text {pair['model'].value}"
+                kinds[kind] = kinds.get(kind, 0) + 1
+        result[name] = {"both_state_it": len(both), "differ": sum(kinds.values()), "kinds": kinds}
+    return result
 
 
 def merged_reads(rows: Iterable[MergedField]) -> dict[tuple[str, str], FieldRead]:
@@ -321,7 +373,7 @@ def build_report(settings: Settings) -> dict[str, Any]:
         return {(r.content_hash, r.name): read_of(r) for r in readers if r.reader == name}
 
     rules = by("rules")
-    agreement, short = reference_agreement(settings)
+    agreement = reference_agreement(settings)
     checks = load(settings)
     states = {name: dict.fromkeys(("stated", "not_stated", "ambiguous"), 0) for name in FIELDS}
     for row in merged:
@@ -332,11 +384,13 @@ def build_report(settings: Settings) -> dict[str, Any]:
         "postings_with_a_reference": len(
             {r.content_hash for r in readers if r.reader == "reference"}
         ),
-        "postings_without_two_reference_reads": short,
+        "postings_without_all_reads": agreement.short,
         "note": (
             "The reference was read by a model too, from the text alone. Accuracy is agreement "
-            "with it, and two reads by similar models may share a mistake. Two lists of skills "
-            "agree if they share at least half of all names in them."
+            "with it, not proof of being right: the system's read agrees with a reference read "
+            "about as often as two reference reads agree with each other, and they can share a "
+            "mistake. Two lists of skills agree if they share at least half of all names in them; "
+            "`identical` counts the lists that hold the same names."
         ),
         "merged_states": states,
         "merge_found_a_conflict": {
@@ -351,12 +405,20 @@ def build_report(settings: Settings) -> dict[str, Any]:
         "accuracy": accuracy(merged_reads(merged), readers),
         "accuracy_rules_only": accuracy(rules, readers),
         "accuracy_model_only": accuracy(by("model"), readers),
-        "reference_reads_agree": agreement,
+        "reference_reads_agree": agreement.between_reads,
+        "system_read_agrees_with_one_reference_read": agreement.system_with_first,
+        "agreement_over_all_fields": {
+            "two_reference_reads": overall(agreement.between_reads),
+            "system_and_one_reference_read": overall(agreement.system_with_first),
+        },
+        "listing_field_against_text": ats_against_text(readers),
         "checked_by_a_person": {
             "line": f"checked by a person: {len(checks)} of {DRAWN}",
             "checked": len(checks),
             "planned": DRAWN,
             "agrees": sum(check.agrees for check in checks),
+            "note": "Drawn by field, mostly stated values, so this is no rate over all fields. "
+            "The import cannot prove that a person filled in the sheet.",
         },
         "sentences": with_history(sentences, load_runs(settings.root)),
     }

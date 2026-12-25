@@ -73,6 +73,28 @@ class Answer:
 
 
 @dataclass(frozen=True)
+class Committed:
+    """What git holds about one posting: hashes of its blocks, the length of its text, its title."""
+
+    content_hash: str
+    posting_text: str
+    chars: int
+    title: str
+    read_a: str | None = None
+    read_b: str | None = None
+
+
+@dataclass(frozen=True)
+class Recorded:
+    """Every recorded answer about one posting, and the reference rows that follow."""
+
+    model: Answer
+    one: Answer
+    other: Answer
+    reference: list[ReaderField]
+
+
+@dataclass(frozen=True)
 class PostingReader:
     client: ModelClient
     prompts: Path
@@ -110,6 +132,23 @@ class PostingReader:
             "read_b": _shown(other, names, posting.block),
         }
 
+    def without_text(self, known: Committed) -> Recorded:
+        """The same answers found and read from committed files alone, in a clone without text."""
+        refs = posting_refs(
+            known.content_hash, known.posting_text, hash_text(load_guide(self.prompts))
+        )
+
+        def ask(reader: str, version: str, refs: Mapping[str, str], replicate: int = 0) -> Answer:
+            given = self._given(version, refs, None, replicate)
+            return self._to_answer(reader, known.content_hash, known.chars, known.title, given)
+
+        one, other = (ask("reference", REFERENCE, refs, replicate) for replicate in (0, 1))
+        third = None
+        if known.read_a and known.read_b:
+            both = adjudicate_refs(refs, known.read_a, known.read_b)
+            third = ask("reference", ADJUDICATE, both)
+        return Recorded(ask("model", READ, refs), one, other, self.settle(one, other, third))
+
     def settle(self, one: Answer, other: Answer, third: Answer | None) -> list[ReaderField]:
         """The reference rows: what both reads say, or else what the third reader decided."""
         disputed = set(self.disputed(one, other))
@@ -135,24 +174,31 @@ class PostingReader:
     def _blocks(self, posting: Posting) -> dict[str, str]:
         return {"posting_text": posting.block, "field_guide": load_guide(self.prompts)}
 
-    def values_only(
-        self, content_hash: str, block_hash: str, replicate: int
-    ) -> dict[str, ReaderField]:
-        """One reference read from committed hashes alone: values and states, no sources."""
-        guide = hash_text(load_guide(self.prompts))
-        refs = posting_refs(content_hash, block_hash, guide)
-        given = self._given(REFERENCE, refs, None, replicate)
-        return {
-            name: self._as_row("reference", content_hash, field, None, None)
-            for name, field in given.items()
-        }
-
     def _answer(
         self, reader: str, version: str, blocks: Mapping[str, str], posting: Posting, replicate: int
     ) -> Answer:
         refs = {"posting": posting.content_hash, **{k: hash_text(v) for k, v in blocks.items()}}
         given = self._given(version, refs, blocks, replicate)
-        rows = {name: self._row(reader, posting, field) for name, field in given.items()}
+        return self._to_answer(
+            reader, posting.content_hash, len(posting.text), posting.title, given
+        )
+
+    def _to_answer(
+        self,
+        reader: str,
+        content_hash: str,
+        chars: int,
+        title: str,
+        given: Mapping[str, Mapping[str, Any]],
+    ) -> Answer:
+        """Rows from an answer. Of the text they need no more than its length."""
+        rows = {}
+        for name, field in given.items():
+            ref, listed = field["quote_ref"], None
+            if ref and ref["end"] > chars:
+                in_title = ref["start"] <= chars + len("\nTitle: ") + len(title)
+                ref, listed = None, "title" if in_title else "location"
+            rows[name] = self._as_row(reader, content_hash, field, ref, listed)
         return Answer(rows, given)
 
     def _given(
@@ -171,13 +217,6 @@ class PostingReader:
         schema = TASKS[task].answer_model
         result = self.client.complete(task, version, refs, schema, render, replicate)
         return {field["name"]: field for field in result.response.model_dump(mode="json")["fields"]}
-
-    def _row(self, reader: str, posting: Posting, field: Mapping[str, Any]) -> ReaderField:
-        ref, listed = field["quote_ref"], None
-        if ref and ref["end"] > len(posting.text):
-            in_title = ref["start"] <= len(posting.text) + len("\nTitle: ") + len(posting.title)
-            ref, listed = None, "title" if in_title else "location"
-        return self._as_row(reader, posting.content_hash, field, ref, listed)
 
     def _as_row(
         self,

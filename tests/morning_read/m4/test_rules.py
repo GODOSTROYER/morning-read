@@ -49,6 +49,13 @@ BLR, HYD = place("India", "Bengaluru"), place("India", "Hyderabad")
         ("Karnataka, India", [place("India")]),
         ("London, Canada", [place("Canada", "London")]),
         ("Gurgaon / Pune", [place("India", "Delhi NCR"), place("India", "Pune")]),
+        ("Hyderbad, India", [HYD]),
+        ("Croatia", [place("Croatia")]),
+        # A whole country listed beside one of its cities is a place of its own.
+        ("Pune, India; India - Remote", [place("India", "Pune"), place("India")]),
+        ("Poland; Warsaw", [place("Poland"), place("Poland", "Warsaw")]),
+        ("Toronto Canada, Remote in Canada", [place("Canada", "Toronto"), place("Canada")]),
+        ("Pune, India - Remote", [place("India", "Pune")]),
         ("Carmel, IN", "not_stated"),
         ("Nowhereville", "not_stated"),
         ("Remote", "not_stated"),
@@ -81,6 +88,33 @@ def test_location_in_a_text() -> None:
         ("You will run our hybrid cloud platform.", "not_stated"),
         ("You will work with remote teams.", "not_stated"),
         ("We pay well.", "not_stated"),
+        # Hybrid, but not about how the job is done.
+        ("You are a hybrid of planner, coach and builder.", "not_stated"),
+        ("This is a hybrid design and sales job for a curious mind.", "not_stated"),
+        ("You will keep our hybrid identity setup healthy.", "not_stated"),
+        ("Write scripts with hybrid code and drag-and-drop tools.", "not_stated"),
+        ("Experience with hybrid or multi-cloud estates", "not_stated"),
+        ("Work across our hybrid and private cloud estates.", "not_stated"),
+        ("Knows hybrid (seat plus usage) pricing.", "not_stated"),
+        ("Hybrid AI/OR Tools: work with the planners.", "not_stated"),
+        ("Untangle cloud/on-prem hybrid networks.", "not_stated"),
+        ("People here choose any setting: office-based, remote, or hybrid.", "not_stated"),
+        ("People here are fully office-based, fully remote, or hybrid.", "not_stated"),
+        ("Learn more about our hybrid working model here.", "not_stated"),
+        ("Train a hybrid model on search logs.", "not_stated"),
+        ("Run remote interviews and surveys with shops.", "not_stated"),
+        ("A WFH stipend for every desk", "not_stated"),
+        # Hybrid, and about the job.
+        ("#LI-Hybrid", "hybrid"),
+        ("Lamp Maker-Pune(Hybrid)", "hybrid"),
+        ("Location: Pune, Hybrid", "hybrid"),
+        ("This is a Pune Hybrid role, reporting to the head of lamps.", "hybrid"),
+        ("This is a Hybrid (Pune) role.", "hybrid"),
+        ("This role is hybrid, with two office days.", "hybrid"),
+        ("We operate as a hybrid workplace.", "hybrid"),
+        ("Two months in Pune (Hybrid model).", "hybrid"),
+        ("You'll work from our Pune office four days a week and from home on Fridays.", "hybrid"),
+        ("You'll work from our Pune office five days a week.", "onsite"),
     ],
 )
 def test_work_mode(text: str, expected: str) -> None:
@@ -90,6 +124,20 @@ def test_work_mode(text: str, expected: str) -> None:
 def test_work_mode_from_the_listing() -> None:
     read = READER.read("", "Engineer", "Remote - India")["work_mode"]
     assert (read.value, read.ats_field, read.quote_ref) == ("remote", "location", None)
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("Engineer (Hybrid)", "hybrid"),
+        ("Engineer - Remote", "remote"),
+        ("Remote Backend Engineer", "remote"),
+        ("Hybrid Cloud Architect", "not_stated"),
+        ("Remote Sensing Scientist", "not_stated"),
+    ],
+)
+def test_work_mode_from_the_title(title: str, expected: str) -> None:
+    assert value("work_mode", "", title) == expected
 
 
 def pay(low: float | None, high: float | None, currency: str = "INR", period: str = "year") -> Any:
@@ -109,6 +157,19 @@ def pay(low: float | None, high: float | None, currency: str = "INR", period: st
         ("The base pay is $120k–$150k per year.", pay(120_000, 150_000, "USD")),
         ("Pay: £45 per hour", pay(45, 45, "GBP", "hour")),
         ("Package of 1.2 crore a year", pay(12_000_000, 12_000_000)),
+        # A code after the amount says which dollar it is.
+        ("Base pay: $90,000 - $110,000 CAD", pay(90_000, 110_000, "CAD")),
+        ("Salary: $90,000 to $110,000 AUD", pay(90_000, 110_000, "AUD")),
+        ("Base salary range: zł 200,000 - zł 260,000", pay(200_000, 260_000, "PLN")),
+        ("The base pay ranges from $90K/year to $110K/year.", pay(90_000, 110_000, "USD")),
+        ("Salary: €70.000 - €90.000", pay(70_000, 90_000, "EUR")),
+        # The amount stands on a line of its own, under the words that say what it is.
+        (
+            "The yearly salary for this role is:\n$90,000—$110,000 USD\nAbout us",
+            pay(90_000, 110_000, "USD"),
+        ),
+        ("We gave this to charity:\n$90,000—$110,000 USD", "not_stated"),
+        ("Life: 3x Annual Base Pay (minimum INR 10L, maximum INR 60L)", "not_stated"),
         ("Salary 20 LPA. For Pune the salary is 15 LPA.", "ambiguous"),
         ("We raised $50 million last year.", "not_stated"),
         ("Health insurance of ₹5,00,000 per year", "not_stated"),
@@ -139,6 +200,28 @@ def test_pay_compares_as_lakh_a_year() -> None:
         ("", "5+ years of full-time experience", "not_stated"),
         ("", "You review contracts.", "not_stated"),
         ("Engineer", "Part-time or full-time, as you like", "ambiguous"),
+        # Benefits, other people and other matters
+        ("", "Benefits: a learning and growth stipend, health cover and lunch.", "not_stated"),
+        ("", "A wellness stipend each month", "not_stated"),
+        ("", "How we look after full-time employees", "not_stated"),
+        ("", "Each full-time colleague gets shares from the first day.", "not_stated"),
+        ("", "All full-time positions are eligible for a bonus.", "not_stated"),
+        ("", "If you would rather be a full time people manager, look elsewhere.", "not_stated"),
+        ("", "Mentor students in our internship program.", "not_stated"),
+        ("", "You will work on contract negotiation.", "not_stated"),
+        ("Contract Manager", "", "not_stated"),
+        ("Internship Program Manager", "", "not_stated"),
+        # Terms of this job
+        ("", "This is a full time, open-ended position in Pune.", "full_time"),
+        ("", "The salary listed for this full-time position leaves out shares.", "full_time"),
+        ("", "Join us full-time.", "full_time"),
+        ("", "Full-time | Pune", "full_time"),
+        ("", "A 3-month internship. Stipend: Rs. 20,000 per month.", "internship"),
+        ("", "You will join as an intern.", "internship"),
+        ("", "This is a Contract to Hire position.", "contract"),
+        ("", "You will be engaged on contract for 6 months.", "contract"),
+        ("Tester (Contract)", "", "contract"),
+        ("Intern - Lamp Design", "", "internship"),
     ],
 )
 def test_employment_type(title: str, text: str, expected: str) -> None:

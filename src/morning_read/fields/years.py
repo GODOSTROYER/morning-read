@@ -91,7 +91,7 @@ _SINGLE: Final = re.compile(
 _LABELLED: Final = re.compile(
     r"\b(?:experience|exp|yoe)\b[^\n.:;,\d]{0,30}(?:\s?[:–—-]\s?|\s\(?)"
     rf"(?P<all>{_BEFORE}(?P<a>{_NUMBER})(?P<plus>\s?\+)?(?:{_DASH}(?P<b>{_NUMBER})(?P<open>\s?\+)?)?)"
-    rf"(?!\s?[\w%+]|{_DASH}\d|\.\d)",
+    rf"(?!\s?[\w%+]|{_DASH}\d|\.\d|-[a-z])",
     re.I,
 )
 _OR_BARE: Final = re.compile(
@@ -206,7 +206,7 @@ _FOLLOWED: Final = re.compile(
     re.I,
 )
 _NOT_AFTER: Final = re.compile(
-    r"[\s'’-]{0,3}(?:(?:ago|old|young|of age|in a row|in business|in operation|in existence|"
+    r"[\s'’-]{0,3}(?:(?:ago|later|earlier|hence|old|young|of age|in a row|in business|in operation|in existence|"
     r"in the (?:making|market)|since|from now|(?:fixed[- ])?(?:contract|term|bond|commitment|lease|"
     r"warranty|visa|assignment|engagement|project|runway|roadmap|plan|vision|strategy|vesting|cliff|"
     r"degree|diploma|course|curriculum|program(?:me)?|b\.?\s?tech|bachelor|anniversary|horizon|"
@@ -216,15 +216,22 @@ _NOT_AFTER: Final = re.compile(
     r"of (?!(?:\w+ ){0,2}experience)(?:\w+ ){0,3}(?:growth|funding|runway|operations?|business|history|existence|success|"
     r"innovation|trust|data|revenue|profitability|vesting|heritage|leave|study|education|schooling|"
     r"college|university|partnership|commitment|service agreement|excellence|bond)"
-    r"(?=\s*(?:$|[^\w\s]|(?:and|in|at|to|for|with|from|behind|on|as|before|under)\b)))",
+    r"(?=\s*(?:$|[^\w\s]|(?:and|or|in|at|to|for|with|from|behind|on|as|before|under)\b)))",
     re.I,
 )
 _NOT_BEFORE: Final = re.compile(
     r"(?:\b(?:last|past|next|previous|coming|first|every|after|within|since|founded|established|"
     r"started|launched|celebrat\w+|turn(?:s|ed|ing)|aged?|vest\w*|over the|in just|in only|in under|"
-    r"grow\w* .{0,30}\bin|each|once every|valid for|lasts?|for the)\W{0,2})$",
+    r"grow\w* .{0,30}\bin|each|once every|valid for|lasts?|took|takes?|taking|for the|"
+    r"(?<!have )(?<!has )(?<!'ve )(?<!’ve )(?<!you )(?<!candidates )spent)\W{0,2})$",
     re.I,
 )
+_THEN_YOU: Final = re.compile(r",?\s(?:you|we|your|our|the)\b", re.I)
+"""After "In 12 months": what will have happened by then."""
+_HYPHENED: Final = re.compile(r"-(?:year|month)$", re.I)
+_SOON_EXPERIENCE: Final = re.compile(r"(?:\W+\w+){0,3}?\W+(?:experience|exp|background)\b", re.I)
+_WISHED: Final = re.compile(r"[^;,.()]{0,60}\bpreferred\b", re.I)
+_USUAL: Final = re.compile(r"\b(?:typically|usually|on average)\b[^.;]{0,40}$", re.I)
 _COMBINED: Final = re.compile(
     r"\b(?:combined|collective(?:ly)?|between (?:us|them)|cumulative)\b", re.I
 )
@@ -252,34 +259,44 @@ _ASKS_FOR: Final = re.compile(
 _OPTIONAL: Final = re.compile(
     r"\b(?:nice[- ]to[- ]have|good[- ]to[- ]have|bonus|(?:is|would be|are) (?:a |an )?(?:big |huge )?"
     r"(?:plus|advantage|asset)|desirable|not (?:required|mandatory|necessary|essential|needed)|"
-    r"(?:but|though) not)\b",
+    r"(?:but|though) not|"
+    r"(?:encouraged|welcome|invited) to apply)\b",
     re.I,
 )
 
 # Lines of work. Years in one of these are years of experience for the job.
 _LINE: Final = re.compile(
-    r"\b(?:engineering|engineers?|developers?|(?:software|web|full[- ]?stack|back[- ]?end|"
+    r"\b(?:engineering|engineers?|developers?(?! level)|(?:software|web|full[- ]?stack|back[- ]?end|"
     r"front[- ]?end|mobile|application|app|product|business|game|embedded|platform|systems?|"
     r"cloud|api|corporate|partner|firmware|curriculum) (?:development|developer)|"
-    r"back[- ]?end|front[- ]?end|full[- ]?stack|devops|infrastructure|site reliability|sre|"
+    r"back[- ]?end|front[- ]?end|full[- ]?stack|dev(?:sec)?ops|infrastructure|site reliability|sre|"
     r"data (?:science|engineering|platforms?)|(?<!google )analytics|machine learning|artificial intelligence|"
+    r"deep learning|computer vision|ai research|(?:distributed|storage) systems|databases?|dba|"
+    r"gtm|go[- ]to[- ]market|demand generation|reliability|relationships|"
     r"product (?:management|management roles?|marketing|roles?|ownership|manager|owner|design)|"
     r"(?:project|program(?:me)?|account|risk|category|supply chain|operations) management|"
     r"sales|selling|marketing|customer (?:success|support|service|experience)|support|"
     r"business development|partnerships|consulting|consultancy|finance|banking|fintech|risk|"
     r"accounting|audit|operations|recruit(?:ing|ment)|human resources|hr|legal|design|research|"
-    r"quality assurance|qa|testing|security|cyber ?security|architecture|(?:programming|coding)(?! (?:in|with)\b)|it|"
+    r"quality assurance|qa|testing|security|cyber ?security|architecture|(?:programming|coding)(?!(?: experience)? (?:in|with)\b| languages?)|it|"
     r"saas|software|technology|tech|industry|similar roles?|(?:a |the )?(?:similar|related|relevant|"
     r"same|comparable)|"
-    r"building (?:\w+ ){0,3}(?:software|products?|applications?|systems?|services|platforms?))\b",
+    r"(?:building|developing|designing) (?:[\w-]+ ){0,3}(?:software|products?|applications?|systems?|services|platforms?))\b",
     re.I,
 )
 _PEOPLE: Final = re.compile(
-    r"\b(?:(?:manag|lead|mentor|supervis|coach)ing\b(?! (?:products?|projects?|accounts?))|"
+    r"\b(?:(?:manag|lead|mentor|supervis|coach)ing (?:[\w-]+ ){0,4}(?:teams?|people|engineers|developers|"
+    r"managers|staff|employees|reports|individuals|others)|"
     r"(?:people|team|line|direct) (?:management|leadership|lead)|(?:leadership|managerial|"
-    r"management) (?:role|position|experience|capacity)|leadership)",
+    r"management) (?:role|position|experience|capacity))\b|^(?:in |of )?leadership\b",
     re.I,
 )
+_TOOLS: Final = re.compile(
+    r"(?:with|using|in)\s(?:(?!(?:build|develop|creat|design|writ|deliver|manag|lead)ing\b)[\w-]+,?\s(?:and\s)?){0,6}(?:tools?|frameworks?|libraries|languages?)\b",
+    re.I,
+)
+_PRODUCT: Final = re.compile(r"(?:of |in |with )?[A-Z][a-z]+[A-Z][a-z]\w*\b")
+"""A name such as "LampSuite" at the start: years with one product."""
 _PLACE_OF_WORK: Final = re.compile(
     r"(?:as|at)\b|(?:with|in|for|at)\s(?:an?|the|any)\s(?:\w+[- ]){0,5}(?:company|companies|start-?up|firm|"
     r"agency|environment|role|position|organi[sz]ation|industry|domain|sector|setting|capacity|"
@@ -326,14 +343,20 @@ def _names_skill_before(sentence: str, figure: Figure, skills: FindSkills) -> bo
 def _about(words: str, skills: FindSkills) -> str:
     if _PLACE_OF_WORK.match(words):
         return "overall"
+    if _TOOLS.match(words):
+        return "skill"
     line, people, named = _LINE.search(words), _PEOPLE.search(words), skills(words)
     far = len(words) + 1
     at_line = line.start() if line else far
     at_skill = min([start for start, _, _ in named] + [people.start() if people else far])
+    if people and people.start() <= min(at_line, at_skill):  # "leading sales teams"
+        return "skill"
     # "enterprise sales" is a known skill and also a line of work, so an overlap counts as work.
     if at_line < far and at_line < max([at_skill + 1] + [end for _, end, _ in named[:1]]):
         return "overall"
     if at_skill < far:
+        return "skill"
+    if _PRODUCT.match(words):
         return "skill"
     return "skill" if re.match(r"(?:with|using)\s(?!an?\s)", words, re.I) else "overall"
 
@@ -348,6 +371,10 @@ def _ruled_out(sentence: str, figure: Figure) -> bool:
         _NOT_AFTER.match(after)
         or _COMBINED.search(sentence)
         or _NOT_BEFORE.search(before)
+        or (re.search(r"\b(?:in|within|by)\W{0,2}$", before, re.I) and _THEN_YOU.match(after))
+        # "a 3-month charter" describes the charter. "a 5-year track record" is experience.
+        or (_HYPHENED.search(sentence[: figure.end]) and not _SOON_EXPERIENCE.match(after))
+        or _WISHED.match(after)
         or _LEARN_FROM.search(tail)
         or _OTHERS.search(tail)
     )
@@ -372,6 +399,8 @@ def _wanted(sentence: str, heading: str, skills: FindSkills) -> list[Figure]:
     for figure in _figures(sentence):
         if _ruled_out(sentence, figure):
             continue
+        if kept and _USUAL.search(sentence[kept[-1].end : figure.start]):
+            continue  # "minimum 5 years, but most have 15+": what is usual is no minimum
         goes_on = kept and re.search(r"\bor\b", sentence[kept[-1].end : figure.start], re.I)
         if goes_on or _is_experience(sentence, figure, heading, skills):
             kept.append(figure)
@@ -465,7 +494,8 @@ def _asked_in(text: str, span: Span, heading: str, skills: FindSkills) -> list[A
         stop = figures[n + 1].start if n + 1 < len(figures) else len(sentence)
         kind = _kind(sentence, figure, stop, skills)
         between = sentence[figures[n - 1].end : figure.start] if n else ""
-        if _PART.search(between) and not _OR_DEGREE.search(between):
+        larger = n and (figure.low or 0) > (figures[n - 1].low or 0)  # no part of the one before
+        if _PART.search(between) and not larger and not _OR_DEGREE.search(between):
             kind = "part"
         placed.append(replace(figure, kind=kind))
 

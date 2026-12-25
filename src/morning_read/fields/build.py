@@ -14,7 +14,7 @@ from typing import Any, Final
 from morning_read.capture import raw_structured, raw_text
 from morning_read.config import Settings
 from morning_read.corpus import read_openings
-from morning_read.fields.read import Answer, Posting, PostingReader
+from morning_read.fields.read import Answer, Committed, Posting, PostingReader
 from morning_read.fields.rules import RulesReader, ats_fields, merge, to_rows
 from morning_read.model_client import (
     FixtureMissing,
@@ -44,7 +44,12 @@ def load_postings(settings: Settings) -> list[Posting]:
                 opening.content_hash, text, opening.title, opening.location_text
             )
     if gone:
-        raise ValueError(f"no raw text for {len(gone)} openings, such as {gone[0]}: `mr refetch`")
+        raise ValueError(
+            f"no raw text for {len(gone)} openings, such as {gone[0]}. This step reads the full "
+            "posting texts, which are never in git; `mr refetch` fetches them while the jobs are "
+            "still online. A clone without them can still find every recorded answer and check the "
+            "readings and the merged values against them: `make m4`"
+        )
     return [found[key] for key in sorted(found)]
 
 
@@ -62,9 +67,25 @@ def refs_path(settings: Settings) -> Path:
     return settings.fixtures / REFS
 
 
-def load_refs(settings: Settings) -> dict[str, dict[str, str | None]]:
-    """Content hash to the hashes of its blocks: `posting_text`, `read_a` and `read_b`."""
+def load_refs(settings: Settings) -> dict[str, dict[str, Any]]:
+    """Content hash to the hashes of its blocks and `text_chars`, the length of its text."""
     return {row.pop("content_hash"): row for row in read_jsonl(refs_path(settings))}
+
+
+def load_committed(settings: Settings) -> list[Committed]:
+    """What a clone without posting text knows about each posting."""
+    titles = {opening.content_hash: opening.title for opening in read_openings(settings)}
+    return [
+        Committed(
+            content_hash=key,
+            posting_text=row["posting_text"],
+            chars=row["text_chars"],
+            title=titles[key],
+            read_a=row["read_a"],
+            read_b=row["read_b"],
+        )
+        for key, row in sorted(load_refs(settings).items())
+    ]
 
 
 def save_refs(
@@ -86,6 +107,7 @@ def save_refs(
             "posting_text": hash_text(posting.block),
             "read_a": shown["read_a"],
             "read_b": shown["read_b"],
+            "text_chars": len(posting.text),
         }
         rows.append(row)
     rows.sort(key=lambda row: row["content_hash"])
