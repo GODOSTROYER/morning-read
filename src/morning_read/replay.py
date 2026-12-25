@@ -141,19 +141,20 @@ def compare(
     `rule` is the content of the verdict rule file, or None for an exploratory comparison, which
     gets effects and no verdict. `rule_breaks` counts sends of the new policy that break a rule, and
     a verdict cannot do without it.
+    A verdict also needs one threshold for both runs, the old policy's. Only a planted override may
+    replace it.
     Uncertain labels are coded each way the rule asks for. An unlabelled job that both runs sent
     counts as bad in both.
     """
     scene = old.slates.scene
     people, openings = scene.panel.person_ids, scene.corpus.opening_ids
-    other = new.slates.scene
-    if (other.panel.person_ids, other.corpus.opening_ids) != (people, openings):
-        raise ValueError("both runs need the same people and openings")
+    _same_world(old.slates, new.slates, labels)
+    planted = new.slates.transforms.lambda_override is not None
+    if rule is not None and new.lam != old.lam and not planted:
+        raise ValueError("a verdict needs the old policy's threshold in both runs")
     if rule is not None and rule_breaks is None:
         raise ValueError("a verdict needs rule_breaks, the number of sends that break a rule")
-    if labels.shape != (len(people), len(openings)):
-        raise ValueError("labels must be [people, openings] of the whole panel")
-    chosen = tuple(people if person_ids is None else person_ids)
+    chosen = _once(people if person_ids is None else person_ids)
     who = scene.panel.indices(chosen)
     if not len(who):
         raise ValueError("nobody to compare")
@@ -198,6 +199,21 @@ def compare(
     return Comparison(
         chosen, label_source, changes, coverage, missing, rule_breaks, versions, verdict
     )
+
+
+def _same_world(old: engine.Slates, new: engine.Slates, labels: Labels) -> None:
+    worlds = [(s.scene.panel.person_ids, s.scene.corpus.opening_ids) for s in (old, new)]
+    if worlds[0] != worlds[1]:
+        raise ValueError("both runs need the same people and openings")
+    if labels.shape != tuple(map(len, worlds[0])):
+        raise ValueError("labels must be [people, openings] of the whole panel")
+
+
+def _once(person_ids: Iterable[str]) -> tuple[str, ...]:
+    chosen = tuple(person_ids)
+    if len(set(chosen)) != len(chosen):
+        raise ValueError("a person is listed twice")
+    return chosen
 
 
 @lru_cache(maxsize=4)
@@ -309,8 +325,9 @@ def recalibrated(
         raise ValueError("both policies need the same stated risk")
     if set(calibrate) & set(evaluate):
         raise ValueError("a person is in both groups")
+    _same_world(old, new, labels)
     indices = old.scene.panel.indices
-    cal, who = indices(calibrate), indices(evaluate)
+    cal, who = indices(_once(calibrate)), indices(_once(evaluate))
     bad = labels != GOOD
     old_loss, old_at, old_lams = _curves(old, bad, cal, who)
     new_loss, new_at, new_lams = _curves(new, bad, cal, who)
@@ -341,9 +358,11 @@ def _curves(
                 raise ValueError("an override of `None` must give the same threshold everywhere")
             loss = np.zeros_like(loss)
         grid = given
-    # The lowest risk at which each opening was offered decides when it is first sent.
+    # The lowest risk at which each opening was offered decides when it is first sent. What the
+    # policy withholds at random is never sent, whatever the threshold.
     lowest = np.full(bad.shape, np.inf)
-    p, m, slot = np.nonzero(slates.openings >= 0)
+    offered = slates.openings >= 0
+    p, m, slot = np.nonzero(offered & ~engine.held_at_random(slates, offered))
     np.minimum.at(lowest, (p, slates.openings[p, m, slot]), slates.risks[p, m, slot])
     rows, openings = np.nonzero(np.isfinite(lowest[who]))
     risk, is_bad = lowest[who][rows, openings], bad[who][rows, openings]

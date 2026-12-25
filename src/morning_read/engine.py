@@ -58,6 +58,7 @@ from morning_read.world import Corpus, FieldsHook, Scene, View, make_panel
 __all__ = [
     "CODE", "GRID", "PLAIN", "STAGES", "ChecksSeen", "Ledger", "RiskSeen", "Run", "Scene", "Slates",
     "TrainingSet", "Transforms", "answer_changes_list", "change_key", "decide", "each_check", "each_risk",
+    "held_at_random",
     "ledger", "losses", "permissive", "run", "run_slates", "training_set",
 ]  # fmt: skip
 
@@ -493,7 +494,7 @@ def decide(slates: Slates, lam: float | None, *, seed: int) -> Run:
     allowed = gate.passes(slates.risks, lam)
     waiting = _Waiting(slates, lam, allowed)
     memory = _Memory(slates)
-    withheld = _withheld(slates, allowed)
+    withheld = held_at_random(slates, allowed)
     asks = np.full(slates.openings.shape[:2], -1, dtype=np.int64)
     for m, (rows, place) in enumerate(zip(slates.mornings, slates.places, strict=True)):
         action = gate.decide(rows.risk, rows.if_answered, rows.n_unknown, place > 0, lam)
@@ -658,7 +659,8 @@ class _Memory:
         return True, self.oldest_new(morning, int(rows.person[row]), changes or view.pending)
 
 
-def _withheld(slates: Slates, allowed: Bools) -> Bools:
+def held_at_random(slates: Slates, allowed: Bools) -> Bools:
+    """Which allowed places the policy withholds. The draw does not depend on the threshold."""
     share = slates.policy.explore.withhold_epsilon
     out = np.zeros(allowed.shape, dtype=np.bool_)
     if share > 0:

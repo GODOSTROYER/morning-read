@@ -111,6 +111,19 @@ def test_the_verdicts_are_those_of_a_fresh_run() -> None:
     assert selftest.verdicts(SETTINGS, registry()) == report()
 
 
+@pytest.mark.skipif(os.environ.get("MR_FAST") == "1", reason="make m6b makes the table again")
+def test_the_wide_panel_is_that_of_a_fresh_run() -> None:
+    need(selftest.WIDE)
+    if inputs.removed_after_scoring(ROOT):
+        return  # as above
+    assert selftest.wide(SETTINGS, registry()) == selftest.read_wide(ROOT)
+
+
+def test_the_self_test_has_its_line_in_the_record() -> None:
+    need(selftest.WIDE, selftest.SELFTEST)
+    assert selftest.unrecorded(ROOT) == []
+
+
 def test_the_self_test_reports_all_18_changes() -> None:
     found = report()
     assert found.freeze == freeze.entries(ROOT)[-1].freeze

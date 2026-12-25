@@ -223,7 +223,11 @@ def test_an_override_comes_after_the_new_threshold_too() -> None:
     everything = engine.run(scene(), BASE, MODEL, 1.0, seed=1)
     chosen = engine.run(scene(), BASE, MODEL, found.old_lambda, seed=1)
     direct = compare(
-        chosen, everything, made_up_labels(scene()), person_ids=scene().panel.person_ids[25:]
+        chosen,
+        everything,
+        made_up_labels(scene()),
+        person_ids=scene().panel.person_ids[25:],
+        rule=None,  # two thresholds and no planted change: no verdict
     )
     assert found.new_lambda == 1.0
     assert found.d_bad.estimate == pytest.approx(direct.versions[0].d_bad.estimate)
@@ -417,7 +421,7 @@ def test_two_stated_risks_are_not_recalibrated_together() -> None:
 def test_recalibration_needs_the_same_people_and_openings() -> None:
     corpus, people = scene().corpus, random_people(7, 61)
     shifted = panel({name: e for name, e in people.items() if name != "p0001"})
-    for other in (Scene(corpus, shifted), Scene(build_corpus(random_rows(8, 200)), scene().panel)):
+    for other in (Scene(corpus, shifted), Scene(build_corpus(random_rows(7, 190)), scene().panel)):
         assert len(other.panel.person_ids) == len(scene().panel.person_ids)
         with pytest.raises(ValueError, match="same people and openings"):
             recalibrated(engine.run_slates(other, BASE, MODEL))

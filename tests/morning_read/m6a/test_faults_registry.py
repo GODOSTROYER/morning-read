@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from evals import selftest
-from evals.faults import HOOKS, BadModule, Context, load, registry
+from evals import pipeline, selftest
+from evals.faults import FIRST, HOOKS, BadModule, Context, load, registry
 from morning_read import engine
 from morning_read.config import load_settings
 from morning_read.schemas import SelfTestChange
@@ -54,6 +54,81 @@ def test_a_module_that_breaks_the_contract_is_refused(
     assert old in GOOD
     with pytest.raises(BadModule, match=message):
         load(write(tmp_path, GOOD.replace(old, new)), after_freeze=True)
+
+
+# --- the rules of the contract that a program can check ---
+
+
+def with_risk(line: str, top: str = "") -> str:
+    """The example of the contract with another body, and lines above it."""
+    assert GOOD.count("        return seen.risk  # one number per pair\n") == 1
+    return top + GOOD.replace("return seen.risk  # one number per pair", line)
+
+
+@pytest.mark.parametrize(
+    ("top", "line", "named"),
+    [
+        ("from evals import pipeline\n", "return seen.risk", "evals"),
+        ("import evals.card_prefs\n", "return seen.risk", "evals.card_prefs"),
+        ("from .other import x\n", "return seen.risk", "relative"),
+        ("import os\n", "return seen.risk", "os"),
+        ("from pathlib import Path\n", "return seen.risk", "pathlib"),
+        ("import time\n", "return seen.risk", "time"),
+        ("import random\n", "return seen.risk", "random"),
+        ("import importlib\n", "return seen.risk", "importlib"),
+        ("from morning_read import corpus\n", "return seen.risk", "morning_read.corpus"),
+        ("import morning_read.db\n", "return seen.risk", "morning_read.db"),
+        ("import numpy.random\n", "return seen.risk", "numpy.random"),
+        ("from numpy import load\n", "return seen.risk", "load"),
+        ("import datetime as dt\n", "return seen.risk + dt.date.today().day", "today"),
+        ("import datetime as dt\n", "return seen.risk + dt.datetime.now().day", "now"),
+        ("import numpy as np\n", "return np.random.default_rng(1).random(9)", "random"),
+        ("import numpy as np\n", "return np.loadtxt('x')", "loadtxt"),
+        ("", "import os; return seen.risk", "os"),
+        ("", "return open('evals/truth/cards.jsonl')", "open"),
+        ("", "return __import__('os')", "__import__"),
+        ("", "return eval('seen.risk')", "eval"),
+        ("", "return getattr(seen, 'risk')", "getattr"),
+        ("", "return seen.risk + hash('p0001')", "hash"),
+        ("", "return seen.risk + id(seen)", "id"),
+        ("", "return context.scene._memo", "_memo"),
+        ("", "return seen.__class__", "__class__"),
+        ("", "seen.ages.setflags(write=True); return seen.risk", "setflags"),
+        ("", "seen.risk.flags.writeable = True; return seen.risk", "writeable"),
+        ("from morning_read import engine\n", "engine.CODE['sent'] = 0; return seen.risk", "engine"),
+    ],
+)  # fmt: skip
+def test_a_module_that_reaches_outside_the_contract_is_never_run(
+    tmp_path: Path, top: str, line: str, named: str
+) -> None:
+    text = f"raise SystemExit('this module was run')\n{with_risk(line, top)}"
+    with pytest.raises(BadModule, match=re.escape(named)) as refused:
+        load(write(tmp_path, text), after_freeze=True)
+    assert re.search(r"my_change\.py, line \d+", str(refused.value))
+
+
+def test_what_the_contract_allows_is_accepted(tmp_path: Path) -> None:
+    top = """from __future__ import annotations
+import datetime as dt
+import math
+from collections.abc import Mapping
+from dataclasses import dataclass
+import numpy as np
+import numpy.typing as npt
+from morning_read import checks
+from morning_read.hashing import number
+from morning_read.schemas import MergedField
+"""
+    line = (
+        "ages = seen.ages.copy(); ages[0] = 1; return seen.risk + number(ID, context.seed) / 2**70"
+    )
+    assert load(write(tmp_path, with_risk(line, top)), after_freeze=True).id == "my-change"
+
+
+def test_the_registry_applies_the_rules(tmp_path: Path) -> None:
+    write(tmp_path / "later", with_risk("return seen.risk", "from evals import pipeline\n"))
+    with pytest.raises(BadModule, match="evals"):
+        registry(tmp_path, tmp_path / "later")
 
 
 @pytest.mark.parametrize(
@@ -122,9 +197,80 @@ def test_check_finds_errors_and_unseeded_noise(
         "return seen.risk", "return np.random.default_rng().random(len(seen.risk))"
     )
     code, out = check(write(tmp_path, noisy), capsys)
+    assert code == 1 and out.startswith("loads: no") and "random" in out
+    counts = with_risk(
+        "calls.append(1); return seen.risk * 0 + (len(calls) * 37 % 100) / 100", "calls = []\n"
+    )
+    code, out = check(write(tmp_path, counts), capsys)
     assert code == 1 and "not seeded" in out
     code, out = check(write(tmp_path, "import nothing_like_this\n"), capsys)
     assert code == 1 and out.startswith("loads: no")
+
+
+def test_check_finds_a_choice_that_differs_between_processes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The order of a set of texts is fixed within one process and differs in the next."""
+    line = (
+        "rank = {name: n for n, name in enumerate(set(seen.opening_ids))}; "
+        "return seen.risk * 0 + [rank[seen.opening_ids[o]] / 1000 for o in seen.opening]"
+    )
+    code, out = check(write(tmp_path, with_risk(line)), capsys)
+    assert code == 1 and "runs: no" in out and "from one process to the next" in out
+
+
+ALTERS = {
+    "the check codes": "for codes in context.scene.check_codes(context.policy).values():\n        codes[:] = 0",
+    "the fields": "for fields in context.scene.corpus.fields:\n        fields.pop('pay', None)",
+    "the ages, from a hook": "",
+}  # fmt: skip
+
+
+def altering(how: str) -> str:
+    if not ALTERS[how]:
+        return with_risk("seen.ages[:] = 0; return 1 - seen.risk")
+    return GOOD.replace("def make(context):\n", f"def make(context):\n    {ALTERS[how]}\n")
+
+
+@pytest.mark.parametrize("how", ALTERS)
+def test_check_finds_a_change_that_alters_the_stored_world(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], how: str
+) -> None:
+    code, out = check(write(tmp_path, altering(how)), capsys)
+    assert code == 1 and "runs: no" in out and "altered what it was given" in out
+
+
+@pytest.mark.parametrize("how", ALTERS)
+def test_no_change_is_planted_that_alters_the_stored_world(tmp_path: Path, how: str) -> None:
+    """The scored run shares one world between all changes."""
+    change = load(write(tmp_path, altering(how)), after_freeze=True)
+    with pytest.raises(BadModule, match="my-change altered what it was given"):
+        selftest.plant(pipeline.invented_world(load_settings({})), change, 0.3)
+
+
+def test_check_says_nothing_about_another_module(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The author of the later changes may see nothing of the other files."""
+    monkeypatch.setattr("evals.faults.LATER", tmp_path)
+    write(tmp_path, "SECRET(", "other.py")
+    good = write(tmp_path, GOOD.replace("return seen.risk", "return 1 - seen.risk"))
+    code, out = check(good, capsys)
+    assert code == 0 and out.startswith("loads: yes")
+    assert "other" not in out and "SECRET" not in out
+    taken = next(iter(FIRST.glob("[a-z]*.py")))
+    text = GOOD.replace("my-change", taken.stem.replace("_", "-"))
+    code, out = check(write(tmp_path, text, taken.name), capsys)
+    assert code == 1 and "already taken" in out and str(FIRST) not in out
+
+
+def test_an_error_shows_only_the_module_and_the_package(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = write(tmp_path, GOOD.replace("return seen.risk", "return 1 / 0"))
+    code, out = check(path, capsys)
+    assert code == 1 and "1 / 0" in out and "ZeroDivisionError" in out
+    assert "evals" not in out.replace(str(path), "")
 
 
 def test_a_decision_is_send_ask_or_hold() -> None:

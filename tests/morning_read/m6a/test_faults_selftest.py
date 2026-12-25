@@ -273,6 +273,37 @@ def test_the_order_in_history_holds_for_a_second_freeze(stage: Stage) -> None:
     assert order() == ["reports/wide.json was not committed before reports/selftest.json"]
 
 
+def test_a_self_test_without_its_line_in_the_record_is_found(stage: Stage) -> None:
+    """A report that no scored run wrote, or one from before the wide panel it names."""
+
+    def line(policy: str, commit: str) -> str:
+        return json.dumps(
+            {"date": AT, "commit": commit, "policy": policy, "label_source": "code", "reason": "x"}
+        )
+
+    def step(name: str, text: str) -> str:
+        stage.write(name, text)
+        stage.commit(name)
+        made = freeze.last_commit(stage.root, name)
+        assert made is not None
+        return made[:7]
+
+    def missing() -> bool:
+        return selftest.unrecorded(stage.root) != []
+
+    early = step("notes.txt", "before the wide panel")
+    wide = step(selftest.WIDE, "wide")
+    step(selftest.SELFTEST, "written by hand")
+    assert missing()
+    stage.write(str(PANEL_USE), line("base", wide) + "\n")
+    stage.commit("a line added later than the report")
+    assert missing()
+    for policy, commit, wrong in [("none", wide, True), ("base", early, True), ("base", wide, False)]:  # fmt: skip
+        stage.write(str(PANEL_USE), line(policy, commit) + "\n")
+        step(selftest.SELFTEST, f"{policy} {commit}")
+        assert missing() is wrong, (policy, commit)
+
+
 def test_later_changes_written_before_the_freeze_do_not_count(
     stage: Stage, world: pipeline.World
 ) -> None:
@@ -351,8 +382,10 @@ def test_a_missed_target_still_exits_0(
         ["run", "--split", "dev", "--out", str(REAL.reports / "selftest.json")],
         ["wide"],
         ["power"],
+        ["wide", "--out", str(REAL.reports / "wide.json")],
+        ["power", "--out", str(REAL.reports / "elsewhere.json")],
     ],
-    ids=" ".join,
+    ids=lambda command: " ".join(command).replace(str(REAL.root), "."),
 )
 def test_commands_that_could_mislead_are_refused(
     command: list[str], monkeypatch: pytest.MonkeyPatch

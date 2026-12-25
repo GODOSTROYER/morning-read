@@ -218,9 +218,8 @@ def check_location(
 
 
 def _judge_place(area: Area, place: Place, remote: bool, cities: Cities) -> Result:
+    place = _right_slots(place, cities)
     named = cities.resolve(place.city) if place.city else None
-    if place.country is None and named and named.city is None:
-        place = named  # a country's name in the city slot (amendment 14)
     country = _country(place, cities)
     at_home = None if country is None or area.home_country is None else country == area.home_country
     if remote and at_home:
@@ -299,6 +298,19 @@ def _city(name: str, cities: Cities) -> str:
     """The usual name of a city, or the name as given if the table does not have it."""
     place = cities.resolve(name)
     return _plain(place.city if place and place.city else name)
+
+
+def _right_slots(place: Place, cities: Cities) -> Place:
+    """Read a name that stands in the wrong slot as what it is."""
+    in_city = cities.resolve(place.city) if place.city else None
+    if place.country is None:
+        # A country's name in the city slot, alone, is that country (amendment 14).
+        return in_city if in_city and in_city.city is None else place
+    known = cities.resolve(place.country)
+    if known is None or known.city is None or known.city == known.country:
+        return place  # a country, "Singapore" included, or a name that is not in the table
+    # A city's name in the country slot gives its country, and is the city if there is no other.
+    return Place(country=known.country, city=place.city or known.city)
 
 
 def _country(place: Place, cities: Cities) -> str | None:
