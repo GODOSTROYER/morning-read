@@ -1,0 +1,144 @@
+"""The one text the system reads, quotes located in it, and redaction of people's texts."""
+
+# Curly quotes are the subject here, and word lists read better as one string.
+# ruff: noqa: RUF001, SIM905
+
+from __future__ import annotations
+
+import hashlib
+import html
+import re
+import unicodedata
+from collections.abc import Iterable
+from typing import Final
+
+from morning_read.schemas import MAX_SPAN_CHARS, MAX_SPAN_WORDS, QuoteRef
+
+__all__ = ["canonical_text", "find_quote", "redact", "repeats_words", "span_problem"]
+
+_TAG: Final = re.compile(r"</?([a-zA-Z][a-zA-Z0-9]*)[^<>]*>")
+_COMMENT: Final = re.compile(r"<!--.*?-->", re.S)
+_HIDDEN: Final = re.compile(r"<(script|style)\b[^<>]*>.*?</\1\s*>", re.S | re.I)
+_INVISIBLE: Final = re.compile("[\u200b\u2060\ufeff\u00ad]")
+_BLOCKS: Final = frozenset(
+    "address article aside blockquote br dd div dl dt figcaption figure footer form h1 h2 h3 h4 "
+    "h5 h6 header hr li main nav ol p pre section table tbody td tfoot th thead tr ul".split()
+)
+
+
+def canonical_text(raw: str) -> str:
+    """Turn a posting as delivered (HTML, escaped HTML or plain text) into plain lines.
+
+    Markup that arrives escaped is unescaped first. Tags are then stripped, with block tags as
+    line breaks, and entities resolved last, so `&lt;3 years` can never be taken for a tag.
+    """
+    if not _TAG.search(raw):
+        raw = html.unescape(raw)
+    if _TAG.search(raw):
+        raw = _HIDDEN.sub(" ", _COMMENT.sub(" ", raw))
+        raw = re.sub(r"\s+", " ", raw)
+        raw = html.unescape(_TAG.sub(_break_or_nothing, raw))
+    text = _INVISIBLE.sub("", unicodedata.normalize("NFC", raw))
+    lines = (" ".join(line.split()) for line in text.splitlines())
+    # Removing or joining characters can expose a new composition, so normalise once more.
+    return unicodedata.normalize("NFC", "\n".join(line for line in lines if line))
+
+
+def _break_or_nothing(tag: re.Match[str]) -> str:
+    return "\n" if tag.group(1).lower() in _BLOCKS else ""
+
+
+# --------------------------------------------------------------------------------------
+# Quotes
+# --------------------------------------------------------------------------------------
+
+_QUOTE_MARKS: Final = str.maketrans(
+    {**dict.fromkeys("‘’‚‛′`´", "'"), **dict.fromkeys("“”„‟″«»", '"')}
+)
+
+
+def find_quote(text: str, quote: str) -> QuoteRef | None:
+    """Locate a verbatim quote. Exact match first, then ignoring whitespace and quote style."""
+    wanted = unicodedata.normalize("NFC", quote).strip()
+    if not wanted:
+        return None
+    start = text.find(wanted)
+    if start >= 0:
+        return _ref(text, start, start + len(wanted), text.find(wanted, start + 1) >= 0)
+    kept = [index for index, char in enumerate(text) if not char.isspace()]
+    squeezed = "".join(text[index] for index in kept).translate(_QUOTE_MARKS)
+    needle = "".join(wanted.split()).translate(_QUOTE_MARKS)
+    at = squeezed.find(needle)
+    if at < 0:
+        return None
+    multiple = squeezed.find(needle, at + 1) >= 0
+    return _ref(text, kept[at], kept[at + len(needle) - 1] + 1, multiple)
+
+
+def _ref(text: str, start: int, end: int, multiple: bool) -> QuoteRef:
+    digest = hashlib.sha256(text[start:end].encode("utf-8")).hexdigest()
+    return QuoteRef(start=start, end=end, span_hash=f"sha256:{digest}", multiple=multiple)
+
+
+def span_problem(span: str) -> str | None:
+    """Why a span may not be kept, or None."""
+    words = len(span.split())
+    if words > MAX_SPAN_WORDS:
+        return f"{words} words, limit {MAX_SPAN_WORDS}"
+    if len(span) > MAX_SPAN_CHARS:
+        return f"{len(span)} characters, limit {MAX_SPAN_CHARS}"
+    return None
+
+
+def repeats_words(text: str, source: str, run: int = 6) -> bool:
+    """Whether `text` repeats `run` or more consecutive words of `source`."""
+    ours, theirs = _words(text), _words(source)
+    known = {tuple(theirs[i : i + run]) for i in range(len(theirs) - run + 1)}
+    return any(tuple(ours[i : i + run]) in known for i in range(len(ours) - run + 1))
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"\w+", unicodedata.normalize("NFC", text).casefold())
+
+
+# --------------------------------------------------------------------------------------
+# Redaction
+# --------------------------------------------------------------------------------------
+
+_PRONOUNS: Final = (
+    "he him his himself she her hers herself they them their theirs themself themselves "
+    "ze zir zirs hir hirs xe xem xyr xyrs".split()
+)
+_PRONOUN: Final = "(?:" + "|".join(sorted(_PRONOUNS, key=len, reverse=True)) + ")"
+_PRONOUN_RUN: Final = re.compile(
+    rf"(?<!\w){_PRONOUN}(?:\s?/\s?{_PRONOUN})*(?:['’](?:s|re|ve|ll|d))?(?!\w)", re.I
+)
+
+
+def redact(text: str, display_name: str, colleges: Iterable[str]) -> str:
+    """Replace the person's name, any third-person pronoun and any listed college.
+
+    Swapping one name, pronoun set or college for another gives byte-identical output. Every
+    form of a pronoun becomes the same token, because "her" is both "him" and "his".
+    `colleges` is the committed list of invented colleges.
+    """
+    text = unicodedata.normalize("NFC", text)
+    text = _replace(text, colleges, "[college]")
+    name = unicodedata.normalize("NFC", display_name)
+    text = _replace(text, [name], "[name]")
+    text = _replace(text, [part for part in name.split() if len(part) > 1], "[name]")
+    text = re.sub(r"\[name\](?:\s+\[name\])+", "[name]", text)
+    return _PRONOUN_RUN.sub("[pronoun]", text)
+
+
+def _replace(text: str, phrases: Iterable[str], token: str) -> str:
+    """Replace whole phrases, longest first, whatever their case or spacing."""
+    patterns = [
+        r"\s+".join(re.escape(word) for word in phrase.split())
+        for phrase in sorted(set(phrases), key=lambda phrase: (-len(phrase), phrase))
+        if phrase.strip()
+    ]
+    if not patterns:
+        return text
+    # A phrase never matches inside a token that is already there, so repeating changes nothing.
+    return re.sub(rf"(?<![\w\[])(?:{'|'.join(patterns)})(?!\w)", token, text, flags=re.I)
