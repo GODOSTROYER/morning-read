@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from evals import freeze, selftest
+from evals import freeze, inputs, selftest
 from evals.faults import FIRST, LATER, Planted, registry
 from evals.pipeline import load_rule
 from morning_read.config import load_settings
@@ -23,7 +23,11 @@ ROOT = SETTINGS.root
 
 def need(*names: str) -> None:
     """Skip, and say which committed file is missing."""
-    missing = [name for name in names if freeze.last_commit(ROOT, name) is None]
+    missing = [
+        name
+        for name in names
+        if freeze.last_commit(ROOT, name) is None or not (ROOT / name).is_file()
+    ]
     if missing:
         pytest.skip(f"not committed yet: {', '.join(missing)}")
 
@@ -85,13 +89,26 @@ def test_the_wide_panel_covers_every_change() -> None:
 
 def test_the_wide_panel_was_committed_before_the_self_test() -> None:
     need(selftest.WIDE, selftest.SELFTEST)
-    wide = freeze.first_commit(ROOT, selftest.WIDE)
-    scored = freeze.first_commit(ROOT, selftest.SELFTEST)
-    assert wide is not None and scored is not None
-    assert wide != scored and freeze.is_ancestor(ROOT, wide, scored)
-    for change in registry():  # and no change was edited once its verdict was known
-        touched = freeze.last_commit(ROOT, path_of(change))
-        assert touched is not None and freeze.is_ancestor(ROOT, touched, scored), change.id
+    # Also: no change was edited once its effect was known.
+    assert selftest.out_of_order(ROOT, registry()) == []
+
+
+def test_both_files_were_made_from_the_code_and_data_as_they_stand() -> None:
+    """A fix in the engine after the self-test makes number 1 a result of another system."""
+    if not any((ROOT / name).is_file() for name in (selftest.WIDE, selftest.SELFTEST)):
+        pytest.skip(f"not written yet: {selftest.WIDE} and {selftest.SELFTEST}")
+    assert inputs.stale(ROOT) == []
+
+
+@pytest.mark.skipif(os.environ.get("MR_FAST") == "1", reason="make m6b repeats the 18 verdicts")
+def test_the_verdicts_are_those_of_a_fresh_run() -> None:
+    """The whole file again, compared with the committed one: a test, not a scored run."""
+    need(freeze.FROZEN, selftest.WIDE)
+    if inputs.removed_after_scoring(ROOT):
+        # The scored system can no longer be built, and its verdicts stay (the owner's decision on
+        # audit 2 finding 116). That nothing else differs is the test above.
+        return
+    assert selftest.verdicts(SETTINGS, registry()) == report()
 
 
 def test_the_self_test_reports_all_18_changes() -> None:

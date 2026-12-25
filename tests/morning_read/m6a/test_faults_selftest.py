@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from evals import freeze, pipeline, selftest
+from evals import freeze, inputs, pipeline, selftest
 from evals.faults import FIRST, Planted, registry
 from evals.panel_use import PANEL_USE
 from morning_read import stats
@@ -24,6 +24,7 @@ from .test_faults_freeze import AT, Repo
 
 REAL = load_settings({})
 FIRST_NINE = tuple(change for change in registry() if not change.after_freeze)
+NO_FILES: dict[str, str] = {}
 
 
 @pytest.fixture(scope="module")
@@ -42,7 +43,7 @@ def lam(world: pipeline.World) -> float | None:
 def test_the_wide_table_has_both_effects_of_every_change(
     world: pipeline.World, lam: float | None
 ) -> None:
-    table = selftest.wide_report(world, FIRST_NINE, lam, draws=200)
+    table = selftest.wide_report(world, FIRST_NINE, lam, made_from=NO_FILES, draws=200)
     assert WidePanel.model_validate(table.row()) == table
     assert [row.id for row in table.changes] == sorted(change.id for change in FIRST_NINE)
     for change, row in zip(FIRST_NINE, table.changes, strict=True):
@@ -51,7 +52,7 @@ def test_the_wide_table_has_both_effects_of_every_change(
         assert row.d_bad.value == pytest.approx(version.d_bad.estimate, abs=1e-6)
         assert row.d_good.value == pytest.approx(version.d_good.estimate, abs=1e-6)
         assert row.d_bad.n == len(world.ids()) and row.d_bad.label_source == "code"
-    assert selftest.wide_report(world, FIRST_NINE, lam, draws=200) == table
+    assert selftest.wide_report(world, FIRST_NINE, lam, made_from=NO_FILES, draws=200) == table
 
 
 @pytest.mark.parametrize(
@@ -180,7 +181,8 @@ class Stage(Repo):
         self.commit("nine later changes")
 
     def wide(self, world: pipeline.World, changes: tuple[Planted, ...]) -> None:
-        table = selftest.wide_report(world, changes, 0.2, draws=50)
+        made_from = inputs.hashes(self.root, inputs.WIDE_INPUTS)
+        table = selftest.wide_report(world, changes, 0.2, made_from=made_from, draws=50)
         self.write(selftest.WIDE, json.dumps(table.row()))
 
 
@@ -206,10 +208,69 @@ def test_the_run_is_refused_until_everything_is_in_order(
     stage.write("evals/faults/later/later_0.py", "# edited\n" + LATER.format(name="later-0", kind="harmful", effect="* 0.5"))  # fmt: skip
     stage.commit("a change edited after its effect was known")
     assert stage.problems == [
-        "evals/faults changed after reports/wide.json was committed: compute it again"
+        "evals/faults changed after reports/wide.json was committed: compute it again",
+        "reports/wide.json was made from other versions of evals/faults/later/later_0.py",
     ]
     stage.write("evals/score.py", "opened again\n")
     assert "evals/score.py is not as it was frozen" in stage.problems
+
+
+def test_code_that_decides_what_is_sent_makes_the_wide_panel_stale(
+    stage: Stage, world: pipeline.World
+) -> None:
+    """The reader's code is not closed by the freeze, and was not an input of the self-test."""
+    stage.write("src/morning_read/prefs/state.py", "one\n")
+    stage.commit("a reader")
+    stage.freeze()
+    stage.add_later()
+    stage.wide(world, stage.changes)
+    stage.commit("wide")
+    assert stage.problems == []
+    stage.write("src/morning_read/prefs/state.py", "two\n")
+    assert (
+        len(stage.problems) == 1
+        and "made from other versions of src/morning_read/prefs/state.py" in stage.problems[0]
+    )
+    stage.commit("the reader changes after the effects are known")
+    assert any(p.startswith("src/morning_read/prefs changed after") for p in stage.problems)
+
+
+def test_the_order_in_history_holds_for_a_second_freeze(stage: Stage) -> None:
+    """The owner overrules a closed file after the first self-test, by the documented steps."""
+
+    def order() -> list[str]:
+        return selftest.out_of_order(stage.root, stage.changes)
+
+    def step(name: str, text: str) -> None:
+        stage.write(name, text)
+        stage.commit(name)
+
+    assert order() == ["reports/wide.json is not committed"]
+    stage.freeze()
+    stage.add_later()
+    step(selftest.WIDE, "wide 1")
+    assert order() == ["reports/selftest.json is not committed"]
+    step(selftest.SELFTEST, "verdicts 1")
+    assert order() == []
+
+    step("evals/score.py", "overruled\n")
+    stage.freeze()
+    assert len(freeze.entries(stage.root)) == 2
+    for path in (stage.first / "later").glob("*.py"):
+        path.unlink()
+    for n in range(9):
+        text = LATER.format(name=f"second-{n}", kind="harmful", effect=f"* 0.{n}")
+        stage.write(f"evals/faults/later/second_{n}.py", text)
+    stage.commit("nine new changes")
+    later = [f"evals/faults/later/second_{n}.py" for n in range(9)]
+    assert freeze.not_after_freeze(stage.root, later) == []
+    assert len(order()) == 9  # the reports of the first round are older than the new changes
+    step(selftest.WIDE, "wide 2")
+    assert order() == ["reports/wide.json was not committed before reports/selftest.json"]
+    step(selftest.SELFTEST, "verdicts 2")
+    assert order() == []
+    step(selftest.WIDE, "wide 3, made after the verdicts were known")
+    assert order() == ["reports/wide.json was not committed before reports/selftest.json"]
 
 
 def test_later_changes_written_before_the_freeze_do_not_count(
@@ -256,6 +317,11 @@ def test_the_scored_run_writes_the_report_and_one_line(
     assert [c.id for c in report.changes] == sorted(c.id for c in stage.changes)
     assert sum(c.after_freeze for c in report.changes) == 9
     assert out.count("PASS  ") + out.count("MISSED  ") == 3
+    assert report.scored.input_hashes == inputs.hashes(stage.root, inputs.SELFTEST_INPUTS)
+    lam = pipeline.calibrate(world, "base")
+    assert report.scored.thresholds["code"].risk == {"0.10": lam}
+    assert inputs.stale(stage.root) == []
+    assert selftest.verdicts(stage.settings, stage.changes) == report  # what m6b repeats
     [line] = (stage.root / PANEL_USE).read_text("utf-8").splitlines()
     use = json.loads(line)
     assert (use["date"], use["policy"], use["label_source"]) == ("2026-12-29", "base", "code")
