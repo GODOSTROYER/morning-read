@@ -25,9 +25,9 @@ from typing import Any, Final, cast
 
 import numpy as np
 
-from evals import judge_quality, pipeline
+from evals import judge_quality, labels_sample, pipeline
 from evals import metrics as m
-from evals.judge_labels import Judge, full_table
+from evals.judge_labels import Judge, SyntheticRefused, full_table
 from evals.judged import (
     HUMAN_ROWS,
     JUDGE_BLANKS,
@@ -49,7 +49,7 @@ from morning_read.config import Settings, load_settings
 from morning_read.corpus import read_lock
 from morning_read.hashing import hash_text
 from morning_read.labels import grades
-from morning_read.labels.packet import PLANNED
+from morning_read.labels.packet import PLANNED, Sample, key_path, write_sample
 from morning_read.schemas import (
     Comparison,
     HumanGrade,
@@ -86,6 +86,8 @@ class Contents:
     selftest: SelfTest | None = None
     opening_example: OpeningExample | None = None
     """The job that the first page opens on, chosen by `morning_read.web.example`."""
+    sample: Sample | None = None
+    """The slots for people's grades, drawn from the judged runs. Never part of the report."""
 
 
 def contents(
@@ -96,6 +98,7 @@ def contents(
     gates_failed: Iterable[str] = (),
     selftest: SelfTest | None = None,
     opening_example: OpeningExample | None = None,
+    sample: Sample | None = None,
 ) -> Contents:
     """Rows in one fixed order. No id appears twice for a label source."""
     ordered = sorted(rows, key=lambda r: (r.id, r.label_source))
@@ -103,7 +106,7 @@ def contents(
     if twice:
         raise ValueError(f"more than one row for {twice}")
     return Contents(
-        tuple(ordered), tuple(comparisons), synthetic, tuple(gates_failed), selftest, opening_example,
+        tuple(ordered), tuple(comparisons), synthetic, tuple(gates_failed), selftest, opening_example, sample,
     )  # fmt: skip
 
 
@@ -583,6 +586,8 @@ def build(
     rows = [*others, *quality, *effects]
     main = by_code
 
+    sample = None
+
     row = None if judge is None else judge_quality.quality_row(*judge.quality)
     if judge is None or corpus_kind == "invented":
         why = INVENTED if corpus_kind == "invented" else NOT_YET
@@ -602,6 +607,9 @@ def build(
         full_effects = effect_rows(judged, main, draws)
         rows += [*full_quality, *judge_rows(judge), *judged_rows(judged, main, judge, draws)]
         rows += human_rows(judged, main, human, draws)
+        sample = labels_sample.from_runs(
+            main.old, main.new, main.found, synthetic=world.name == "invented" or judge.synthetic
+        )
         if row == "allowed":
             rows += full_effects
             if main.found.verdict:
@@ -626,6 +634,7 @@ def build(
         gates_failed=failed,
         selftest=selftest,
         opening_example=opens,
+        sample=sample,
     )
 
 
@@ -725,6 +734,18 @@ def evaluation(settings: Settings) -> Contents:
     )
 
 
+def keep_sample(settings: Settings, made: Contents) -> str:
+    """Store the draw for `mr labels export`, once, after a run that the judge has graded. The
+    draw is a function of the runs and the seed, so a later report finds the same slots."""
+    if made.sample is None:
+        return "no sample for human grades: the judge has not graded, or may not be used"
+    if made.sample.synthetic:
+        raise SyntheticRefused("slots of made-up people are never given to a rater")
+    if key_path(settings).exists() or grades.load(settings):
+        return "the sample for human grades is already in use and stays as it is"
+    return f"sample for human grades: {write_sample(settings, made.sample)}"
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     from evals import report
 
@@ -754,6 +775,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                      reason=asked.reason),
         )  # before anything is shown: whoever sees it has used the people  # fmt: skip
     report.write(settings, made)
+    print(keep_sample(settings, made))
     print(report.targets(made))
     for name in made.gates_failed:
         print(f"GATE FAILED: {name}")

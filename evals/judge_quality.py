@@ -219,6 +219,11 @@ PROMISE: Final = (
     "source, not counting closed jobs."
 )
 """What the stated risk promises, in the words of SPEC section 5."""
+ONE_DRAW: Final = (
+    "The published threshold comes from one draw of the 80, and in simulation some thresholds "
+    "have a true rate above 10%."
+)
+"""Stands beside the promise wherever it is printed, with the simulated share."""
 
 
 def suffix(coverage: float, good_kept: float) -> str:

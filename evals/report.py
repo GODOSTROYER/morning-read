@@ -19,7 +19,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Final
 
-from evals import components, judge_quality, pipeline, run
+from evals import components, judge_quality, pipeline, results, run
 from evals.judge_labels import SyntheticRefused
 from evals.panel_use import PANEL_USE
 from evals.run import NOT_YET, Contents
@@ -84,7 +84,7 @@ def _rounded(value: Any) -> Any:
 
 
 def write(settings: Settings, made: Contents, folder: Path | None = None) -> None:
-    """Both files, into `reports/` or another folder. Anything made up stays out of the
+    """Both files, into `reports/` or another folder, and `docs/RESULTS.md` made from them. Anything made up stays out of the
     repository, whichever folder is named."""
     folder = folder or settings.reports
     roots = (settings.root.resolve(), settings.reports.resolve())
@@ -94,6 +94,10 @@ def write(settings: Settings, made: Contents, folder: Path | None = None) -> Non
     text = json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False)
     write_file(folder / JSON, text + "\n")
     write_file(folder / MARKDOWN, markdown(data))
+    page = results.render(data, components.load(settings, "sim.json"))
+    if page is not None:  # before the first scored run there is nothing to call a result
+        home = settings.root / "docs" if folder == settings.reports else folder
+        write_file(home / results.RESULTS, page)
 
 
 # --------------------------------------------------------------------------------------

@@ -1,0 +1,130 @@
+"""docs/RESULTS.md: made from the report alone, and only once there is a scored run."""
+
+from __future__ import annotations
+
+import copy
+import json
+import re
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from evals import components, report, results, run
+from evals.judge_labels import SyntheticRefused
+from evals.scored import NEW
+from morning_read.labels import packet
+from scripts.check_claims import find_claims
+from tests.morning_read.m7a import _rehearsal as made
+from tests.morning_read.m7a._rehearsal import DRAWS, SETTINGS, world
+
+SIMULATION = components.load(SETTINGS, "sim.json")
+
+
+@pytest.fixture(scope="module")
+def contents() -> run.Contents:
+    return run.build(
+        world(), "evaluate", corpus_kind="public", judge=made.judge(),
+        others=components.rows(SETTINGS), draws=DRAWS,
+    )  # fmt: skip
+
+
+@pytest.fixture(scope="module")
+def data(contents: run.Contents) -> Any:
+    return json.loads(json.dumps(report.as_data(contents)))
+
+
+def page(data: Any) -> str:
+    made = results.render(data, SIMULATION)
+    assert made is not None
+    return made
+
+
+def test_the_four_numbers_come_first_then_misses_then_what_was_not_run(data: Any) -> None:
+    heads = re.findall(r"^## (.*)$", page(data), re.M)
+    assert [head[:2] for head in heads[:4]] == ["1.", "2.", "3.", "4."]
+    assert heads[4:] == ["Missed targets", "Not run or withheld"]
+
+
+def test_the_same_report_gives_the_same_bytes_as_the_written_page(
+    contents: run.Contents, data: Any, tmp_path: Path
+) -> None:
+    report.write(SETTINGS, contents, tmp_path)
+    assert (tmp_path / "RESULTS.md").read_text("utf-8") == page(data)
+
+
+@pytest.mark.parametrize(
+    ("name", "source"),
+    [("false_block", "simulation"), ("bad_share_sent", "full"), (f"d_good:{NEW}", "code")],
+)
+def test_another_number_in_the_report_changes_the_page(data: Any, name: str, source: str) -> None:
+    changed = copy.deepcopy(data)
+    [row] = [r for r in changed["metrics"] if (r["id"], r["label_source"]) == (name, source)]
+    before = results.shown(row)
+    row["value"] = 0.98765
+    assert before in page(data)
+    assert results.shown(row) in page(changed) and page(changed) != page(data)
+
+
+def test_a_missing_number_shows_its_reason(data: Any) -> None:
+    text = page(data)
+    assert "Harmful changes blocked: not run (not yet run)" in text
+    assert "human labels 0 of 240 planned" in text
+
+
+def test_the_page_makes_no_banned_claim(data: Any) -> None:
+    assert find_claims(page(data)) == []
+
+
+def test_before_the_first_scored_run_no_page_is_written(tmp_path: Path) -> None:
+    waiting = report.pending(SETTINGS)
+    assert results.render(report.as_data(waiting), SIMULATION) is None
+    report.write(SETTINGS, waiting, tmp_path)
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["report.json", "report.md"]
+
+
+def test_the_committed_page_is_the_one_the_report_gives() -> None:
+    path = SETTINGS.root / "docs" / "RESULTS.md"
+    stored = components.load(SETTINGS, "report.json")
+    if stored is None or not results.was_scored(stored):
+        assert not path.exists()
+        return
+    assert path.read_text("utf-8") == results.render(stored, SIMULATION)
+
+
+# --------------------------------------------------------------------------------------
+# The sample for people's grades
+# --------------------------------------------------------------------------------------
+
+
+def test_a_judged_run_gives_the_slots_and_a_made_up_one_never_stores_them(
+    contents: run.Contents, tmp_path: Path
+) -> None:
+    settings = replace(SETTINGS, root=tmp_path)
+    assert contents.sample is not None and contents.sample.synthetic
+    assert {slot.sample for slot in contents.sample.slots} == {"H1", "H2"}
+    with pytest.raises(SyntheticRefused):
+        run.keep_sample(settings, contents)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_sample_is_stored_once_and_not_after_a_packet_exists(
+    contents: run.Contents, tmp_path: Path
+) -> None:
+    assert contents.sample is not None
+    settings = replace(SETTINGS, root=tmp_path)
+    real = replace(contents, sample=contents.sample.model_copy(update={"synthetic": False}))
+    assert "sample.json" in run.keep_sample(settings, real)
+    path = packet.sample_path(settings)
+    first = path.read_bytes()
+    packet.key_path(settings).parent.mkdir(parents=True)
+    packet.key_path(settings).write_text("{}", "utf-8")
+    assert "already in use" in run.keep_sample(settings, real)
+    assert path.read_bytes() == first
+
+
+def test_without_a_judge_there_is_no_sample(tmp_path: Path) -> None:
+    waiting = run.build(world(), "evaluate", corpus_kind="public", draws=DRAWS)
+    assert waiting.sample is None
+    assert "no sample" in run.keep_sample(replace(SETTINGS, root=tmp_path), waiting)
