@@ -220,6 +220,31 @@ def test_secondary_policies_are_judged_together_and_have_no_true_effect() -> Non
     )
 
 
+def test_threshold_promise_is_measured_on_many_new_people() -> None:
+    """The threshold is the panel's own; its true rate is on 20,000 people it has not seen."""
+    lam, rate = sim.threshold_rate(S, 3)
+    rng = np.random.default_rng((S.seed, 16, 3))
+    employers = sim.draw_employers(S, rng)
+    calibration = sim.draw_jobs(S, employers, sim.draw_people(80, rng), rng, False)
+    assert lam == sim.choose(S, calibration) > 0
+    other = np.random.default_rng(99)
+    fresh = sim.draw_jobs(S, employers, sim.draw_people(20_000, other), other, False)
+    again = ((fresh.risk <= lam) & (fresh.bad | fresh.unsure)).any(axis=2).mean()
+    # Two independent measures, people as units: at most sqrt(0.25 / 20,000) each.
+    assert abs(rate - again) < 5 * math.sqrt(2 * 0.25 / 20_000)
+
+
+def test_threshold_promise_summary_by_hand() -> None:
+    found = sim.promise_summary(
+        S, [(0.1, 0.08), (0.2, 0.10), (0.3, 0.11), (0.4, 0.14), (-1.0, 0.0)]
+    )
+    assert (found["thresholds"], found["above_alpha"]) == (5, 2)
+    assert found["share_above_alpha"] == pytest.approx(0.4)
+    assert found["mean_rate"] == pytest.approx(0.43 / 5)
+    assert found["median_excess_when_above"] == pytest.approx(0.025)
+    assert found["largest_excess"] == pytest.approx(0.04)
+
+
 # --- The same on every machine ---
 
 
@@ -343,6 +368,13 @@ def test_report_was_made_by_the_current_code(report: dict[str, Any]) -> None:
 def test_published_facts_beside_the_gates(report: dict[str, Any]) -> None:
     found = report["assumptions"]
     assert set(found["extra_cases"]) == {case.key for case in sim.extra_cases(S, RULE)}
+    promise = found["threshold_promise"]
+    assert promise["thresholds"] == S.panels
+    assert promise["share_above_alpha"] == promise["above_alpha"] / promise["thresholds"]
+    assert (
+        found["empty_mornings_false_ship"]["ship"]
+        == (found["extra_cases"][sim.extra_cases(S, RULE)[-1].key]["shares"]["ship"])
+    )
     text = " ".join(found["stated_limits"])
     for words in ("assume correct grades", "three empty mornings", "employers vary", "harm found"):
         assert words in text

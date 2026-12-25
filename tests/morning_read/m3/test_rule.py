@@ -81,8 +81,8 @@ def test_intervals_and_secondary_rule() -> None:
     for effect in ("d_bad", "d_good"):
         assert rule["intervals"][effect] == "wider_of_people_and_people_by_company"
     secondary = rule["secondary"]
-    assert "**harm** = twice the smallest one-sided p" in SECONDARY
-    assert secondary["harm"]["multiplier"] == 2
+    assert "**harm** = three times the smallest one-sided p" in SECONDARY
+    assert secondary["harm"]["multiplier"] == 3
     assert secondary["level"] == _number(r"Apply Holm at ([\d.]+)", SECONDARY)
     assert "Harm wins over within" in SECONDARY and secondary["precedence"] == ["harm", "within"]
     for label in secondary["labels"].values():

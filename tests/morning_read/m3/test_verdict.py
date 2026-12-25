@@ -279,16 +279,24 @@ def test_secondary_labels() -> None:
 
 def test_secondary_p_values() -> None:
     harm, within = stats.secondary_p_values(RULE, replace(CALM, d_bad=effect(0.1, 0.05)))
-    # Two standard errors above zero, doubled; three below +0.25. The draws are exact normal
+    # Two standard errors above zero, times three; three below +0.25. The draws are exact normal
     # quantiles, so the only error is the step of the grid, 1 in 10,000, at each count.
-    assert harm == pytest.approx(2 * (1 - NormalDist().cdf(2)), abs=2 * 2e-4)
+    assert harm == pytest.approx(3 * (1 - NormalDist().cdf(2)), abs=3 * 2e-4)
     assert within == pytest.approx(1 - NormalDist().cdf(3), abs=2e-4)
     streaks = stats.secondary_p_values(RULE, replace(CALM, d_empty3=effect(0.04, 0.001)))
     assert streaks[0] > 0.5  # below the 0.05 change, B4 cannot count as harm
 
 
+def test_the_smallest_of_three_p_values_is_paid_for_three_times() -> None:
+    draws = np.concatenate([np.full(20, -1.0), np.full(980, 1.0)])  # 2% at or below zero
+    harm, _ = stats.secondary_p_values(RULE, replace(CALM, d_bad=Effect(1.0, draws, "x")))
+    assert harm == pytest.approx(3 * stats.p_above(Effect(1.0, draws, "x"), 0.0))
+    assert harm == pytest.approx(0.06, abs=0.005)
+    assert labels(a=secondary(replace(CALM, d_bad=Effect(1.0, draws, "x")))) != {"a": "harm found"}
+
+
 def test_secondary_holm_depends_on_the_family() -> None:
-    weak = secondary(replace(CALM, d_bad=effect(0.115, 0.05)))  # adjusted p about 0.02 alone
+    weak = secondary(replace(CALM, d_bad=effect(0.115, 0.05)))  # adjusted p about 0.03 alone
     assert labels(a=weak) == {"a": "harm found"}
     others = {"b": secondary(replace(CALM, d_bad=effect(0.05, 0.05))),
               "c": secondary(replace(CALM, d_bad=effect(0.05, 0.05)))}  # fmt: skip
