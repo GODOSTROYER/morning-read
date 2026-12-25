@@ -17,6 +17,8 @@ check_license = importlib.util.module_from_spec(_spec)
 sys.modules["check_license"] = check_license
 _spec.loader.exec_module(check_license)
 
+REPORT = "reports/report.json"
+READERS = "data/frozen/reader_fields.jsonl"
 HASH = "sha256:" + "0123456789abcdef" * 4
 OTHER = "sha256:" + "fedcba9876543210" * 4
 FIELDS = "data/frozen/fields.jsonl"
@@ -102,9 +104,106 @@ BREACHES: dict[str, tuple[dict[str, str], str]] = {
         "quote text",
     ),
     "span text in reader fields": (
-        {"data/frozen/reader_fields.jsonl": lines({"content_hash": HASH, "span": "in Pune"})},
+        {READERS: lines({"content_hash": HASH, "span": "in Pune"})},
         "span text",
     ),
+    "ten spans under an opening id": (
+        {
+            REPORT: json.dumps(
+                [
+                    {"opening_id": "ashby:acme:1", "span": span(n, words=25)["span"]}
+                    for n in range(10)
+                ]
+            )
+        },
+        "no content_hash",
+    ),
+    "a list of spans": (
+        {REPORT: json.dumps({"content_hash": HASH, "spans": ["w " * 60] * 10})},
+        "60 words, limit 25",
+    ),
+    "a list of quotes": (
+        {REPORT: json.dumps({"content_hash": HASH, "quotes": [f"in {n}" for n in range(7)]})},
+        "13 distinct spans",
+    ),
+    "spans by field name": (
+        {REPORT: json.dumps({"content_hash": HASH, "spans": {"pay": "w " * 30}})},
+        "30 words, limit 25",
+    ),
+    "posting text in a report": (
+        {REPORT: json.dumps({"content_hash": HASH, "posting_text": "w " * 3000})},
+        "3000 words",
+    ),
+    "posting text in the evals folder": (
+        {"evals/x.jsonl": lines({"posting_text": "We are hiring."})},
+        "no content_hash",
+    ),
+    "text in a report": (
+        {REPORT: json.dumps({"content_hash": HASH, "text": "w " * 30})},
+        "30 words, limit 25",
+    ),
+    "text in reader fields": (
+        {READERS: lines({"content_hash": HASH, "text": "in Pune"})},
+        "text text in a file",
+    ),
+    "a report quote marked as invented": (
+        {REPORT: json.dumps({"synthetic": True, "rows": [span(1, words=26)]})},
+        "26 words, limit 25",
+    ),
+    "a fixture quote marked as invented": (
+        {JUDGE: lines({**FIXTURE, "synthetic": True, "response": {"quote": "in Pune"}})},
+        "quote text",
+    ),
+    "a reader field marked as invented": (
+        {READERS: lines({"content_hash": HASH, "synthetic": True, "span": "in Pune"})},
+        "span text",
+    ),
+    "a placeholder hash in a report": (
+        {REPORT: json.dumps(span(1, words=26, content_hash="sha256:" + "0" * 64))},
+        "26 words, limit 25",
+    ),
+    "quotes on the report page": (
+        {"reports/report.md": "".join(f'- "{span(n, words=20)["span"]}"\n' for n in range(20, 30))},
+        "20 quoted words",
+    ),
+    "curly quotes in the results": (
+        {"docs/RESULTS.md": "It says \u201cyou will own the ledger from end to end\u201d here.\n"},
+        "9 quoted words",
+    ),
+    "a block quote on the report page": (
+        {"reports/report.md": "Text\n\n> you will own the ledger from\n> end to end\n"},
+        "9 quoted words",
+    ),
+    "a quoted posting on a web page": (
+        {
+            "reports/report.html": '<p class="a b c d e f g">x <q>you will own the ledger too</q></p>'
+        },
+        "6 quoted words",
+    ),
+    "quote in a reference fixture": (
+        {
+            "fixtures/reference_read/0.jsonl": lines(
+                {**FIXTURE, "response": {"fields": [{"quote": "in Pune"}]}}
+            )
+        },
+        "quote text",
+    ),
+    "quote in an adjudication fixture": (
+        {
+            "fixtures/adjudicate/0.jsonl": lines(
+                {**FIXTURE, "response": {"fields": [{"quote": "in Pune"}]}}
+            )
+        },
+        "quote text",
+    ),
+    "long string in fields": ({FIELDS: lines({"value": "x" * 401})}, "401 characters"),
+    "database": ({"data/build/morning.sqlite": "x"}, "data/build/"),
+    "cache": ({"data/cache/x.json": "{}"}, "data/cache/"),
+    "unrelated bench": ({"bench/run.py": "x = 1\n"}, "bench/"),
+    "unrelated project file": ({"pyproject.elip-match.toml": "x = 1\n"}, "elip-match.toml"),
+    "unrelated test": ({"tests/test_x.py": "x = 1\n"}, "tests/test_x.py"),
+    "JTH column in capitals": ({"data/x.csv": f"id,{STAGE.upper()}\n"}, STAGE),
+    "JTH column in title case": ({"data/x.csv": f"id,{END.title()}\n"}, END),
     "raw file": ({"data/raw/2026-12-26/x.json": "{}"}, "data/raw/"),
     "licensed file": ({"data/licensed/jth.csv": "a"}, "data/licensed/"),
     "pack": ({"work/packs/judge-0001.json": "{}"}, "work/"),
@@ -192,6 +291,100 @@ def test_invented_postings_are_exempt_from_the_quote_rules(
     )
     code, out = run(repo, capsys)
     assert code == 0, out
+
+
+def passes(root: Path, capsys: pytest.CaptureFixture[str], files: dict[str, str]) -> None:
+    commit(root, files)
+    code, out = run(root, capsys)
+    assert code == 0, out
+
+
+def test_spans_repeated_in_a_report_without_offsets_count_once(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rows = [span(n, words=16) for n in range(6)]  # 96 words
+    short = [{"content_hash": HASH, "span": row["span"]} for row in rows]
+    table = "| field | quote |\n|---|---|\n"
+    page = table + "".join(f'| pay | "{row["span"]}" |\n' for row in rows)
+    passes(
+        repo,
+        capsys,
+        {FIELDS: lines(*rows), REPORT: json.dumps({"traces": short}), "reports/report.md": page},
+    )
+
+
+def test_a_span_removed_from_the_fields_may_not_stay_on_a_page(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    page = {"reports/report.md": f'"{span(1, words=9)["span"]}"\n'}
+    passes(repo, capsys, {FIELDS: lines(span(1, words=9)), **page})
+    commit(repo, {FIELDS: lines(span(2))})
+    code, out = run(repo, capsys)
+    assert code == 1 and "[files] reports/report.md" in out
+
+
+def test_words_of_invented_people_may_be_quoted(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    said = "I am back in Jaipur for now, said Asha Rao, and I want hybrid work"
+    turn = {"turn": 1, "speaker": "person", "text": said}
+    passes(
+        repo,
+        capsys,
+        {
+            "data/frozen/people.jsonl": lines({"turns": [turn], "synthetic": True}),
+            "evals/messages.jsonl": lines({"text": "Nothing below 40 lakh from now on, please"}),
+            "fixtures/write_person/0.jsonl": lines({"response": {"turns": [turn]}}),
+            REPORT: json.dumps(
+                {
+                    "turns": [turn],
+                    "events": [{"source_quote": "back in Jaipur for  now, said [name], and I"}],
+                    "message": {"text": "Nothing below 40 lakh from now on, please"},
+                }
+            ),
+            "reports/report.md": "> I am back in Jaipur for now\n",
+        },
+    )
+
+
+def test_a_quote_that_nobody_invented_said_is_found(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    commit(repo, {REPORT: json.dumps({"source_quote": "[name] will own the ledger"})})
+    code, out = run(repo, capsys)
+    assert code == 1 and "no content_hash" in out
+
+
+def test_a_reader_field_must_have_the_shape_of_its_record(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    example = REPO / "tests/morning_read/m1/examples/ReaderField.valid.json"
+    row = json.loads(example.read_text())
+    passes(repo, capsys, {READERS: lines(row)})
+    commit(repo, {READERS: lines({**row, "note": "secretword"})})
+    code, out = run(repo, capsys)
+    assert code == 1 and "row 1 is not a reader field" in out and "secretword" not in out
+
+
+def test_a_breach_on_another_branch_is_found(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(repo, "checkout", "-q", "-b", "side")
+    commit(repo, {"data/raw/x.json": "{}"})
+    git(repo, "checkout", "-q", "-")
+    code, out = run(repo, capsys)
+    assert code == 1 and "history" in out and "data/raw/" in out
+
+
+def test_a_shallow_clone_is_reported(
+    repo: Path, tmp_path_factory: pytest.TempPathFactory, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert "shallow" not in run(repo, capsys)[1]
+    commit(repo, {"README.md": "Later.\n"})
+    copy = tmp_path_factory.mktemp("clone") / "copy"
+    git(repo, "clone", "-q", "--depth", "1", f"file://{repo}", str(copy))
+    code, out = run(copy, capsys)
+    assert code == 0 and "shallow clone: only 1 commits" in out
 
 
 def test_the_places_that_may_name_denied_things_pass(

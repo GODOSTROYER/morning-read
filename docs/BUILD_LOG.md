@@ -90,8 +90,14 @@ order they happened. Each milestone writes under its own heading. Entries are da
   module.
 - **2026-12-25. Licence check in history.** Limits per posting are applied to each commit, not
   summed over revisions, since a corrected span would otherwise fail for ever. A `content_hash`
-  of one repeated digit is a placeholder in an example and counts as invented. A shallow clone
-  is reported, because its older history cannot be read.
+  of one repeated digit is a placeholder in an example and counts as invented, except in
+  `data/frozen/`, `fixtures/` and `reports/`. A shallow clone is reported, because its older
+  history cannot be read.
+- **2026-12-25. Quotes need a source.** In those three folders a `span`, `quote`, `text` or
+  `posting_text`, or a list of them, needs a `content_hash` on it or around it, or must be found
+  in an invented person's texts. On a page under `reports/` and in `docs/RESULTS.md`, a quoted
+  run of six or more words (quotation marks, `q` or a block quote) must be a span of
+  `fields.jsonl` or invented. The check cannot see unmarked posting text on a page.
 - **2026-12-25. The socket block had a hole, now closed.** Loopback stays open for local servers,
   and this session's proxy listens on loopback, so one test run of `mr preflight` sent its four
   requests through the proxy, which refused them. `conftest.py` now removes proxy settings.

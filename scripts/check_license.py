@@ -4,12 +4,18 @@ Looks at every tracked file as it is on disk, and at every version of every file
 Limits per posting are counted across all files together, once for the files on disk and once
 for each commit. Messages name the file and the rule and never repeat the text.
 
+In `data/frozen/`, `fixtures/` and `reports/` every quoted text must either belong to a posting,
+named by a `content_hash` on it or around it, or be the words of an invented person. A
+`synthetic` mark is not believed there: a posting is invented only if `openings.jsonl` or
+`planted.jsonl` says so.
+
 Exit codes: 0 clean, 1 breach found, 2 could not check.
 """
 
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import re
 import subprocess
@@ -18,9 +24,12 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from itertools import pairwise
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
+
+from pydantic import ValidationError
 
 from morning_read.model_client import hash_text
+from morning_read.schemas import FieldName, ReaderField
 from morning_read.text import span_problem
 
 MAX_SPANS = 6
@@ -39,7 +48,8 @@ PRIVATE_PATHS = (
 )
 SECRET_FILE = re.compile(r"(^|/)\.env(\.(?!example$)[^/]*)?$")
 # Unrelated code and notes that share the owner's folder (docs/MILESTONES.md section 1).
-DENIED_PATHS = ("elip_match", "docs/literature", "docs/reviews")
+DENIED_PATHS = ("elip_match", "elip-match.toml", "docs/literature", "docs/reviews")
+DENIED_FILE = re.compile(r"^bench/|^tests/test_[^/]*\.py$")
 DENIED_STRINGS = ("djinni",)
 MAY_NAME_DENIED = (
     ".gitignore",
@@ -55,8 +65,20 @@ POSTING_FIXTURES = re.compile(r"^fixtures/(read_posting|reference_read|adjudicat
 READER_FIELDS = "data/frozen/reader_fields.jsonl"
 SHORT_STRINGS_ONLY = ("data/frozen/openings.jsonl", "data/frozen/fields.jsonl")
 DATA_FOLDERS = ("data/", "fixtures/", "evals/", "reports/")
-QUOTE_KEYS = ("span", "quote", "source_quote")
-HAS_QUOTE = re.compile(r'"(?:span|quote|source_quote)"\s*:\s*"')
+# Here a quote needs a content hash or an invented speaker.
+STRICT_FOLDERS = ("data/frozen/", "fixtures/", "reports/")
+QUOTE_KEYS = ("span", "spans", "quote", "quotes", "source_quote", "source_quotes")
+HAS_QUOTE = re.compile(r'"(?:span|quote|source_quote)s?"\s*:')
+PERSON_KEYS = ("source_quote", "source_quotes", "text")
+FIELD_NAMES = frozenset(get_args(FieldName))
+# Everything in these is made up: conversations, messages, test sentences and planted pairs.
+INVENTED_TEXT = re.compile(
+    r"^(data/frozen/people\.jsonl|evals/(messages|sentences|planted)\.jsonl)$"
+)
+WRITER_FIXTURES = re.compile(r"^fixtures/write_\w+/")
+PAGES = re.compile(r"^(reports/.*\.(md|html|txt)|docs/RESULTS\.md)$")
+MIN_RUN = 6
+"""Quoted runs shorter than this on a page are not looked up."""
 # A hash of one repeated digit is a placeholder in an example, never a real posting.
 PLACEHOLDER = re.compile(r"^sha256:([0-9a-f])\1{63}$")
 
@@ -77,6 +99,47 @@ class Findings:
     spans: list[Span] = field(default_factory=list)
 
 
+@dataclass
+class Known:
+    """What the repository says about texts, needed to judge any one file."""
+
+    invented: set[str] = field(default_factory=set)
+    """Content hashes of invented postings."""
+    said: set[str] = field(default_factory=set)
+    """Texts of invented people and postings."""
+    spans: set[str] = field(default_factory=set)
+    """Span texts in fields.jsonl."""
+
+    def learn(self, path: str, text: str) -> None:
+        self.invented |= invented_hashes(path, text)
+        is_fields = path == "data/frozen/fields.jsonl"
+        if is_fields or INVENTED_TEXT.match(path) or WRITER_FIXTURES.match(path):
+            try:
+                rows = parse(path, text)
+            except ValueError:
+                return
+            if is_fields:
+                found = (row.get("span") for row in rows if isinstance(row, dict))
+                self.spans |= {plain(span) for span in found if isinstance(span, str)}
+            else:
+                self.said |= {plain(s) for row in rows for s in strings(row) if " " in s}
+
+    def is_invented(self, quote: str) -> bool:
+        """Whether an invented text holds this quote. Redaction tokens may stand for anything."""
+        parts = [part for part in (p.strip() for p in TOKEN.split(plain(quote))) if part]
+        return bool(parts) and any(all(part in text for part in parts) for text in self.said)
+
+    def is_span(self, quote: str) -> bool:
+        return any(plain(quote) in span for span in self.spans)
+
+
+TOKEN = re.compile(r"\[(?:name|pronoun|college)\]")
+
+
+def plain(text: str) -> str:
+    return " ".join(text.split())
+
+
 # --------------------------------------------------------------------------------------
 # One file
 # --------------------------------------------------------------------------------------
@@ -91,6 +154,8 @@ def path_problems(path: str) -> Iterator[str]:
     for part in DENIED_PATHS:
         if part in path:
             yield f"denied path {part}"
+    if DENIED_FILE.search(path):
+        yield f"denied path {path}"
 
 
 def string_problems(path: str, text: str) -> Iterator[str]:
@@ -103,7 +168,7 @@ def string_problems(path: str, text: str) -> Iterator[str]:
                 yield f"denied string {word}"
     if not MAY_NAME_JTH.match(path):
         for column in JTH_COLUMNS:
-            if column in text:
+            if column in text.lower():
                 yield f"JTH column name {column}"
 
 
@@ -160,13 +225,54 @@ def invented_hashes(path: str, text: str) -> set[str]:
     return found
 
 
-def inspect(path: str, text: str, invented: set[str]) -> Findings:
+def quoted(record: dict[str, Any], keys: Iterable[str]) -> Iterator[tuple[str, str]]:
+    """Texts quoted directly in a record: a string, a list of them, or one per field name."""
+    for key in keys:
+        value = record.get(key)
+        if isinstance(value, dict) and value.keys() <= FIELD_NAMES:
+            value = list(value.values())
+        for text in value if isinstance(value, list) else [value]:
+            if isinstance(text, str) and text.strip():
+                yield key, text
+
+
+def page_problems(path: str, text: str, known: Known) -> Iterator[str]:
+    """Quoted runs on a page that are neither a published span nor invented."""
+    if path.endswith(".html"):
+        text = re.sub(r"<(?:q|blockquote)\b[^>]*>", "\u201c", text)
+        text = re.sub(r"</(?:q|blockquote)>", "\u201d", text)
+        text = html.unescape(re.sub(r"<[^>]*>", " ", text))
+    text = text.replace("\\|", "|").replace("*", "")
+    runs = re.findall(r"\u201c([^\u201d]*)\u201d", text)
+    runs += re.findall(r'"([^"\n]+)"', text)
+    for block in re.findall(r"(?:^[ \t]*>.*\n?)+", text, re.M):
+        runs.append(re.sub(r"^[ \t]*>", "", block, flags=re.M))
+    for run in runs:
+        words = len(run.split())
+        run = run.strip(' .\u2026"\u201c\u201d\n')
+        if words >= MIN_RUN and not known.is_span(run) and not known.is_invented(run):
+            yield f"{words} quoted words that are not a span of fields.jsonl or invented"
+
+
+def reader_field_problems(text: str) -> Iterator[str]:
+    """Rows that are not a `ReaderField`. Not asked of history, where the shape may differ."""
+    for n, line in enumerate(filter(str.strip, text.split("\n")), start=1):
+        try:
+            ReaderField.model_validate_json(line)
+        except ValidationError as error:
+            kinds = ", ".join(sorted({entry["type"] for entry in error.errors()}))
+            yield f"row {n} is not a reader field ({kinds})"
+
+
+def inspect(path: str, text: str, known: Known) -> Findings:
     findings = Findings(list(string_problems(path, text)))
+    if PAGES.match(path):
+        findings.problems += page_problems(path, text, known)
     if not path.endswith((".json", ".jsonl")):
         return findings
     no_quotes = path == READER_FIELDS or bool(POSTING_FIXTURES.match(path))
     no_long_strings = path in SHORT_STRINGS_ONLY or bool(POSTING_FIXTURES.match(path))
-    in_data = path.startswith(DATA_FOLDERS)
+    in_data, strict = path.startswith(DATA_FOLDERS), path.startswith(STRICT_FOLDERS)
     if not (in_data or HAS_QUOTE.search(text)):
         return findings
     try:
@@ -179,28 +285,34 @@ def inspect(path: str, text: str, invented: set[str]) -> Findings:
         longest = max((len(s) for row in rows for s in strings(row)), default=0)
         if longest > MAX_STRING:
             findings.problems.append(f"a string of {longest} characters, limit {MAX_STRING}")
-    if not HAS_QUOTE.search(text):
-        return findings
+    if WRITER_FIXTURES.match(path):
+        return findings  # its writers saw no posting
+    keys = [*QUOTE_KEYS, *(["posting_text"] if in_data else []), *(["text"] if strict else [])]
     for record, content_hash, synthetic in walk(rows):
-        if synthetic or content_hash in invented or PLACEHOLDER.match(content_hash or ""):
+        if content_hash in known.invented:
             continue
-        for key in QUOTE_KEYS:
-            quote = record.get(key)
-            if not isinstance(quote, str) or not quote:
+        if not strict and (synthetic or PLACEHOLDER.match(content_hash or "")):
+            continue
+        for key, quote in quoted(record, keys):
+            if key == "posting_text" and hash_text(quote) in known.invented:
+                continue
+            if key in PERSON_KEYS and strict and known.is_invented(quote):
                 continue
             if no_quotes:
                 findings.problems.append(f"{key} text in a file that may hold only offsets")
-            if key == "source_quote" and content_hash is None:
-                continue  # an invented person's words, not a posting's
+            if content_hash is None:
+                if key == "posting_text" or (strict and not known.is_invented(quote)):
+                    findings.problems.append(f"a {key} with no content_hash and no known source")
+                if key.startswith("source_quote"):
+                    continue  # an invented person's words, not a posting's
             problem = span_problem(quote)
             if problem:
                 findings.problems.append(f"a {key} of {problem}")
             if content_hash is not None:
                 start, end = record.get("start"), record.get("end")
                 located = isinstance(start, int) and isinstance(end, int)
-                findings.spans.append(
-                    Span(content_hash, *((start, end) if located else (None, None)), quote)
-                )
+                place = (start, end) if located else (None, None)
+                findings.spans.append(Span(content_hash, *place, plain(quote)))
     return findings
 
 
@@ -218,13 +330,14 @@ def total_problems(files: Iterable[tuple[str, Findings]]) -> Iterator[tuple[str,
     for content_hash, spans in sorted(by_posting.items()):
         where = ", ".join(sorted(set().union(*spans.values())))
         name = content_hash[:19]
-        if len(spans) > MAX_SPANS:
-            yield where, f"{len(spans)} distinct spans, limit {MAX_SPANS}, for {name}"
-        words = sum(len(span.text.split()) for span in spans)
+        texts = {span.text for span in spans}  # a repeat may come without its offsets
+        if len(texts) > MAX_SPANS:
+            yield where, f"{len(texts)} distinct spans, limit {MAX_SPANS}, for {name}"
+        words = sum(len(text.split()) for text in texts)
         if words > MAX_WORDS:
             yield where, f"{words} span words, limit {MAX_WORDS}, for {name}"
         placed = sorted(
-            (s.start, s.end) for s in spans if s.start is not None and s.end is not None
+            {(s.start, s.end) for s in spans if s.start is not None and s.end is not None}
         )
         if any(later[0] < earlier[1] for earlier, later in pairwise(placed)):
             yield where, f"overlapping spans for {name}"
@@ -291,30 +404,34 @@ def check(root: Path) -> tuple[list[str], list[str]]:
             paths_of.setdefault(blob, set()).add(path)
     texts = dict(read_blobs(root, sorted(paths_of)))
 
-    invented: set[str] = set()
+    # History is judged by all that was ever known, the files by what they say now.
+    known, ever = Known(), Known()
     for name, text in current.items():
-        invented |= invented_hashes(name, text)
+        known.learn(name, text)
+        ever.learn(name, text)
     for blob, text in texts.items():
         for path in paths_of[blob]:
-            invented |= invented_hashes(path, text)
+            ever.learn(path, text)
 
     breaches: dict[tuple[str, str], str] = {}
 
     def add(where: str, path: str, problem: str) -> None:
         breaches.setdefault((path, problem), where)
 
-    now = {name: inspect(name, text, invented) for name, text in current.items()}
+    now = {name: inspect(name, text, known) for name, text in current.items()}
     for name in sorted(set(names) - {""}):
         for problem in path_problems(name):
             add("files", name, problem)
     for name, findings in now.items():
         for problem in findings.problems:
             add("files", name, problem)
+    for problem in reader_field_problems(current.get(READER_FIELDS, "")):
+        add("files", READER_FIELDS, problem)
     for path, problem in total_problems(now.items()):
         add("files", path, problem)
 
     past = {
-        (path, blob): inspect(path, texts[blob], invented)
+        (path, blob): inspect(path, texts[blob], ever)
         for blob in sorted(paths_of)
         for path in sorted(paths_of[blob])
     }
