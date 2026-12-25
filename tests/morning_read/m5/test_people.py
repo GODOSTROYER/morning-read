@@ -58,6 +58,23 @@ def test_every_split_has_the_same_mix_of_family_and_band() -> None:
         assert count == share[split] * TABLES["role_family"][family] / 4
 
 
+def test_the_log_states_what_the_cards_hold() -> None:
+    """The figures in the build log's M5 section are counted here, not typed from elsewhere."""
+    log = " ".join((ROOT / "docs/BUILD_LOG.md").read_text("utf-8").split())
+    everyone = [*CARDS, *WIDE]
+    remote_only = [card for card in everyone if list(card.work_modes_ok) == ["remote"]]
+    assert not any(card.relocation for card in remote_only)
+    assert f"none of the {len(remote_only)} remote-only people relocates" in log
+    mean = {
+        split: sum(len(c.excluded_companies) for c in CARDS if c.split == split) / size
+        for split, size in (("dev", 40), ("calibrate", 80), ("evaluate", 120))
+    }
+    assert (
+        f"calibration people exclude {mean['calibrate']:.2f} companies on average, evaluation "
+        f"people {mean['evaluate']:.2f} and dev people {mean['dev']:.2f}"
+    ) in log
+
+
 def test_the_same_seed_gives_the_same_bytes() -> None:
     first = [make_people.to_jsonl(p) for p in make_people.make_cards(SEED, TABLES, COMPANIES)]
     again = [make_people.to_jsonl(p) for p in make_people.make_cards(SEED, TABLES, COMPANIES)]
@@ -531,10 +548,22 @@ FIXED_FIRST = [
 ]
 
 
-def test_people_and_rules_entered_history_before_any_result() -> None:
+def wait_for(report: str) -> None:
+    if first_commit(report) is None:
+        pytest.skip(f"{report} is not committed yet")
+
+
+@pytest.mark.parametrize("report", ["reports/selftest.json", "reports/report.json"])
+def test_people_and_rules_entered_history_before_any_result(report: str) -> None:
     if git("rev-parse", "--is-shallow-repository") == "true":
         pytest.fail("this test reads git history: clone with full depth")
-    assert order_problems(FIXED_FIRST, ["reports/selftest.json", "reports/report.json"]) == []
+    wait_for(report)
+    assert order_problems(FIXED_FIRST, [report]) == []
+
+
+def test_wide_panel_results_entered_history_before_the_self_test() -> None:
+    wait_for("reports/selftest.json")
+    assert order_problems(["reports/wide.json"], ["reports/selftest.json"]) == []
 
 
 def test_tables_entered_history_before_the_cards() -> None:

@@ -137,15 +137,20 @@ _PRONOUN_RUN: Final = re.compile(
 )
 
 
+_TOKEN: Final = r"(?-i:\[(?:college|name|pronoun)\])"
+
+
 def redact(text: str, display_name: str, colleges: Iterable[str]) -> str:
     """Replace the person's name, any third-person pronoun and any listed college.
 
     Swapping one name, pronoun set or college for another gives byte-identical output. Every
     form of a pronoun becomes the same token, because "her" is both "him" and "his".
-    `colleges` is the committed list of invented colleges.
+    `colleges` is the committed list of invented colleges. Each also goes by its first word alone.
     """
     text = unicodedata.normalize("NFC", text)
-    text = _replace(text, colleges, "[college]")
+    colleges = list(colleges)
+    short = [college.split()[0] for college in colleges if college.strip()]
+    text = _replace(text, [*colleges, *short], "[college]")
     name = unicodedata.normalize("NFC", display_name)
     text = _replace(text, [name], "[name]")
     text = _replace(text, [part for part in name.split() if len(part) > 1], "[name]")
@@ -154,7 +159,10 @@ def redact(text: str, display_name: str, colleges: Iterable[str]) -> str:
 
 
 def _replace(text: str, phrases: Iterable[str], token: str) -> str:
-    """Replace whole phrases, longest first, whatever their case or spacing."""
+    """Replace whole phrases, longest first, whatever their case or spacing.
+
+    Inside an email address, where names run together, a part of a word is enough.
+    """
     patterns = [
         r"\s+".join(re.escape(word) for word in phrase.split())
         for phrase in sorted(set(phrases), key=lambda phrase: (-len(phrase), phrase))
@@ -162,8 +170,17 @@ def _replace(text: str, phrases: Iterable[str], token: str) -> str:
     ]
     if not patterns:
         return text
-    # A phrase never matches inside a token that is already there, so repeating changes nothing.
-    return re.sub(rf"(?<![\w\[])(?:{'|'.join(patterns)})(?!\w)", token, text, flags=re.I)
+    known = "|".join(patterns)
+
+    def put(found: re.Match[str]) -> str:
+        return found[1] or token
+
+    def address(found: re.Match[str]) -> str:
+        return re.sub(rf"({_TOKEN})|(?:{known})", put, found[0], flags=re.I)
+
+    # A token that is already there is stepped over whole, so repeating changes nothing.
+    text = re.sub(rf"({_TOKEN})|(?<!\w)(?:{known})(?!\w)", put, text, flags=re.I)
+    return re.sub(r"(?<!\S)[^\s@]+@[^\s@]+", address, text)
 
 
 def load_colleges(path: Path) -> tuple[str, ...]:
@@ -175,6 +192,12 @@ def person_text(turns: Sequence[Turn], display_name: str, colleges: Iterable[str
     """A conversation as every reader sees it: redacted, one numbered line per turn."""
     lines = (f"{turn.turn}. {turn.speaker}: {' '.join(turn.text.split())}" for turn in turns)
     return canonical_text(redact("\n".join(lines), display_name, colleges))
+
+
+def person_turn(text: str, turn: int) -> tuple[int, int] | None:
+    """Where the words of one turn stand in a `person_text`, if the person said it."""
+    found = re.search(rf"^{turn}\. person: (.*)$", text, re.M)
+    return found.span(1) if found else None
 
 
 # --------------------------------------------------------------------------------------

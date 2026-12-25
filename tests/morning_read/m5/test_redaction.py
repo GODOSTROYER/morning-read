@@ -6,7 +6,7 @@ from evals.card_prefs import load_cards
 from morning_read.config import load_settings
 from morning_read.model_client import read_jsonl
 from morning_read.schemas import Person, Turn
-from morning_read.text import load_colleges, person_text
+from morning_read.text import load_colleges, person_text, redact
 
 SETTINGS = load_settings()
 COLLEGES = load_colleges(SETTINGS.data / "colleges.yaml")
@@ -107,3 +107,36 @@ def test_first_name_or_surname_alone_is_removed() -> None:
     for said in (first, last, last.upper(), f"{last}'s"):
         text = person_text([Turn(turn=1, speaker="agent", text=f"Hi {said}!")], NAMES[0], COLLEGES)
         assert last.lower() not in text.lower() and first.lower() not in text.lower()
+
+
+def test_a_shortened_college_name_is_removed() -> None:
+    for college in COLLEGES:
+        word = college.split()[0]
+        said = f"I studied at {word}. {word.lower()}'s fine, [{word}] too, or me@{word.lower()}.example"
+        text = person_text([Turn(turn=1, speaker="person", text=said)], NAMES[0], COLLEGES)
+        assert word.lower() not in text.lower() and text.count("[college]") == 4
+
+
+def test_a_name_after_a_bracket_or_inside_an_address_is_removed() -> None:
+    first, last = NAMES[0].split()
+    for said in (
+        f"[{first}] here", f"[{first} {last}]", f"{first}.{last}@mail.example",
+        f"{first}{last}99@mail.example".lower(), f"x_{last}@mail.example",
+    ):  # fmt: skip
+        text = person_text([Turn(turn=1, speaker="person", text=said)], NAMES[0], COLLEGES)
+        assert first.lower() not in text.lower() and last.lower() not in text.lower(), text
+
+
+def test_redacting_twice_changes_nothing() -> None:
+    """A token stays whole even if a name is spelt like the word in it."""
+    once = redact("[Name] College at [Corvane], pronoun they", "Name College", COLLEGES)
+    assert redact(once, "Name College", COLLEGES) == once
+    assert "[college]" in once
+
+
+def test_nothing_of_a_name_or_college_is_left_in_any_frozen_person() -> None:
+    for row in read_jsonl(SETTINGS.frozen / "people.jsonl"):
+        person = Person.model_validate(row)
+        text = person_text(person.turns, person.display_name, COLLEGES).lower()
+        words = [*person.display_name.split(), *(college.split()[0] for college in COLLEGES)]
+        assert [word for word in words if word.lower() in text] == [], person.person_id

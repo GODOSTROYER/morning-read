@@ -39,7 +39,7 @@ from morning_read.model_client import (
     read_jsonl,
     write_file,
 )
-from morning_read.text import find_quote, repeats_words, span_problem
+from morning_read.text import find_quote, person_turn, repeats_words, span_problem
 
 MAX_TRIES: Final = 3
 """The first pack and at most two more. After that an item counts as unlabelled."""
@@ -543,7 +543,8 @@ def to_stored(task: str, answer: Record, quote_text: str | None) -> Record:
         own_words(value, "condition")
         row = {name: convert(entry) for name, entry in value.items() if name != "quote"}
         if "quote" in value:
-            row["quote_ref"] = _locate(value["quote"], quote_text)
+            turn = value.get("turn") if task == "read_person" else None
+            row["quote_ref"] = _locate(value["quote"], quote_text, turn)
         return row
 
     row = answer.row()
@@ -551,7 +552,8 @@ def to_stored(task: str, answer: Record, quote_text: str | None) -> Record:
     return TASKS[task].stored_model.model_validate(convert(row))
 
 
-def _locate(quote: str | None, text: str | None) -> dict[str, Any] | None:
+def _locate(quote: str | None, text: str | None, turn: int | None = None) -> dict[str, Any] | None:
+    """Where a quote stands. With `turn`, it must stand in that turn, said by the person."""
     if quote is None:
         return None
     ref = find_quote(text or "", quote)
@@ -560,6 +562,13 @@ def _locate(quote: str | None, text: str | None) -> dict[str, Any] | None:
     problem = span_problem(text[ref.start : ref.end])
     if problem:
         raise AnswerRejected(f"quote is too long: {problem}")
+    if turn is not None:
+        said = person_turn(text, turn)
+        own = find_quote(text[said[0] : said[1]], quote) if said else None
+        if said is None or own is None:
+            raise AnswerRejected(f"quote is not in the person's words in turn {turn}")
+        moved = {"start": own.start + said[0], "end": own.end + said[0]}
+        return own.row() | moved | {"multiple": ref.multiple}
     return ref.row()
 
 

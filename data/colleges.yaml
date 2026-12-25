@@ -1,5 +1,6 @@
 # Invented colleges. None of them exists. Synthetic people may name one, and `text.redact`
-# replaces any of them with one token, so no reader ever sees which college it was.
+# replaces any of them with one token, also when only its first word is said, so no reader ever
+# sees which college it was.
 colleges:
   - Arvelin Institute of Technology
   - Brightmere College of Engineering

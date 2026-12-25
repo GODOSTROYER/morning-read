@@ -15,14 +15,15 @@ from morning_read.model_client import (
     FixtureMissing,
     FixtureStore,
     fixture_key,
+    hash_text,
     make_client,
     read_jsonl,
 )
-from morning_read.packs import to_stored
+from morning_read.packs import AnswerRejected, to_stored
 from morning_read.prefs.read import PrefReader, message_refs, person_refs, prefs_text
 from morning_read.prefs.rules import Tidy
-from morning_read.schemas import PanelUse, ReadMessageAnswer, ReadPersonAnswer
-from morning_read.text import Cities
+from morning_read.schemas import PanelUse, Person, ReadMessageAnswer, ReadPersonAnswer
+from morning_read.text import Cities, find_quote, load_colleges, person_text, person_turn
 
 SETTINGS = load_settings()
 CITIES = Cities.load(SETTINGS.data / "cities.yaml")
@@ -45,7 +46,13 @@ def reader(
 ) -> PrefReader:
     """A reader whose one recorded answer is invented for the test."""
     model = {"read_person": ReadPersonAnswer, "read_message": ReadMessageAnswer}[task]
-    stored = to_stored(task, model.model_validate(answer), text)
+    answer = model.model_validate(answer).row()
+    # Stored as it stands: replay must cope with a quote that import would refuse today.
+    for event in answer["events"]:
+        ref = find_quote(text, event.pop("quote"))
+        assert ref is not None
+        event["quote_ref"] = ref.row()
+    stored = TASKS[task].stored_model.model_validate(answer)
     settings = Settings(tmp_path)
     FixtureStore(settings.fixtures).add([
         Fixture(
@@ -148,3 +155,79 @@ def test_the_preference_report_is_written_against_sealed_cards() -> None:
         assert f"{reader_name}_cues.changed" in ids
         for kind in ("all", "clear_change", "not_a_change"):
             assert f"{reader_name}_messages.{kind}.action" in ids
+
+
+# --- a preference rests on the person's own words ---
+
+ASKED = (
+    "1. agent: Would you take onsite in Pune?\n2. person: No. Remote only.\n"
+    "3. agent: Remote only, noted.\n4. person: Pune is home."
+)
+
+
+def stored_quote(quote: str, turn: int) -> tuple[int, int]:
+    answer = ReadPersonAnswer.model_validate(
+        {
+            "task": "read_person",
+            "events": [
+                {"field": "home_city", "op": "set", "value": "Pune", "strength": "prefer",
+                 "quote": quote, "turn": turn}
+            ],
+            "not_understood": [],
+        }
+    )  # fmt: skip
+    stored = to_stored("read_person", answer, ASKED).row()
+    ref = stored["events"][0]["quote_ref"]
+    return ref["start"], ref["end"]
+
+
+@pytest.mark.parametrize(
+    ("quote", "turn"),
+    [
+        ("onsite in Pune", 1),  # the agent's words
+        ("onsite in Pune", 2),  # not in that turn
+        ("Remote only", 3),  # the agent repeats the person
+        ("Remote only", 99),  # no such turn
+        ("Remote only. 3. agent: Remote only", 2),  # runs into the next turn
+        ("person: No", 2),  # the label is not speech
+    ],
+)
+def test_a_quote_must_stand_in_the_persons_named_turn(quote: str, turn: int) -> None:
+    with pytest.raises(AnswerRejected):
+        stored_quote(quote, turn)
+
+
+def test_a_repeated_quote_points_at_the_named_turn() -> None:
+    for quote, turn in (("Remote only", 2), ("Pune", 4)):
+        start, end = stored_quote(quote, turn)
+        assert ASKED[start:end] == quote
+        assert ASKED.count("\n", 0, start) == turn - 1
+
+
+def test_every_recorded_quote_is_the_persons_own() -> None:
+    colleges = load_colleges(SETTINGS.data / "colleges.yaml")
+    texts = {}
+    for row in read_jsonl(SETTINGS.frozen / "people.jsonl"):
+        person = Person.model_validate(row)
+        text = person_text(person.turns, person.display_name, colleges)
+        texts[hash_text(text)] = text
+    quotes, wrong = 0, []
+    for path in sorted((SETTINGS.fixtures / "read_person").glob("*.jsonl")):
+        for fixture in read_jsonl(path):
+            text = texts[fixture["input_refs"]["person_text"]]
+            for event in fixture["response"]["events"]:
+                quotes += 1
+                said = person_turn(text, event["turn"])
+                ref = event["quote_ref"]
+                if said is None or not said[0] <= ref["start"] < ref["end"] <= said[1]:
+                    wrong.append(fixture["key"])
+    assert quotes > 3000 and wrong == []
+    messages = {hash_text(row["text"]): row["text"] for name in
+                (SETTINGS.root / "evals/messages.jsonl", SETTINGS.data / "demo_messages.jsonl")
+                for row in read_jsonl(name)}  # fmt: skip
+    for path in sorted((SETTINGS.fixtures / "read_message").glob("*.jsonl")):
+        for fixture in read_jsonl(path):
+            text = messages[fixture["input_refs"]["message_text"]]
+            for event in fixture["response"]["events"]:  # a message is the person's words only
+                ref = event["quote_ref"]
+                assert hash_text(text[ref["start"] : ref["end"]]) == ref["span_hash"]

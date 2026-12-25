@@ -320,6 +320,24 @@ order they happened. Each milestone writes under its own heading. Entries are da
 - **2026-12-25. A person who only ruled cities out.** `cities_allowed` stays `None`, and the "what I
   know" panel should read the fact: "Not in Mumbai. Anywhere else is fine."
 ## M2
+- **2026-12-25. Choices in the people tables,** which until now stood only in the sealed tables:
+  - Everyone takes full-time work. Internships are added for 35% of people with 0 to 2 years.
+    Contract work is added for 10%, 15%, 10% and 15% of the four bands, from 0-2 up to 13+ years.
+  - Someone willing to relocate names one city (35%), two (40%) or three (25%), drawn from
+    Bengaluru, Delhi NCR, Mumbai, Hyderabad, Pune and Chennai.
+  - Relocation depends on work mode: none of the 337 remote-only people relocates (240 people and
+    2,000 cards of the wide panel). The 40% who would relocate all come from the other 85%.
+  - A conversation has 4, 6 or 8 turns (20%, 40%, 40%). In a third of them the person corrects
+    themselves once, in 30% they name a college. The tone is one of six, such as "short and direct".
+- **2026-12-25. For `/limits`: chance differences between splits.** All splits use the same tables,
+  but calibration people exclude 1.00 companies on average, evaluation people 0.66 and dev people
+  0.72. Nothing was redrawn. A test counts these figures from the cards.
+- **2026-12-25. Redaction, after an outside audit.** A college is also hidden when only its first word
+  is said, and a name after "[" or inside an email address is hidden too. None of the 320
+  conversations, 45 messages or 160 planted pairs changed, so every recorded key still holds.
+- **2026-12-25. A quote must be the person's own.** Import refuses a `read_person` answer whose quote does
+  not stand in the turn it names, or whose turn the agent spoke. All 3,153 quotes recorded before
+  this rule pass it. A message is only the person's words, so there is no speaker to check.
 
 - **2026-12-25. The owner opened the network.** `mr preflight` now reads all four hosts as
   reachable (`reports/preflight.json`). The invented fallback corpus was not needed; its path is
