@@ -292,6 +292,19 @@ def test_amendment_14_a_country_name_in_the_city_slot_is_that_country_alone() ->
     assert checked(settled, location=[place(None, "Singapore")])["location"] == "pass"
 
 
+def test_a_country_name_beside_its_country_is_not_a_listed_city() -> None:
+    """Amendment 1: only a city in the table can be a miss at home (audit 2 finding 124)."""
+    for name in ("India", "Bharat"):
+        both = [place("India", name)]
+        assert checked(person(**PUNE), location=both)["location"] == "unknown"
+        assert checked(person(**PUNE), location=both, work_mode="remote")["location"] == "pass"
+        moves = person(home_city="Pune", relocation=True)
+        assert checked(moves, location=both)["location"] == "pass"
+    abroad = [place("Germany", "Deutschland")]
+    assert checked(person(**PUNE), location=abroad)["location"] == "fail"
+    assert checked(person(home_city="Whitefield"), location=abroad)["location"] == "unknown"
+
+
 def test_amendment_9_only_ruled_out_cities_on_record() -> None:
     someone = without("cities_ok", ["Bangalore"])
     bengaluru, chennai = place("India", "Bengaluru"), place("India", "Chennai")
