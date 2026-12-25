@@ -1052,8 +1052,7 @@ where they differ, and both implementations follow them.
   false) would tilt the comparison with the judge. So the page saves `true`; the import also takes `false`.
 - **2026-12-25. Missing text.** Export stops if the full text of a drawn posting is gone.
   `--allow-missing` puts those slots on no page; they stay drawn and count as lost. Such a loss is
-  one lost grade loses the morning, as in the report. A morning has one primary rater, so a
-  withdrawal loses whole mornings.
+  not at random, since closed or changed jobs are the ones that go.
 - **2026-12-25. The consent sheet makes one promise for the owner:** raters are told before their
   grades are published. The sheet also says that the date of consent is published, as it is in the
   row. The payment line is the owner's own (`--payment`). Hours are counted from the real texts, at
@@ -1064,7 +1063,8 @@ where they differ, and both implementations follow them.
   when no more grades are expected.
 - **2026-12-25. The design has no strata.** H1 is people, then one morning of each; H2 is simple random
   among changed pairs. H1 counts whole mornings, so `counts` also gives mornings:
-  one lost grade loses the morning, as in the report. A morning has one primary rater, so a withdrawal loses whole mornings.
+  one lost grade loses the morning, as in the report. A morning has one primary rater, so a
+  withdrawal loses whole mornings.
 - **2026-12-25. Extra commands `mr labels status` and `withdraw`; `replace` is optional.** `withdraw r2`
   deletes the rater's rows and page and closes the code; a file from a closed code is refused, and
   the slots are lost. If the owner finds another person, `replace r2` gives that person all the same
