@@ -706,6 +706,16 @@ where they differ, and both implementations follow them.
    is a location the person ruled out, exactly as for a listed city: a miss for that location,
    and one of the "ruled-out" locations of amendment 9. (Asked by the engine's author; the
    rulebook was silent and the engine already did this.)
+13. *Willing to move anywhere in a home country that is not known.* When the person will move
+   anywhere in their home country (`any_in_country`) and the home country is not known (the
+   home city is outside `data/cities.yaml`), a posting city that is not among the person's
+   accepted cities is `unknown`, not a miss: the city may or may not lie in the country they
+   meant. Without `any_in_country`, a city that is not accepted stays a miss. A home "city"
+   that is in fact the name of a country does not make that country the home country: the
+   home country is only ever the country of a home city in the table (amendment 1). (Found by
+   the independent review of the engine, which ran both implementations on 600,000 random
+   pairs: the two disagreed here and nowhere else. Example: home "Whitefield", willing to
+   relocate, no other accepted city, posting in Pune: `unknown`.)
 
 ### Reference checker and code labels
 
@@ -803,10 +813,11 @@ where they differ, and both implementations follow them.
   `fields` writes the ceiling (minimum plus one year), which the risk score sees. A `checks` hook
   then holds people to that ceiling. Stated maximums keep the two years. With `fields` alone the
   change would be weaker than its row. Decided before any verdict was computed on real people.
-- **2026-12-25. Two harmful changes alter decisions on dev people but no sent job there.**
-  `pay-floor-ignored` turns 10 holds into questions, and `unknown-is-anywhere` moves jobs that were
-  set aside. The M6a test asks for a changed decision (SEND, ASK or HOLD), and both pass it. The
-  verdict counts sent jobs, so on dev people both would be NO CHANGE. They were not altered.
+- **2026-12-25. Two harmful changes barely touch the sent jobs of dev people.** The M6a test asks for
+  a changed decision (SEND, ASK or HOLD), and all six pass it. The verdict counts sent jobs. On an
+  earlier version of the posting fields the same day, `pay-floor-ignored` and `unknown-is-anywhere`
+  changed no sent job for the 40 people; on the version of commit 9e1d04d they change 6 and 1. They
+  may end as NO CHANGE or NOT ENOUGH EVIDENCE on evaluation people. They were not altered.
 - **2026-12-25. Meanings the tables leave open.** `near-tie-newer`: from the lowest risk up, a group
   is every job of one person within 0.01 of the group's lowest, and its risks are handed out again,
   lowest to newest. `newest-wins`: the share of the other openings in the pool that are newer.
@@ -916,19 +927,31 @@ where they differ, and both implementations follow them.
   can repeat it to know which rows were drawn, also those never graded.
 - **2026-12-25. Raters.** Mornings and single pairs go in random order to the rater with the fewest
   pairs. Each rater then shares 20 of their own, in whole mornings where they fit, with the other
-  two. That gives 60 pairs graded three times and about 120 each. Codes are `r1` to `r3`.
+  two. That gives 60 pairs graded three times and about 120 each. Codes are `r1` to `r3`; a replacement gets a new one.
 - **2026-12-25. Reading to the end.** A pair can be graded only once the end of the posting was on
   screen. Early grades would mostly be obvious bad ones, and leaving them out (`saw_full_text`
   false) would tilt the comparison with the judge. So the page saves `true`; the import also takes `false`.
 - **2026-12-25. Missing text.** Export stops if the full text of a drawn posting is gone.
-  `--allow-missing` leaves those slots without a label. They still count among the 240.
+  `--allow-missing` puts those slots on no page; they stay drawn and count as lost. Such a loss is
+  not at random, since closed or changed jobs are the ones that go.
 - **2026-12-25. The consent sheet makes one promise for the owner:** raters are told before their
   grades are published. The sheet also says that the date of consent is published, as it is in the
   row. The payment line is the owner's own (`--payment`). Hours are counted from the real texts, at
   450 words a minute for skimming and 230 for careful reading.
-- **2026-12-25. Extra command `mr labels withdraw r2`** deletes one rater's rows. A second file from
-  the same rater replaces the first. After `mr remove`, a page that still holds the posting is
-  listed as left over, and the import skips its grades.
+- **2026-12-25. Drawn, returned, lost.** The import also writes `evals/human/slots.jsonl`, a record
+  SCHEMAS does not have: every drawn slot with its sample, morning, person, opening, chance,
+  primary rater now (`rater`) and `returned`. `grades.counts` gives the numbers per sample. Nothing
+  fills a gap, and reading stops if the record and the grades disagree. Only a primary grade returns
+  a slot. Both files show why a pair was drawn, so commit them only when no more grades are expected.
+- **2026-12-25. The design has no strata.** H1 is people, then one morning of each; H2 is simple random
+  among changed pairs. H1 counts whole mornings, so `counts` also says how many came back whole. A
+  morning has one primary rater, so a withdrawal loses whole mornings.
+- **2026-12-25. Extra commands `mr labels status` and `withdraw`; `replace` is optional.** `withdraw r2`
+  deletes the rater's rows and page and closes the code; a file from a closed code is refused, and
+  the slots are lost. If the owner finds another person, `replace r2` gives that person all the same
+  pairs under the next unused code (`r4` first). The draw and its chances stay. A second file from
+  a rater replaces the first. After `mr remove`, a page that still holds the posting is listed as
+  left over, the import skips its grades, and the slot is lost.
 - **2026-12-25. Invented packets mark themselves.** A sample drawn from an invented world gives pages
   whose rows say `synthetic: true`, and a key that the import refuses. Reading stored grades stops
   on any synthetic or agent row, so a report cannot count one.
