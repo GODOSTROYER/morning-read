@@ -47,7 +47,7 @@ label_uncertainty:
 
 secondary:
   harm:                      # multiplier times the smallest one-sided p
-    multiplier: 2
+    multiplier: 3
     tests: [d_bad_above_zero, d_good_below_zero, B4]
   within:                    # the largest one-sided p
     tests: [d_bad_below_margin, d_good_above_margin]

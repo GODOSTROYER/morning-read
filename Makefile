@@ -73,6 +73,8 @@ m9:
 # Full false-verdict simulation. Takes several minutes: run it in the background.
 sim:
 	$(RUN) python -m evals.simulate
+	@test ! -f evals/measured_variances.json || $(RUN) python -m evals.simulate \
+		--settings evals/measured_variances.json --out reports/power.json
 
 # Each milestone below replaces its stand-in. Until then the target fails, so that nothing
 # takes "nothing to be done" for a pass.

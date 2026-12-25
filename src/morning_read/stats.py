@@ -44,6 +44,10 @@ class Effect:
     allow for a skewed rate (the standard BCa correction, used for H1). ``standard_error``,
     when given, replaces the percentiles by the estimate plus or minus normal multiples of it
     (used for H2, where a handful of non-zero labels makes the percentiles too narrow).
+
+    ``no_interval`` is the reason why there is no honest interval, for example because every
+    human grade is the same. Asking such an effect for a bound raises ValueError, so check it
+    first and print the reason instead.
     """
 
     estimate: float
@@ -52,6 +56,11 @@ class Effect:
     bias: float = 0.0
     acceleration: float = 0.0
     standard_error: float | None = None
+    no_interval: str | None = None
+
+    def _require_interval(self) -> None:
+        if self.no_interval is not None:
+            raise ValueError(f"no interval: {self.no_interval}")
 
     def _percentile(self, level: float) -> float:
         if self.bias == 0.0 and self.acceleration == 0.0:
@@ -61,11 +70,13 @@ class Effect:
         return normal.cdf(self.bias + shifted / (1.0 - self.acceleration * shifted))
 
     def bound(self, level: float) -> float:
+        self._require_interval()
         if self.standard_error is not None:
             return self.estimate + NormalDist().inv_cdf(level) * self.standard_error
         return float(np.quantile(self.draws, self._percentile(level)))
 
     def interval(self, level: float = 0.95) -> tuple[float, float]:
+        self._require_interval()
         tail = (1.0 - level) / 2.0
         if self.standard_error is not None:
             return self.bound(tail), self.bound(1.0 - tail)
@@ -148,6 +159,19 @@ def empty_streak(sends: npt.ArrayLike, run: int = 3) -> npt.NDArray[np.bool_]:
         streak = np.where(empty[:, morning], streak + 1, 0)
         found |= streak >= run
     return found
+
+
+def employers_with_changes(*by_company: Floats) -> int:
+    """How many employers carry any changed job, over one or more ``[people, C]`` tables.
+
+    Print it beside a verdict. Bootstrap B redraws employers, and up to three given employers
+    are all missing from more than 2.5% of draws, so harm that comes from three employers or
+    fewer cannot fire B2 or B3 however large it is.
+    """
+    carries = np.zeros(np.asarray(by_company[0]).shape[1], dtype=np.bool_)
+    for table in by_company:
+        carries |= (np.asarray(table) != 0).any(axis=0)
+    return int(carries.sum())
 
 
 def leave_one_company_out(by_company: Floats) -> tuple[float, float]:
@@ -294,6 +318,22 @@ class LabelEstimates:
     judge_weight: float
 
 
+def _check_grades(human: Floats, drawn: npt.ArrayLike) -> None:
+    """A row that was drawn needs a grade, and only such a row may have one.
+
+    A grade that was asked for and never came back is not the same as a row nobody was asked
+    about. Counted as the second it would add nothing to the total, as if it were good.
+    """
+    asked = np.asarray(drawn, dtype=np.bool_)
+    if asked.shape != human.shape:
+        raise ValueError("drawn needs one entry per row")
+    missing = int((asked & np.isnan(human)).sum())
+    if missing:
+        raise ValueError(f"{missing} drawn rows have no grade: apply the rule for them first")
+    if (~asked & ~np.isnan(human)).any():
+        raise ValueError("a row has a grade but was not drawn")
+
+
 def _label_estimates(
     person: Ints,
     judge: Floats,
@@ -363,6 +403,8 @@ def _label_estimates(
 
     def effect(row: int, method: str) -> Effect:
         point, again = float(points[row][0]), drawn_again[row]
+        if float(again.std()) <= _ROUNDING:
+            return Effect(point, again, method, no_interval=_SAME_IN_EVERY_REDRAW)
         if not is_rate:
             error = max(float(again.std()), _jackknife_error(left_out[row]))
             return Effect(point, again, method, standard_error=error)
@@ -376,6 +418,12 @@ def _label_estimates(
         combined=effect(2, "ppi_plus_plus"),
         judge_weight=float(points[3][0]),
     )
+
+
+_SAME_IN_EVERY_REDRAW = (
+    "every redraw gives the same value, because the grades do not vary, so the bootstrap "
+    "cannot show how uncertain it is"
+)
 
 
 def _jackknife_error(left_out: Floats) -> float:
@@ -403,21 +451,25 @@ def h1_estimates(
     draws: int,
     seed: Seed,
     mornings: int = 5,
+    *,
+    drawn: npt.ArrayLike,
 ) -> LabelEstimates:
     """H1: the bad-morning rate from whole labelled mornings.
 
     One row per NON-EMPTY person-morning. ``judge`` is 1 if the judge calls any job in it bad,
     ``human`` the same for people, NaN if the morning was not drawn, and ``inclusion`` its
     chance of being drawn. Empty mornings are known zeros: they are in the denominator,
-    ``n_people * mornings``, and need no row.
+    ``n_people * mornings``, and need no row. ``drawn`` marks the mornings that were drawn; a
+    drawn morning without a grade raises ValueError.
     """
     who = np.asarray(person, dtype=np.int64)
     y = np.asarray(human, dtype=np.float64)
+    _check_grades(y, drawn)
     frame = (np.bincount(who, minlength=n_people) > 0).astype(np.float64)
-    drawn = np.bincount(who[~np.isnan(y)], minlength=n_people).astype(np.float64)
+    in_sample = np.bincount(who[~np.isnan(y)], minlength=n_people).astype(np.float64)
     return _label_estimates(
         who, np.asarray(judge, dtype=np.float64), y, np.asarray(inclusion, dtype=np.float64),
-        n_people, mornings, frame, drawn, draws, seed, True,
+        n_people, mornings, frame, in_sample, draws, seed, True,
     )  # fmt: skip
 
 
@@ -429,22 +481,26 @@ def h2_estimates(
     n_people: int,
     draws: int,
     seed: Seed,
+    *,
+    drawn: npt.ArrayLike,
 ) -> LabelEstimates:
     """H2: an effect per person-week from labelled changed pairs.
 
     One row per changed pair. ``judge`` and ``human`` are signed: for ``d_bad``, +1 for a bad
     job added, -1 for a bad job removed, 0 for a good one. ``human`` is NaN if not drawn.
+    ``drawn`` marks the rows that were drawn; a drawn row without a grade raises ValueError.
     """
     who = np.asarray(person, dtype=np.int64)
     y = np.asarray(human, dtype=np.float64)
+    _check_grades(y, drawn)
     frame = np.bincount(who, minlength=n_people).astype(np.float64)
     chance = np.asarray(inclusion, dtype=np.float64)
     labelled = ~np.isnan(y)
     # Weighted, so that pairs drawn with different chances still add up to the frame.
-    drawn = np.bincount(who[labelled], weights=1.0 / chance[labelled], minlength=n_people)
+    in_sample = np.bincount(who[labelled], weights=1.0 / chance[labelled], minlength=n_people)
     return _label_estimates(
         who, np.asarray(judge, dtype=np.float64), y, chance,
-        n_people, 1.0, frame, drawn, draws, seed, False,
+        n_people, 1.0, frame, in_sample, draws, seed, False,
     )  # fmt: skip
 
 
