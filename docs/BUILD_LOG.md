@@ -227,6 +227,13 @@ order they happened. Each milestone writes under its own heading. Entries are da
   quoted as not understood.
 - **2026-12-25. Cities are scored as the state allows them**, home included, for both readers:
   "I live in Pune and won't move" fixes the cities without a list.
+- **2026-12-25. Fixed before the full run of the preference scorer:** a lost limit counts as visible
+  only if a phrase shown as not understood is about that limit. Before, any unread remark would
+  have been enough. A cue text counts as changed if any field's value differs from the original.
+- **2026-12-25. Every scored run adds a line to `evals/panel_use.jsonl`,** repeats included, because
+  EVAL_PLAN section 1 says "every scored run" and SCHEMAS has no key to merge on. The scorer writes
+  the line itself, with policy `none` since readings use no matching policy, and refuses to run
+  when what it scores is not committed. Tests that rebuild a report add no line.
 
 ## M2
 

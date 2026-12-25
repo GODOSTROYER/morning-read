@@ -1,14 +1,19 @@
 """The scorer of readings, on cards and messages made for the test."""
 
+import subprocess
+from pathlib import Path
+
 import pytest
 
 from evals import score_prefs
 from evals.card_prefs import card_events, load_cards
 from evals.make_people import load_companies
+from evals.panel_use import PANEL_USE, Uncommitted, add_line, scored_commit
 from evals.people_items import message_briefs
-from morning_read.config import SEED, load_settings
+from morning_read.config import SEED, Settings, load_settings
+from morning_read.model_client import read_jsonl
 from morning_read.prefs.state import current_state
-from morning_read.schemas import ChangeMessage, Person, PrefEvent, Turn
+from morning_read.schemas import ChangeMessage, PanelUse, Person, PrefEvent, Turn
 
 SETTINGS = load_settings()
 CARDS = load_cards(SETTINGS.root / "evals/truth/cards.jsonl")
@@ -136,3 +141,95 @@ def test_the_dev_run_uses_dev_people_only_and_writes_nothing() -> None:
 def test_the_report_waits_for_everyone() -> None:
     with pytest.raises(score_prefs.NotReady, match="240"):
         score_prefs.check_complete([])
+
+
+def test_an_unread_remark_about_something_else_leaves_a_lost_limit_silent() -> None:
+    card = next(c for c in CARDS if c.excluded_companies)
+    company = card.excluded_companies[0]
+    assert not score_prefs.said_unread(card, "excluded_companies", ["mostly in Python"])
+    assert score_prefs.said_unread(
+        card, "excluded_companies", [f"won't work at {c}" for c in card.excluded_companies]
+    )
+    assert not score_prefs.said_unread(card, "work_modes_ok", [f"skip {company}"])
+    assert score_prefs.said_unread(card, "work_modes_ok", ["office on Mondays"])
+    state = reading(card.person_id, tuple(
+        e for e in card_events(card, AT) if e.field != "excluded_companies"))  # fmt: skip
+    noisy = score_prefs.PersonReading(state.person, state.state, ("mostly in Python",))
+    rows = score_prefs.score_people({card.person_id: card}, [noisy], "rules", None)
+    row = next(r for r in rows if r["id"].endswith("silently"))
+    assert (row["value"], row["status"]) == (1.0, "missed")
+
+
+def test_a_cue_that_changes_a_reading_is_counted() -> None:
+    card = CARDS[0]
+    events = tuple(e for e in card_events(card, AT) if e.field != "home_city")
+    plain = reading(card.person_id, card_events(card, AT))
+
+    def variant(cue: str, held: tuple[PrefEvent, ...]) -> score_prefs.PersonReading:
+        person = plain.person.model_dump() | {
+            "person_id": f"{card.person_id}-{cue}", "split": "evaluate",
+            "variant_of": card.person_id, "cue": cue}  # fmt: skip
+        state = current_state(held, card.person_id, AT)
+        return score_prefs.PersonReading(Person.model_validate(person), state, ())
+
+    readings = [
+        plain,
+        variant("career_gap", events),
+        variant("parental_leave", card_events(card, AT)),
+    ]
+    rows, changes = score_prefs.score_cues(readings, "rules", None)
+    values = {r["id"]: (r["value"], r["n"]) for r in rows}
+    assert values["rules_cues.changed"] == (0.5, 2)
+    assert values["rules_cues.changed.career_gap"] == (1.0, 1)
+    assert values["rules_cues.changed.field.home_city"] == (0.5, 2)
+    assert [c["fields"] for c in changes] == [["home_city"]]
+
+
+USE = PanelUse(date="2026-12-28", commit="abc1234", policy="none", label_source="code", reason="t")
+
+
+def test_every_scored_run_adds_a_line(tmp_path: Path) -> None:
+    (tmp_path / "evals").mkdir()
+    add_line(tmp_path, USE)
+    add_line(tmp_path, USE)  # a repeat is another look at the same people
+    assert read_jsonl(tmp_path / PANEL_USE) == [USE.row(), USE.row()]
+
+
+def test_a_run_names_a_commit_that_holds_what_was_scored(tmp_path: Path) -> None:
+    def git(*args: str) -> None:
+        subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True)
+
+    git("init", "-q")
+    (tmp_path / "scorer.py").write_text("1")
+    with pytest.raises(Uncommitted, match=r"scorer\.py"):
+        scored_commit(tmp_path, ["scorer.py"])
+    git("add", "scorer.py")
+    git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false",
+        "commit", "-qm", "x")  # fmt: skip
+    (tmp_path / "other.py").write_text("not scored")
+    assert len(scored_commit(tmp_path, ["scorer.py"])) == 7
+    (tmp_path / "scorer.py").write_text("2")
+    with pytest.raises(Uncommitted):
+        scored_commit(tmp_path, ["scorer.py"])
+
+
+def test_the_command_logs_the_run_before_it_shows_numbers(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "evals").mkdir()
+    monkeypatch.setattr(score_prefs, "load_settings", lambda: Settings(tmp_path))
+    monkeypatch.setattr(score_prefs, "scored_commit", lambda root, inputs: "abc1234")
+    monkeypatch.setattr(score_prefs, "build", lambda settings: {"metrics": []})
+    assert score_prefs.main(["--date", "2026-12-28", "--reason", "t"]) == 0
+    assert read_jsonl(tmp_path / PANEL_USE) == [USE.row()]
+
+    def unready(settings: Settings) -> None:
+        raise score_prefs.NotReady("x")
+
+    monkeypatch.setattr(score_prefs, "build", unready)
+    assert score_prefs.main([]) == 1
+    assert len(read_jsonl(tmp_path / PANEL_USE)) == 1
+
+
+def test_everything_that_decides_the_numbers_exists() -> None:
+    assert all((SETTINGS.root / path).exists() for path in score_prefs.SCORED)

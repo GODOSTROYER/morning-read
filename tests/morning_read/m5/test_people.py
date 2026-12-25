@@ -564,8 +564,6 @@ def test_the_order_check_bites(tmp_path: Path) -> None:
 
 
 def test_frozen_people_match_their_cards_and_recordings() -> None:
-    if not PEOPLE.exists():
-        pytest.skip("data/frozen/people.jsonl does not exist yet: conversations not recorded")
     people = [Person.model_validate(row) for row in read_jsonl(PEOPLE)]
     originals = [p for p in people if p.variant_of is None]
     variants = [p for p in people if p.variant_of is not None]

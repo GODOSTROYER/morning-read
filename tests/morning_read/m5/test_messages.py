@@ -3,8 +3,6 @@
 import json
 from collections import Counter
 
-import pytest
-
 from evals import freeze_people, people_items
 from evals.make_people import load_companies
 from evals.score_prefs import before
@@ -61,8 +59,6 @@ def test_the_first_demo_message_is_not_sent_to_a_writer() -> None:
 
 
 def test_the_message_files_match_the_recordings() -> None:
-    if not MESSAGES.exists():
-        pytest.skip("evals/messages.jsonl does not exist yet: messages not recorded")
     test, demo = freeze_people.stored_messages(SETTINGS)
     assert read_jsonl(MESSAGES) == [m.row() for m in test] and len(test) == 40
     assert read_jsonl(DEMO) == [m.row() for m in demo] and len(demo) == 5

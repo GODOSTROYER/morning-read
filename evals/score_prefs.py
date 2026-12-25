@@ -1,6 +1,7 @@
 """Score the readings of people and messages against what they were written from.
 
-    python -m evals.score_prefs            # writes reports/prefs.json; needs all 240 people
+    python -m evals.score_prefs            # writes reports/prefs.json; needs all 240 people,
+                                           # and logs the use of the evaluation people
     python -m evals.score_prefs dev        # prints the 40 dev people, the only ones to tune on
     python -m evals.score_prefs messages   # prints the 40 test messages
 
@@ -11,7 +12,10 @@ value their brief was drawn with. Code does the scoring; nobody grades anything.
 
 from __future__ import annotations
 
+import argparse
+import datetime as dt
 import json
+import re
 import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -19,17 +23,33 @@ from pathlib import Path
 from typing import Any
 
 from evals.card_prefs import card_values, load_cards
-from evals.freeze_people import stored_people
+from evals.freeze_people import says, stored_people
 from evals.make_people import TRUTH, load_companies
+from evals.panel_use import NO_POLICY, Uncommitted, add_line, scored_commit
 from morning_read.config import Settings, load_settings
 from morning_read.model_client import make_client, read_jsonl, write_file
 from morning_read.prefs.read import PrefReader
 from morning_read.prefs.rules import Tidy, parse_conversation, parse_message
 from morning_read.prefs.state import PrefState, answer, cities_allowed, current_state, record
-from morning_read.schemas import ChangeMessage, MetricRow, Person, PrefEvent, SealedCard
+from morning_read.schemas import ChangeMessage, MetricRow, PanelUse, Person, PrefEvent, SealedCard
 from morning_read.stats import wilson
 from morning_read.text import Cities, load_colleges, person_text
 
+SPLITS = ("dev", "calibrate", "evaluate")
+SCORED = (
+    "data/cities.yaml",
+    "data/colleges.yaml",
+    "data/frozen/people.jsonl",
+    "evals/card_prefs.py",
+    "evals/messages.jsonl",
+    "evals/score_prefs.py",
+    "evals/truth",
+    "fixtures/read_message",
+    "fixtures/read_person",
+    "src/morning_read/prefs",
+    "src/morning_read/text.py",
+)
+"""What decides the numbers. It must be committed, or the logged commit would be untrue."""
 READ_PERSON, READ_MESSAGE = "read_person@1", "read_message@1"
 AT = "2026-12-25"
 """The day on which every conversation and message is taken to be read."""
@@ -103,6 +123,28 @@ def lost_limits(card: SealedCard, state: PrefState) -> list[str]:
 # --------------------------------------------------------------------------------------
 # One message
 # --------------------------------------------------------------------------------------
+
+
+_ABOUT: Mapping[str, str] = {
+    "relocation": r"mov(?:e|ing)|relocat|shift|city|cities|stay",
+    "cities_ok": r"mov(?:e|ing)|relocat|shift|city|cities|stay",
+    "work_modes_ok": r"remote|hybrid|on-?site|office|home",
+    "employment_types_ok": r"full[- ]?time|part[- ]?time|contract|intern|freelanc|permanent",
+    "pay_floor_lpa": r"lpa|lakh|₹|salary|\bpay\b|\d ?l\b|minimum|least|lower|below",
+}
+
+
+def said_unread(card: SealedCard, name: str, not_understood: Sequence[str]) -> bool:
+    """Whether the person is told that this limit was not understood.
+
+    Some phrase shown as not understood must be about the limit itself. An unread remark about
+    something else does not make a lost limit visible.
+    """
+    text = " | ".join(not_understood)
+    if name == "excluded_companies":
+        return all(says(text, company) for company in card.excluded_companies)
+    places = [*card.cities_ok] if name in ("cities_ok", "relocation") else []
+    return bool(re.search(_ABOUT[name], text, re.I)) or any(says(text, c) for c in places)
 
 
 def before(message: ChangeMessage) -> tuple[PrefEvent, ...]:
@@ -185,10 +227,13 @@ def score_people(
     readings: Sequence[PersonReading],
     reader: str,
     baseline: str | None,
+    split: str | None = None,
 ) -> list[dict[str, Any]]:
     """One row per field, then the limits that were lost without a word."""
+    prefix = f"{reader}_prefs" if split is None else f"{reader}_prefs.{split}"
     hits: dict[str, list[bool]] = {}
     extra: list[bool] = []
+    whole: list[bool] = []
     losing = silent = 0
     for reading in readings:
         card = cards[reading.person.person_id]
@@ -197,21 +242,23 @@ def score_people(
             hits.setdefault(name, []).append(
                 same_value(name, read_value(reading.state, name), true)
             )
+        whole.append(all(found[-1] for name, found in hits.items() if name in said))
         extra.append(bool(set(reading.state.facts) - set(said)))
         gone = lost_limits(card, reading.state)
         losing += bool(gone)
-        silent += bool(gone) and not reading.not_understood
+        silent += any(not said_unread(card, name, reading.not_understood) for name in gone)
     n = len(readings)
 
     def row(name: str, count: int, of: int = n) -> dict[str, Any]:
-        base = f"{baseline}_prefs.{name}" if baseline else None
-        return _share(f"{reader}_prefs.{name}", count, of, base)
+        base = f"{prefix.replace(reader, baseline, 1)}.{name}" if baseline else None
+        return _share(f"{prefix}.{name}", count, of, base)
 
     silently = row("people_losing_a_limit_silently", silent)
     if silent:  # the target of EVAL_PLAN 3.3 is none
         silently |= {"status": "missed", "reason": f"{silent} of {n} lost a limit without a word"}
     return [
         *(row(name, sum(found), len(found)) for name, found in sorted(hits.items())),
+        row("every_field", sum(whole)),
         row("unstated_field_added", sum(extra)),
         row("people_losing_a_limit", losing),
         silently,
@@ -247,6 +294,48 @@ def field_table(
 
 class NotReady(Exception):
     """Some recordings that the report needs do not exist yet."""
+
+
+def changed_fields(original: PrefState, variant: PrefState) -> list[str]:
+    """Fields whose value or ruled-out values differ between two readings."""
+
+    def held(state: PrefState) -> dict[str, tuple[Any, Any]]:
+        return {name: (fact.value, fact.ruled_out) for name, fact in state.facts.items()}
+
+    old, new = held(original), held(variant)
+    return sorted(name for name in {*old, *new} if old.get(name) != new.get(name))
+
+
+def score_cues(
+    readings: Sequence[PersonReading], reader: str, baseline: str | None
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """How many texts with an added cue read differently from their originals, and where.
+
+    The recorded reader read each text once, so ordinary variation between two readings counts
+    as a change here.
+    """
+    states = {r.person.person_id: r.state for r in readings}
+    variants = [r.person for r in readings if r.person.cue is not None]
+    changes: list[dict[str, Any]] = [
+        {
+            "person_id": str(person.variant_of),
+            "cue": person.cue,
+            "fields": changed_fields(states[str(person.variant_of)], states[person.person_id]),
+        }
+        for person in variants
+    ]
+
+    def row(name: str, rows: Sequence[Mapping[str, Any]], field: str | None = None) -> Any:
+        hits = sum(bool(r["fields"]) if field is None else field in r["fields"] for r in rows)
+        base = f"{baseline}_cues.{name}" if baseline else None
+        return _share(f"{reader}_cues.{name}", hits, len(rows), base)
+
+    cues = sorted({str(r["cue"]) for r in changes})
+    fields = sorted({field for r in changes for field in r["fields"]})
+    rows = [row("changed", changes)]
+    rows += [row(f"changed.{cue}", [r for r in changes if r["cue"] == cue]) for cue in cues]
+    rows += [row(f"changed.field.{field}", changes, field) for field in fields]
+    return rows, [r for r in changes if r["fields"]]
 
 
 def check_complete(people: Sequence[Person]) -> None:
@@ -320,18 +409,30 @@ def build(settings: Settings) -> dict[str, Any]:
     people = [Person.model_validate(row) for row in read_jsonl(settings.frozen / "people.jsonl")]
     check_complete(people)
     cards = _cards(settings)
-    recorded, ruled = read_people(settings, [p for p in people if p.variant_of is None])
+    metrics: list[dict[str, Any]] = []
+    counts, cue_changes = {}, {}
+    for (reader, baseline), readings in zip(
+        (("recorded", "rules"), ("rules", None)), read_people(settings, people), strict=True
+    ):
+        originals = [r for r in readings if r.person.variant_of is None]
+        metrics += score_people(cards, originals, reader, baseline)
+        counts[reader] = {"all": field_table(cards, originals)}
+        for split in SPLITS:
+            chosen = [r for r in originals if r.person.split == split]
+            metrics += score_people(cards, chosen, reader, baseline, split)
+            counts[reader][split] = field_table(cards, chosen)
+        rows, cue_changes[reader] = score_cues(readings, reader, baseline)
+        metrics += rows
     messages, message_rows = score_all_messages(settings)
     return {
-        "people": len(recorded),
+        "people": sum(person.variant_of is None for person in people),
+        "cue_texts": sum(person.variant_of is not None for person in people),
+        "counts": counts,
+        "cue_changes": cue_changes,
         "messages": messages,
         "note": "Synthetic people. Recorded answers were read by build agents, not by the model "
         "named in a fixture's target.",
-        "metrics": [
-            *score_people(cards, recorded, "recorded", "rules"),
-            *score_people(cards, ruled, "rules", None),
-            *message_rows,
-        ],
+        "metrics": [*metrics, *message_rows],
     }
 
 
@@ -362,22 +463,31 @@ def _print_dev(settings: Settings) -> None:
 
 
 def main(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(description="Score readings against sealed cards.")
+    parser.add_argument("what", nargs="?", choices=["all", "dev", "messages"], default="all")
+    parser.add_argument("--reason", default="M5: preference report")
+    parser.add_argument("--date", help="default: today, UTC")
+    asked = parser.parse_args(argv)
     settings = load_settings()
-    if list(argv) == ["dev"]:
+    if asked.what == "dev":
         _print_dev(settings)
-    elif list(argv) == ["messages"]:
+        return 0
+    if asked.what == "messages":
         _print_rows(score_all_messages(settings)[1])
-    elif argv:
-        print(__doc__)
-        return 2
-    else:
-        try:
-            report = build(settings)
-        except NotReady as error:
-            print(f"not ready: {error}")
-            return 1
-        write_file(output_path(settings), to_json(report))
-        _print_rows(report["metrics"])
+        return 0
+    try:
+        commit = scored_commit(settings.root, SCORED)
+        report = build(settings)
+    except (NotReady, Uncommitted) as error:
+        print(f"not ready: {error}")
+        return 1
+    date = asked.date or dt.datetime.now(dt.UTC).date().isoformat()
+    use = PanelUse(
+        date=date, commit=commit, policy=NO_POLICY, label_source="code", reason=asked.reason
+    )
+    add_line(settings.root, use)  # before anything is shown: whoever sees it has used the people
+    write_file(output_path(settings), to_json(report))
+    _print_rows(report["metrics"])
     return 0
 
 

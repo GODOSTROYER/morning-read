@@ -61,7 +61,7 @@ WRITE_PERSON, WRITE_MESSAGE = "write_person@1", "write_message@1"
 # --------------------------------------------------------------------------------------
 
 
-def _says(text: str, words: str) -> bool:
+def says(text: str, words: str) -> bool:
     return re.sub(r"[\s,]+", " ", words.lower()) in re.sub(r"[\s,]+", " ", text.lower())
 
 
@@ -89,7 +89,7 @@ def conversation_problems(
     if is_private(said):
         problems.append("gives a private reason")
     for what in ("experience_words", "pay_words", "names_college"):
-        if style[what] and not _says(said, style[what]):
+        if style[what] and not says(said, style[what]):
             problems.append(f"{what} not said: {style[what]}")
     if style["pay_words"] is None and re.search(r"(?i)\blpa\b|\blakhs?\b|₹", whole):
         problems.append("names pay, and the card has none")
@@ -98,9 +98,9 @@ def conversation_problems(
     corrects = style["corrects_once"] or {}
     allowed = {*card.cities_ok, corrects.get("first")}
     problems += [f"extra city: {city}" for city in sorted(named - allowed, key=str) if city]
-    if corrects.get("about") in ("experience", "lowest pay") and not _says(said, corrects["first"]):
+    if corrects.get("about") in ("experience", "lowest pay") and not says(said, corrects["first"]):
         problems.append(f"first figure not said: {corrects['first']}")
-    problems += [f"company not said: {c}" for c in card.excluded_companies if not _says(said, c)]
+    problems += [f"company not said: {c}" for c in card.excluded_companies if not says(said, c)]
     if card.display_name.split()[0].lower() in said.lower():
         problems.append("the person says their own name")
     return problems
