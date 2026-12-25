@@ -111,7 +111,7 @@ def test_with_the_flag_it_prints_the_notice_first_and_writes_only_private_files(
     assert code == 0, output
     assert output.startswith(report.NOTICE)
     assert "not a company's no" in output and "never a guarantee" in output
-    written = sorted(str(p.relative_to(tmp_path)) for p in tmp_path.rglob("*") if p.is_file())
+    written = sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*") if p.is_file())
     assert written == ["reports/private/jth.json", "reports/private/jth.txt"]
 
 

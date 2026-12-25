@@ -53,7 +53,7 @@ def repo(tmp_path: Path) -> Path:
 def commit(root: Path, files: dict[str, str]) -> None:
     for name, text in files.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / name).write_text(text)
+        (root / name).write_text(text, "utf-8", newline="\n")
         git(root, "add", "-f", "--", name)
     git(root, "commit", "-q", "-m", "x")
 
@@ -491,7 +491,7 @@ def test_a_reader_field_must_have_the_shape_of_its_record(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     example = REPO / "tests/morning_read/m1/examples/ReaderField.valid.json"
-    row = json.loads(example.read_text())
+    row = json.loads(example.read_text("utf-8"))
     passes(repo, capsys, {READERS: lines(row)})
     commit(repo, {READERS: lines({**row, "note": "secretword"})})
     code, out = run(repo, capsys)
@@ -561,7 +561,9 @@ def test_a_cleared_file_version_is_one_blob_with_one_finding_and_no_quoted_text(
     }
     for (path, blob), finding in check_license.READ_AND_CLEARED.items():
         done = subprocess.run(
-            ["git", "-C", str(root), "cat-file", "-p", blob], capture_output=True, text=True
+            ["git", "-C", str(root), "cat-file", "-p", blob],
+            capture_output=True,
+            encoding="utf-8",
         )
         assert done.returncode == 0, "this test needs the full history (fetch-depth: 0)"
         problems = check_license.inspect(path, done.stdout, check_license.Known()).problems

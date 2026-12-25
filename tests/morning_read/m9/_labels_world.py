@@ -76,7 +76,7 @@ def write_world(root: Path, text: Callable[[int], str] | None = None) -> Setting
         )  # fmt: skip
         path, _ = raw_paths(settings, digest)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(body, "utf-8")
+        path.write_text(body, "utf-8", newline="\n")
     for number in range(1, 121):
         words = f"I am Asha Rao and I want desk work, note {number}."
         people.append(
@@ -102,7 +102,9 @@ def posting(number: int) -> str:
 
 
 def _jsonl(path: Path, rows: Iterable[dict[str, Any]]) -> None:
-    path.write_text("".join(json.dumps(row, sort_keys=True) + "\n" for row in rows), "utf-8")
+    path.write_text(
+        "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows), "utf-8", newline="\n"
+    )
 
 
 def page_data(path: Path) -> dict[str, Any]:
