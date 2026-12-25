@@ -16,7 +16,9 @@ DATASETS = 200 if FAST else FULL_COUNT
 
 
 def load_rule() -> dict[str, Any]:
-    loaded: dict[str, Any] = yaml.safe_load((ROOT / "evals" / "verdict_rule.yaml").read_text())
+    loaded: dict[str, Any] = yaml.safe_load(
+        (ROOT / "evals" / "verdict_rule.yaml").read_text(encoding="utf-8")
+    )
     return loaded
 
 

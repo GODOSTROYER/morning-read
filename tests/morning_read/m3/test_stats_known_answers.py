@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from statistics import NormalDist
+from typing import Any
 
 import numpy as np
 import pytest
@@ -70,15 +71,28 @@ def test_no_difference_gives_exactly_zero() -> None:
 
 
 def test_random_sign_flips_average_to_zero() -> None:
-    """Unit test only; never published (EVAL_PLAN section 3.1)."""
+    """Unit test only; never published (EVAL_PLAN section 3.1).
+
+    Each flip turns a person's whole row over, then goes through the interval the verdict uses.
+    """
+    flips, n = 400, 120
     rng = np.random.default_rng(5)
-    d = rng.normal(0.4, 1.0, size=120)
-    signs = rng.choice([-1.0, 1.0], size=(4000, 120))
-    means = signs @ d / 120
-    error = math.sqrt((d**2).sum()) / 120
-    # Five Monte Carlo errors each: of a mean of 4,000, and of a standard deviation.
-    assert abs(means.mean()) < 5 * error / math.sqrt(4000)
-    assert means.std() == pytest.approx(error, rel=5 / math.sqrt(2 * 4000))
+    d = rng.poisson(0.03, size=(n, 40)) - rng.poisson(0.01, size=(n, 40)).astype(float)
+    people, companies = stats.resample_counts(n, 200, 1), stats.resample_counts(40, 200, 2)
+    effects = [
+        stats.wider_bootstrap(d * rng.choice([-1.0, 1.0], size=(n, 1)), people, companies)
+        for _ in range(flips)
+    ]
+    estimates = np.array([effect.estimate for effect in effects])
+    error = math.sqrt((d.sum(axis=1) ** 2).sum()) / n  # exact, for independent signs
+    # Five Monte Carlo errors each: of a mean of `flips`, and of a standard deviation.
+    assert abs(estimates.mean()) < 5 * error / math.sqrt(flips)
+    assert estimates.std() == pytest.approx(error, rel=5 / math.sqrt(2 * flips))
+    # The draws follow their own estimate, so they average to zero as well. Theirs is the same
+    # error plus that of 200 shared draws, whose spread is at most the widest interval / 3.92.
+    middle = np.mean([effect.draws.mean() for effect in effects])
+    shared = max(effect.width() for effect in effects) / 3.92 / math.sqrt(200)
+    assert abs(middle) < 5 * (error / math.sqrt(flips) + shared)
 
 
 def test_ratio_of_totals() -> None:
@@ -87,6 +101,16 @@ def test_ratio_of_totals() -> None:
     effect = stats.bootstrap_ratio(bad, sent, draws)
     assert effect.estimate == pytest.approx(3 / 8)
     assert effect.draws.tolist() == pytest.approx([3 / 8, 2 / 8])
+    # The same redrawn people above and below the line, so a share stays a share.
+    again = stats.resample_counts(4, 500, 3)
+    shares = stats.bootstrap_ratio(bad, sent, again).draws
+    by_hand = [
+        sum(row[i] * bad[i] for i in range(4)) / sum(row[i] * sent[i] for i in range(4))
+        for row in again
+        if sum(row[i] * sent[i] for i in range(4)) > 0
+    ]
+    assert shares == pytest.approx(by_hand)
+    assert shares.min() >= 0 and shares.max() <= 1
     with pytest.raises(ValueError):
         stats.bootstrap_ratio(bad, np.zeros(4), stats.resample_counts(4, 10, 0))
 
@@ -116,6 +140,36 @@ def test_nested_bootstrap_point_estimate_and_hold_everything() -> None:
         old_losses, old_losses, {"d_good": (counts, counts)}, 0.10, draws=200, seed=1
     )
     assert np.all(same.effects["d_good"].draws == 0.0)
+
+
+def test_nested_bootstrap_pairs_the_calibration_people() -> None:
+    """Two policies with the same losses always choose the same threshold, whoever is redrawn."""
+    rng = np.random.default_rng(6)
+    grid = 21
+    # Each person's loss rises at a point of their own, so the threshold moves between redraws.
+    start = rng.integers(0, 60, size=(40, 1))
+    losses = 0.2 * (np.arange(grid)[None, :] >= start) + 0.2 * (
+        np.arange(grid)[None, :] >= start + 5
+    )
+    counts = rng.poisson(0.2, size=(30, grid)).cumsum(axis=1).astype(float)
+    same = stats.nested_bootstrap(losses, losses, {"d": (counts, counts)}, 0.10, 400, seed=1)
+    assert np.all(same.effects["d"].draws == 0.0)
+    one, two = (
+        stats.nested_bootstrap(losses, 0 * losses, {"d": (counts, counts)}, 0.10, 400, seed=seed)
+        for seed in (1, 2)
+    )
+    assert len(np.unique(one.effects["d"].draws)) > 10
+    assert not np.array_equal(one.effects["d"].draws, two.effects["d"].draws)
+
+
+def test_nested_bootstrap_with_a_fixed_threshold_is_bootstrap_a() -> None:
+    """With no calibration loss the threshold never moves, so the draws are known exactly."""
+    rng = np.random.default_rng(7)
+    old, new = rng.poisson(1.0, size=(2, 30, 3)).astype(float)
+    none = np.zeros((40, 3))
+    found = stats.nested_bootstrap(none, none, {"d": (old, new)}, 0.10, 400, seed=8).effects["d"]
+    plain = stats.bootstrap_people((new - old)[:, -1], stats.resample_counts(30, 400, (8, 1)))
+    assert found.draws == pytest.approx(plain.draws)
 
 
 def test_wilson_and_the_bound_beside_a_zero() -> None:
@@ -170,32 +224,45 @@ def _sends(n: int, bad_rate: float, sens: float, spec: float, seed: int) -> tupl
 
 @pytest.mark.parametrize("bad_rate", [0.08, 0.40])
 def test_corrected_range_undoes_a_known_judge_error(bad_rate: float) -> None:
-    """Two sends each morning and a judge right 90% of the time, known almost exactly.
+    """Two sends each morning; the judge catches 80% of bad jobs and passes 95% of good ones.
 
-    The sampling error follows from the counts. The share called bad, q = 0.1 + 0.8 * rate, has
-    error sqrt(q (1 - q) / sends); undoing the judge divides it by 0.8; and 1 - (1 - rate)^2
-    multiplies it by 2 (1 - rate). The judge's own rates, from 100,000 pairs each, add
-    sqrt(0.09 / 100,000) times at most 1 / 0.8 each. Checks allow five errors.
+    The two rates differ so that swapping them shows. The sampling error follows from the
+    counts. The share called bad, q = 0.05 + 0.75 * rate, has error sqrt(q (1 - q) / sends);
+    undoing the judge divides it by 0.75; and 1 - (1 - rate)^2 multiplies it by 2 (1 - rate).
+    The judge's own rates, from 100,000 pairs each, add at most sqrt(0.16 / 100,000) and
+    sqrt(0.0475 / 100,000), also over 0.75. Checks allow five errors.
     """
     n, draws, checked = 4000, 400, 100_000
-    person, morning, judged, _ = _sends(n, bad_rate, 0.90, 0.90, 1)
+    sens, spec = 0.80, 0.95
+    person, morning, judged, _ = _sends(n, bad_rate, sens, spec, 1)
     plain = np.zeros(len(judged), dtype=bool)
     truth = 1 - (1 - bad_rate) ** 2
-    called = 0.1 + 0.8 * bad_rate
-    share_error = math.sqrt(called * (1 - called) / len(judged) + 2 * 0.09 / checked) / 0.8
+    called = (1 - spec) + (sens + spec - 1) * bad_rate
+    judge_variance = (
+        bad_rate**2 * sens * (1 - sens) + (1 - bad_rate) ** 2 * spec * (1 - spec)
+    ) / checked
+    share_error = math.sqrt(called * (1 - called) / len(judged) + judge_variance) / 0.75
     error = 2 * (1 - bad_rate) * share_error
     uncorrected = 1 - (1 - called) ** 2
-    assert uncorrected - truth > 5 * error  # the correction has something to undo
-    right = round(0.9 * checked)
-    result = stats.corrected_range(
-        person, morning, judged, plain, n, (right, checked), (right, checked), draws, 1
-    )
-    assert result is not None and result.draws_skipped == 0
+    assert abs(uncorrected - truth) > 5 * error  # the correction has something to undo
+
+    def corrected(level: float) -> stats.CorrectedRange:
+        found = stats.corrected_range(
+            person, morning, judged, plain, n,
+            (round(sens * checked), checked), (round(spec * checked), checked),
+            draws, 1, level=level,
+        )  # fmt: skip
+        assert found is not None and found.draws_skipped == 0
+        return found
+
+    result = corrected(0.95)
     assert abs((result.low + result.high) / 2 - truth) < 5 * error
     # A 95% range is 3.92 errors wide, itself known to five errors of two quantiles.
     end = math.sqrt(0.025 * 0.975 / draws) / NormalDist().pdf(1.96)
     slack = 5 * math.sqrt(2) * end / 3.92
     assert result.high - result.low == pytest.approx(3.92 * error, rel=slack + 0.1)
+    narrower = corrected(0.90)
+    assert result.low < narrower.low < narrower.high < result.high
 
 
 def test_corrected_range_edges() -> None:
@@ -222,23 +289,39 @@ def test_h1_and_h2_point_estimates_by_hand() -> None:
     # Person 0 has two non-empty mornings, person 1 one, person 2 none.
     # Persons 0 and 1 are both drawn, then one morning each: inclusion 1/2, 1/2, 1.
     h1 = stats.h1_estimates(
-        [0, 0, 1], [1, 0, 0], [1, NAN, 1], [0.5, 0.5, 1.0], n_people=3, draws=200, seed=1
+        [0, 0, 1],
+        [1, 0, 0],
+        [1, NAN, 1],
+        [0.5, 0.5, 1.0],
+        n_people=3,
+        draws=200,
+        seed=1,
+        drawn=[True, False, True],
     )
     assert h1.judge_only.estimate == pytest.approx(1 / 15)
     assert h1.human_only.estimate == pytest.approx((1 / 0.5 + 1 / 1.0) / 15)
     h2 = stats.h2_estimates(
-        [0, 0, 1, 2], [1, 0, -1, 1], [1, NAN, -1, NAN], [0.5] * 4, n_people=4, draws=200, seed=1
+        [0, 0, 1, 2],
+        [1, 0, -1, 1],
+        [1, NAN, -1, NAN],
+        [0.5] * 4,
+        n_people=4,
+        draws=200,
+        seed=1,
+        drawn=[True, False, True, False],
     )
     assert h2.judge_only.estimate == pytest.approx(0.25)
     assert h2.human_only.estimate == pytest.approx(0.0)
 
 
 def test_label_estimates_when_everything_is_labelled_or_nothing_is() -> None:
-    everything = stats.h2_estimates([0, 1, 2], [1, 0, 0], [0, 1, 1], [1, 1, 1], 3, 500, 1)
+    everything = stats.h2_estimates(
+        [0, 1, 2], [1, 0, 0], [0, 1, 1], [1, 1, 1], 3, 500, 1, drawn=[True] * 3
+    )
     assert everything.combined.estimate == pytest.approx(2 / 3)
     assert everything.judge_weight == 0.0
     with pytest.raises(ValueError):
-        stats.h2_estimates([0, 1], [1, 0], [NAN, NAN], [1, 1], 2, 100, 1)
+        stats.h2_estimates([0, 1], [1, 0], [NAN, NAN], [1, 1], 2, 100, 1, drawn=[False, False])
 
 
 def test_skew_correction_moves_the_percentiles() -> None:
@@ -262,8 +345,8 @@ def test_normal_interval_uses_the_standard_error() -> None:
 
 def test_h1_is_corrected_for_skew_and_h2_is_normal() -> None:
     rows = ([0, 1, 2, 3], [1, 0, 0, 1], [1, 0, NAN, NAN], [0.5] * 4)
-    h1 = stats.h1_estimates(*rows, n_people=6, draws=300, seed=1)
-    h2 = stats.h2_estimates(*rows, n_people=6, draws=300, seed=1)
+    h1 = stats.h1_estimates(*rows, n_people=6, draws=300, seed=1, drawn=[True, True, False, False])
+    h2 = stats.h2_estimates(*rows, n_people=6, draws=300, seed=1, drawn=[True, True, False, False])
     assert h1.human_only.standard_error is None and h1.human_only.acceleration != 0
     for effect in (h2.judge_only, h2.human_only, h2.combined):
         assert effect.acceleration == 0 and effect.standard_error is not None
@@ -279,3 +362,60 @@ def test_jackknife_error_of_a_mean_is_the_textbook_one() -> None:
 def test_margin_share() -> None:
     assert stats.margin_share(-0.5, 5.0) == pytest.approx(0.1)
     assert stats.margin_share(0.25, 0.0) is None
+
+
+def test_combined_estimate_by_hand() -> None:
+    """Four people with one changed pair each; the first two are drawn, with chance 1/2.
+
+    Per person: judge f = 1, 0, 1, 1; weighted human grade 2, 0, 0, 0; and the gap between the
+    judge on all pairs and on drawn ones -1, 0, 1, 1. The gap has mean 1/4 and variance 11/16,
+    and its covariance with the grades is -1/2 - 1/8 = -5/8. So the judge's weight is 10/11, and
+    the estimate is 1/2 + 10/11 * (3/4 - 1/2) = 8/11.
+    """
+    found = stats.h2_estimates(
+        [0, 1, 2, 3], [1, 0, 1, 1], [1, 0, NAN, NAN], [0.5] * 4, 4, 200, 1,
+        drawn=[True, True, False, False],
+    )  # fmt: skip
+    assert found.judge_weight == pytest.approx(10 / 11)
+    assert found.human_only.estimate == pytest.approx(1 / 2)
+    assert found.combined.estimate == pytest.approx(8 / 11)
+
+
+@pytest.mark.parametrize("estimator", [stats.h1_estimates, stats.h2_estimates])
+def test_a_drawn_row_without_a_grade_raises(estimator: Any) -> None:
+    """A lost grade must not pass for "not drawn", which would count it as good."""
+    rows: tuple[Any, ...] = ([0, 1, 2], [1, 0, 1], [1, NAN, NAN], [0.5] * 3, 3, 100, 1)
+    assert estimator(*rows, drawn=[True, False, False]).human_only.estimate > 0
+    with pytest.raises(ValueError, match="1 drawn rows have no grade"):
+        estimator(*rows, drawn=[True, True, False])
+    with pytest.raises(ValueError, match="not drawn"):
+        estimator(*rows, drawn=[False, False, False])
+    with pytest.raises(ValueError, match="one entry per row"):
+        estimator(*rows, drawn=[True, False])
+
+
+@pytest.mark.parametrize("estimator", [stats.h1_estimates, stats.h2_estimates])
+def test_all_good_grades_give_no_interval(estimator: Any) -> None:
+    """75 of 120 rows graded, all good, while the judge flags 11: not "0% to 0%"."""
+    judge = np.zeros(120)
+    judge[:11] = 1
+    human = np.where(np.arange(120) < 75, 0.0, NAN)
+    found = estimator(
+        np.arange(120), judge, human, np.full(120, 75 / 120), 120, 300, 1, drawn=np.arange(120) < 75
+    )
+    assert found.human_only.estimate == 0.0
+    assert "every redraw" in found.human_only.no_interval
+    for ask in (found.human_only.interval, found.human_only.width, found.combined.interval):
+        with pytest.raises(ValueError, match="no interval"):
+            ask()
+    with pytest.raises(ValueError, match="no interval"):
+        found.human_only.bound(0.95)
+    assert found.judge_only.no_interval is None and found.judge_only.width() > 0
+
+
+def test_employers_with_changes() -> None:
+    bad, good = np.zeros((3, 5)), np.zeros((3, 5))
+    bad[0, 1], bad[1, 1] = 1, -1  # cancels in the mean, but the employer still carries changes
+    good[2, 4] = -1
+    assert stats.employers_with_changes(bad, good) == 2
+    assert stats.employers_with_changes(bad) == 1

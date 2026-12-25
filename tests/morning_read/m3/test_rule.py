@@ -6,7 +6,7 @@ import re
 
 from ._common import ROOT, load_rule
 
-PLAN = (ROOT / "docs" / "EVAL_PLAN.md").read_text().replace("\u2212", "-")
+PLAN = (ROOT / "docs" / "EVAL_PLAN.md").read_text(encoding="utf-8").replace("\u2212", "-")
 SECTION = PLAN[PLAN.index("### 5.4 The rule") : PLAN.index("### 5.5 Secondary policies")]
 SECONDARY = PLAN[PLAN.index("### 5.5 Secondary") : PLAN.index("### 5.6 Margins and power")]
 
@@ -56,7 +56,13 @@ def test_steps_floor_and_uncertain_labels() -> None:
     table = re.findall(r"^\| (\d) \| .* \| \*\*([A-Z ]+)\*\*", SECTION, flags=re.M)
     by_step = {int(step): result for step, result in table}
     assert {step["step"]: step["result"] for step in rule["steps"]} == by_step
-    assert [step["step"] for step in rule["steps"]] == [1, 2, 3, 4, 5]
+    assert [(step["step"], step["when"]) for step in rule["steps"]] == [
+        (1, "no_changed_openings"),
+        (2, "label_coverage_below_floor"),
+        (3, "any_block_condition"),
+        (4, "all_ship_conditions"),
+        (5, "otherwise"),
+    ]
     assert rule["comparison"] == "fixed"
     assert rule["label_coverage_floor"] == _number(r"Label coverage below (\d+)%") / 100
     uncertain = rule["label_uncertainty"]
@@ -71,6 +77,9 @@ def test_intervals_and_secondary_rule() -> None:
     rule = load_rule()
     assert rule["intervals"]["draws"] == 10_000 and "10,000 paired draws" in PLAN
     assert rule["intervals"]["d_empty3"] == "people"
+    assert "**Use the wider of A and B** for `d_bad` and `d_good`; A for `e`" in PLAN
+    for effect in ("d_bad", "d_good"):
+        assert rule["intervals"][effect] == "wider_of_people_and_people_by_company"
     secondary = rule["secondary"]
     assert "**harm** = twice the smallest one-sided p" in SECONDARY
     assert secondary["harm"]["multiplier"] == 2

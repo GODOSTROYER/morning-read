@@ -297,3 +297,131 @@ def test_secondary_codings_must_agree() -> None:
     assert result["a"].label == "Secondary: not enough evidence"
     assert result["a"].reason == "uncertain labels change the result"
     assert result["b"].label == "Secondary: within the margins"
+
+
+# --- At and beside each exact limit ---
+
+NORMAL = NormalDist()
+
+
+def bounded(level: float, value: float, error: float = 0.05) -> Effect:
+    """An effect whose bound at ``level`` is ``value``, to within one step of the draws."""
+    found = effect(value - NORMAL.inv_cdf(level) * error, error)
+    return replace(found, draws=found.draws + value - found.bound(level))
+
+
+@pytest.mark.parametrize(
+    ("name", "level", "limit", "bad_side"),
+    [("d_bad", 0.025, 0.0, 1), ("d_good", 0.975, 0.0, -1), ("d_empty3", 0.025, 0.0, 1)],
+)
+def test_block_limits(name: str, level: float, limit: float, bad_side: int) -> None:
+    """B2, B3 and B4 fire just past the limit of their own bound and not just before it."""
+    rule = {"d_bad": "B2", "d_good": "B3", "d_empty3": "B4"}[name]
+    error = 0.05
+    past = decide(replace(CALM, **{name: bounded(level, limit + bad_side * 1e-3, error)}))
+    before = decide(replace(CALM, **{name: bounded(level, limit - bad_side * 1e-3, error)}))
+    assert (past.result, past.rule_fired) == (BLOCK, rule)
+    assert before.result != BLOCK
+    # Between the 2.5% and the 5% bound: a rule run at 5% would block here.
+    looser = 0.05 if bad_side > 0 else 0.95
+    between = effect(bad_side * error * 1.8, error)
+    assert (
+        (between.bound(level) - limit) * bad_side < 0 < (between.bound(looser) - limit) * bad_side
+    )
+    assert decide(replace(CALM, **{name: between})).result != BLOCK
+
+
+@pytest.mark.parametrize(
+    ("name", "level", "margin", "bad_side"),
+    [("d_bad", 0.95, 0.25, 1), ("d_good", 0.05, -0.50, -1)],
+)
+def test_ship_margins(name: str, level: float, margin: float, bad_side: int) -> None:
+    def at(value: float) -> str:
+        return decide(replace(CALM, **{name: bounded(level, value, 0.16)})).result
+
+    assert at(margin - bad_side * 1e-3) == SHIP
+    assert at(margin + bad_side * 1e-3) == NOT_ENOUGH
+    # The 95% bound counts, not the 90% one: here only the 90% one is inside the margin.
+    inner = 0.90 if bad_side > 0 else 0.10
+    between = effect(margin - bad_side * 0.16 * 1.45, 0.16)
+    assert (
+        (between.bound(inner) - margin) * bad_side < 0 < (between.bound(level) - margin) * bad_side
+    )
+    assert decide(replace(CALM, **{name: between})).result == NOT_ENOUGH
+
+
+@pytest.mark.parametrize(("name", "margin"), [("d_bad", 0.25), ("d_good", -0.50)])
+def test_a_bound_exactly_at_the_margin_ships(name: str, margin: float) -> None:
+    """The plan says at most and at least, so equality is inside."""
+    draws = np.concatenate([np.full(5000, -margin), np.full(5000, margin)])
+    assert decide(replace(CALM, **{name: Effect(0.0, draws, "x")})).result == SHIP
+
+
+def test_a_bound_of_exactly_zero_is_not_harm() -> None:
+    zero, some = Effect(0.0, np.zeros(100), "x"), effect(0.5, 0.05)
+    only_good_added = decide(replace(CALM, d_bad=zero, d_good=some))
+    only_bad_removed = decide(replace(CALM, d_bad=effect(-0.5, 0.05), d_good=zero))
+    assert only_good_added.result == only_bad_removed.result == SHIP
+    assert decide(replace(CALM, d_empty3=zero)).result == SHIP
+
+
+def test_yaml_steps_are_the_order_the_code_follows() -> None:
+    """Each pair of neighbouring steps, with inputs that meet both: the earlier one wins."""
+    steps = [step["when"] for step in RULE["steps"]]
+    low = {"label_source": "full", "label_coverage": 0.949}
+    met = {
+        "no_changed_openings": decide(changed_openings=0, rule_breaks=1, **low),
+        "label_coverage_below_floor": decide(rule_breaks=1, **low),
+        "any_block_condition": decide(replace(HARM, bad_morning_new=0.5), rule_breaks=1),
+        "all_ship_conditions": decide(CALM),
+        "otherwise": decide(replace(CALM, bad_morning_new=0.5)),
+    }
+    assert steps == list(met)
+    assert [met[step["when"]].result for step in RULE["steps"]] == [
+        step["result"] for step in RULE["steps"]
+    ]
+
+
+def test_better_needs_a_clear_gain_in_every_coding() -> None:
+    zero = Effect(0.0, np.zeros(100), "x")
+    nothing = decide(replace(CALM, d_bad=zero, d_good=zero))
+    assert (nothing.result, nothing.better) == (SHIP, False)  # an interval that touches zero
+    gain = replace(CALM, d_bad=effect(-0.3, 0.05))
+    assert full(gain, gain).better
+    for split in (full(gain, CALM), full(CALM, gain)):
+        assert (split.result, split.better) == (SHIP, False)
+
+
+# --- Every part of the secondary rule ---
+
+
+def test_secondary_harm_from_good_jobs_and_from_empty_mornings() -> None:
+    assert labels(a=secondary(replace(CALM, d_good=effect(-0.4, 0.05)))) == {"a": "harm found"}
+    assert labels(a=secondary(replace(CALM, d_empty3=effect(0.10, 0.02)))) == {"a": "harm found"}
+    unsure = secondary(replace(CALM, d_good=effect(-0.2, 0.25)))
+    assert labels(a=unsure) == {"a": "not enough evidence"}
+
+
+def test_secondary_p_is_the_largest_over_the_codings() -> None:
+    weak, strong = replace(CALM, d_bad=effect(0.05, 0.05)), replace(CALM, d_bad=effect(0.2, 0.05))
+    codings = (replace(weak, cannot_tell="bad"), replace(strong, cannot_tell="good"))
+    found = stats.secondary_results(RULE, {"a": secondary(*codings, label_source="full")})["a"]
+    by_coding = [stats.secondary_p_values(RULE, version) for version in codings]
+    assert by_coding[0][0] > by_coding[1][0] and by_coding[0][1] < by_coding[1][1]
+    assert found.harm_p == by_coding[0][0]
+    assert found.within_p == by_coding[1][1]
+
+
+# --- Harm at very few employers ---
+
+
+@pytest.mark.parametrize(("employers", "result"), [(3, NOT_ENOUGH), (4, BLOCK)])
+def test_harm_from_three_employers_cannot_block_by_b2(employers: int, result: str) -> None:
+    """A stated limit, not a target: bootstrap B misses three given employers of 48 in
+    (45/48)^48 = 4.5% of draws, more than the 2.5% that B2 allows, and four in 1.5%."""
+    d_bad = np.zeros((120, 48))
+    d_bad[:, :employers] = 1.0  # one more bad job for everyone from each
+    people, companies = stats.resample_counts(120, 10_000, 1), stats.resample_counts(48, 10_000, 2)
+    found = decide(replace(CALM, d_bad=stats.wider_bootstrap(d_bad, people, companies)))
+    assert found.result == result
+    assert stats.employers_with_changes(d_bad, np.zeros((120, 48))) == employers

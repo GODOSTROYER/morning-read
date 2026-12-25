@@ -16,7 +16,7 @@ import pytest
 from evals import simulate as sim
 from morning_read import gate, stats
 
-from ._common import DATASETS, slack
+from ._common import DATASETS, FAST, slack
 
 pytestmark = pytest.mark.slow
 
@@ -33,8 +33,13 @@ REFERENCE = 200_000
 
 
 def covered(effects: Sequence[stats.Effect], truth: float) -> float:
-    inside = [low <= truth <= high for low, high in (e.interval() for e in effects)]
-    return float(np.mean(inside))
+    """Share of intervals that hold the truth. An interval that was withheld does not."""
+    inside = 0
+    for effect in effects:
+        if effect.no_interval is None:
+            low, high = effect.interval()
+            inside += low <= truth <= high
+    return inside / len(effects)
 
 
 def report(name: str, share: float) -> None:
@@ -72,6 +77,28 @@ def test_risk_control_holds_on_average() -> None:
         )
         assert np.mean(found) <= alpha + 2 * error
         assert np.mean(found) > alpha / 2  # it controls risk without sending almost nothing
+
+
+def test_risk_control_needs_its_correction_with_few_people() -> None:
+    """With 20 people the plain rule, without the "+ 1", breaks the promise and ours keeps it.
+
+    At 80 people the test above cannot tell the two apart; `test_gate.py` pins the exact rule.
+    """
+    alpha, n = 0.10, 20
+    ours, plain = [], []
+    for index in range(DATASETS):
+        rng = np.random.default_rng((71, index))
+        jobs = sim.draw_jobs(S, sim.draw_employers(S, rng), sim.draw_people(140, rng), rng, False)
+        losses = gate.loss_matrix(jobs.risk, jobs.bad_if("bad"))
+        chosen = gate.choose_index(losses[:n], alpha)
+        ours.append(0.0 if chosen is None else float(losses[n:, chosen].mean()))
+        passes = np.append(losses[:n].mean(axis=0) <= alpha, False)
+        first = int(np.argmin(passes))
+        plain.append(float(losses[n:, first - 1].mean()) if first else 0.0)
+    error = np.std(ours) / math.sqrt(len(ours))
+    assert np.mean(ours) <= alpha + 2 * error
+    if not FAST:  # 200 datasets are too few to show the difference
+        assert np.mean(plain) > alpha + 2 * np.std(plain) / math.sqrt(len(plain))
 
 
 @pytest.mark.parametrize(("case", "truth"), [(BAD, 0.25), (GOOD, -0.50)], ids=["d_bad", "d_good"])
@@ -166,7 +193,14 @@ def test_h1_recovers_the_bad_morning_rate() -> None:
         assert len(np.unique(sample.inclusion)) > 1
         found.append(
             stats.h1_estimates(
-                sample.person, sample.judge, sample.human, sample.inclusion, 120, 2000, (23, index)
+                sample.person,
+                sample.judge,
+                sample.human,
+                sample.inclusion,
+                120,
+                2000,
+                (23, index),
+                drawn=sample.drawn,
             )
         )
     check_label_estimates("H1", found, truth)
@@ -205,10 +239,17 @@ def test_h2_recovers_the_effect_on_bad_jobs(harm: float, unequal: bool) -> None:
                 take = rng.choice(rows, size=max(1, round(share * len(rows))), replace=False)
                 human[take] = (sign * bad)[take]
                 inclusion[rows] = len(take) / len(rows)
-            sample = sim.LabelSample(who, judge, human, inclusion)
+            sample = sim.LabelSample(who, judge, human, inclusion, ~np.isnan(human))
         found.append(
             stats.h2_estimates(
-                sample.person, sample.judge, sample.human, sample.inclusion, 120, 2000, (27, index)
+                sample.person,
+                sample.judge,
+                sample.human,
+                sample.inclusion,
+                120,
+                2000,
+                (27, index),
+                drawn=sample.drawn,
             )
         )
     check_label_estimates("H2", found, truth)
@@ -224,8 +265,12 @@ def check_label_estimates(name: str, found: list[stats.LabelEstimates], truth: f
         # 0.002 allows for the error of the reference population itself.
         assert abs(centre - truth) < 3.5 * error + 0.002
         assert 0.92 - slack(0.92) <= share <= 0.97 + slack(0.97)
-    alone, combined = (
-        np.mean([getattr(estimates, row).width() for estimates in found])
-        for row in ("human_only", "combined")
-    )
-    assert combined <= alone  # the judge's answers never cost precision
+    # The judge's grades must bring a real gain: a copy of the human row would not do.
+    pairs = [
+        (estimates.human_only.width(), estimates.combined.width())
+        for estimates in found
+        if estimates.human_only.no_interval is None and estimates.combined.no_interval is None
+    ]
+    alone, combined = np.mean(pairs, axis=0)
+    assert combined < 0.97 * alone
+    assert np.mean([estimates.judge_weight for estimates in found]) > 0.1
