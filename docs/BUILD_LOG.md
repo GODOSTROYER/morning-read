@@ -379,3 +379,24 @@ both-ways rule's business). Numbers are compared with a tolerance of 1e-9.
 ## M8
 
 ## M9
+
+- **2026-12-25. `mr jth` was built without the JTH files, and tested on invented rows only.** The
+  shape is assumed: one CSV, one row per process. So are these column names: `candidate_id`,
+  `job_id`, `resume_sent_date`, `interview_date`, `candidate_skills`, `job_skills`, and `;`
+  between skills. Only `last_stage_reached` and `end_of_process_date` come from the spec. The
+  owner must check the map in `src/morning_read/adapters/jth/columns.py` against the real header
+  before any run. A missing column stops the run and is named.
+- **2026-12-25. JTH rows.** The file is taken to end on its latest sent or interview date;
+  `--as-of` overrides it. An interview dated before the sent date is a recording error and the row
+  is left out. Rows of one day are never split over two blocks. A pair counts as seen even if its
+  earlier row was then left out. Left-out rows still count in a job's past rate.
+- **2026-12-25. JTH choices fixed before any real data.** Past rate: weight 5 towards the rate of
+  all jobs. Stop rule: the past rate wins if no policy has a higher interview rate at 30% sent on
+  the calibration block; a tie counts as a win. No-interview limit: 0.25, as the share of a job's
+  processes sent with no interview recorded, averaged over jobs, with the cut-off chosen as in
+  EVAL_PLAN section 4. The detectable difference is for 30% sent, 80% power and a 5% level, and
+  reads no outcome of the test block.
+- **2026-12-25. JTH leak check.** It runs every time inputs are built: no forbidden or protected
+  column, no cell dated after the sent date, and no change when later processes are removed and
+  unsettled outcomes are reversed. Skills carry no date, so it cannot tell whether they were
+  edited later; the report says so.
