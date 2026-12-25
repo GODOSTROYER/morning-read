@@ -142,6 +142,11 @@ order they happened. Each milestone writes under its own heading. Entries are da
   `assumptions.human_label_half_widths`, because the record in SCHEMAS section 7 is closed.
 - **2026-12-25. Reduced counts.** Under `MR_FAST=1` coverage tests use 200 datasets. Bands widen
   by three standard errors at 200 less three at 1,000, and by nothing in the full run.
+- **2026-12-25. First full `make sim`: every engineering gate met, on the first run.** The remedy
+  of EVAL_PLAN 5.6 (tightening B2 to B4 to 1%) was not needed and not used. Results are in
+  `reports/sim.json`. They rest on the assumed variances printed there; M6a repeats them with
+  measured ones. Known weak spot: at 3.1 changed jobs a week the check rarely says SHIP for a
+  harmless change; it says NOT ENOUGH EVIDENCE about two times in three.
 
 ## M5
 

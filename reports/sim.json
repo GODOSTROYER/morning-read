@@ -1,0 +1,266 @@
+{
+  "assumptions": {
+    "case_details": {
+      "bad_at_margin@1.2": {
+        "block_interval": [
+          0.9089,
+          0.9325
+        ],
+        "counts": {
+          "BLOCK": 1843,
+          "NO CHANGE": 0,
+          "NOT ENOUGH EVIDENCE": 156,
+          "SHIP": 1
+        },
+        "mean_bad_morning_rate": 0.0878,
+        "mean_bad_share_of_sent": 0.0907,
+        "mean_changed_per_week": 1.2091,
+        "mean_coverage": 0.3331,
+        "mean_empty_mornings": 0.3387,
+        "mean_good_jobs_kept": 0.4249,
+        "mean_true_d_bad": 0.2513,
+        "mean_true_d_good": -0.0021,
+        "panels_sending_nothing": 0.0,
+        "panels_with_bad_morning_rate_above_alpha": 0.232,
+        "rules_fired": {
+          "B2": 1843
+        },
+        "ship_interval": [
+          0.0001,
+          0.0028
+        ],
+        "stated_true_d_bad": 0.25,
+        "stated_true_d_good": 0.0,
+        "worse_of_two_block": 0.998,
+        "worse_of_two_ship": 0.0
+      },
+      "good_at_margin@1.2": {
+        "block_interval": [
+          0.8761,
+          0.9034
+        ],
+        "counts": {
+          "BLOCK": 1781,
+          "NO CHANGE": 0,
+          "NOT ENOUGH EVIDENCE": 199,
+          "SHIP": 20
+        },
+        "mean_bad_morning_rate": 0.0877,
+        "mean_bad_share_of_sent": 0.0906,
+        "mean_changed_per_week": 1.209,
+        "mean_coverage": 0.3331,
+        "mean_empty_mornings": 0.3384,
+        "mean_good_jobs_kept": 0.4249,
+        "mean_true_d_bad": -0.0002,
+        "mean_true_d_good": -0.4987,
+        "panels_sending_nothing": 0.0,
+        "panels_with_bad_morning_rate_above_alpha": 0.225,
+        "rules_fired": {
+          "B3": 1770,
+          "B4": 11
+        },
+        "ship_interval": [
+          0.0065,
+          0.0154
+        ],
+        "stated_true_d_bad": 0.0,
+        "stated_true_d_good": -0.5,
+        "worse_of_two_block": 0.9055,
+        "worse_of_two_ship": 0.0075
+      },
+      "harmless@1.2": {
+        "block_interval": [
+          0.0061,
+          0.0148
+        ],
+        "counts": {
+          "BLOCK": 19,
+          "NO CHANGE": 0,
+          "NOT ENOUGH EVIDENCE": 288,
+          "SHIP": 1693
+        },
+        "mean_bad_morning_rate": 0.0873,
+        "mean_bad_share_of_sent": 0.0901,
+        "mean_changed_per_week": 1.2114,
+        "mean_coverage": 0.3332,
+        "mean_empty_mornings": 0.3384,
+        "mean_good_jobs_kept": 0.4253,
+        "mean_true_d_bad": 0.0007,
+        "mean_true_d_good": 0.0013,
+        "panels_sending_nothing": 0.0,
+        "panels_with_bad_morning_rate_above_alpha": 0.2265,
+        "rules_fired": {
+          "B4": 19
+        },
+        "ship_interval": [
+          0.83,
+          0.8616
+        ],
+        "stated_true_d_bad": 0.0,
+        "stated_true_d_good": 0.0,
+        "worse_of_two_block": 0.1115,
+        "worse_of_two_ship": 0.5925
+      },
+      "harmless@2.0": {
+        "block_interval": [
+          0.0105,
+          0.0213
+        ],
+        "counts": {
+          "BLOCK": 30,
+          "NO CHANGE": 0,
+          "NOT ENOUGH EVIDENCE": 682,
+          "SHIP": 1288
+        },
+        "mean_bad_morning_rate": 0.0874,
+        "mean_bad_share_of_sent": 0.0904,
+        "mean_changed_per_week": 1.9887,
+        "mean_coverage": 0.3328,
+        "mean_empty_mornings": 0.3388,
+        "mean_good_jobs_kept": 0.4248,
+        "mean_true_d_bad": 0.0001,
+        "mean_true_d_good": 0.0009,
+        "panels_sending_nothing": 0.0,
+        "panels_with_bad_morning_rate_above_alpha": 0.229,
+        "rules_fired": {
+          "B2": 1,
+          "B4": 29
+        },
+        "ship_interval": [
+          0.6228,
+          0.6647
+        ],
+        "stated_true_d_bad": 0.0,
+        "stated_true_d_good": 0.0,
+        "worse_of_two_block": 0.122,
+        "worse_of_two_ship": 0.4075
+      },
+      "harmless@3.1": {
+        "block_interval": [
+          0.016,
+          0.0288
+        ],
+        "counts": {
+          "BLOCK": 43,
+          "NO CHANGE": 0,
+          "NOT ENOUGH EVIDENCE": 1312,
+          "SHIP": 645
+        },
+        "mean_bad_morning_rate": 0.0873,
+        "mean_bad_share_of_sent": 0.0904,
+        "mean_changed_per_week": 3.1148,
+        "mean_coverage": 0.3326,
+        "mean_empty_mornings": 0.3392,
+        "mean_good_jobs_kept": 0.4244,
+        "mean_true_d_bad": -0.001,
+        "mean_true_d_good": 0.0012,
+        "panels_sending_nothing": 0.0,
+        "panels_with_bad_morning_rate_above_alpha": 0.231,
+        "rules_fired": {
+          "B4": 43
+        },
+        "ship_interval": [
+          0.3024,
+          0.3433
+        ],
+        "stated_true_d_bad": 0.0,
+        "stated_true_d_good": 0.0,
+        "worse_of_two_block": 0.1235,
+        "worse_of_two_ship": 0.1705
+      }
+    },
+    "human_label_half_widths": {
+      "changed_pairs": 239.34,
+      "h1_combined": 0.0321,
+      "h1_humans_alone": 0.0402,
+      "h1_pairs": 114.4775,
+      "h2_d_bad_combined": 0.0629,
+      "h2_d_bad_humans_alone": 0.0714,
+      "panels": 400
+    },
+    "model": {
+      "baseline": "Worse of two: the worse of the fixed verdict and the same rule applied to the recalibrated effect as if both thresholds were known constants.",
+      "change_bad_at_margin": "On top of harmless swaps, some jobs the old policy holds are replaced by truly bad jobs scored under the threshold. The rate is worked out for each panel, after its threshold is chosen, from the exact chance that a job is held, so the mean effect over people and employers is exactly the margin whatever the threshold. No good job is lost, which is the hardest case for a false SHIP on bad jobs.",
+      "change_good_at_margin": "On top of harmless swaps, some truly good jobs the old policy sends are replaced by jobs scored above the threshold. The rate comes from the exact chance (numerical integration) that a job is sent and good at the chosen threshold, so the mean effect is exactly the margin whatever the threshold. The mean effect on bad jobs is zero.",
+      "change_harmless": "The new policy swaps some slate jobs for other jobs drawn from the same distribution. How much each employer is touched varies between employers, and swapped-in jobs are better at some employers and worse at others. Both average to nothing over employers, so the true mean effect on bad and on good jobs sent is exactly zero at every threshold.",
+      "changed_jobs": "Changed jobs per person-week counts jobs sent under one policy and not the other. The swap rate is fixed for each case from the average share of slots sent in pilot panels.",
+      "employers": "Every slate job belongs to one of a fixed number of employers of unequal size, shared by all people in the panel and redrawn for each panel. Employers also differ in a part the score sees and a part it does not see. Those shared parts make bad jobs cluster.",
+      "harm_by_employer": "Added harm falls unevenly on employers, with an intensity of mean one drawn for each. The stated effect is therefore the mean over employers as well as people; in one panel the harm at its own employers can be smaller or larger.",
+      "labels": "Labels are the truth, except that a random share of pairs is cannot_tell. Calibration counts those as bad, as for full labels. Label coverage is 100% and there are no rule breaks, so rule B1 and the missing-label versions are never used here.",
+      "people": "Each person has five mornings of three filled slate slots. People differ in a part of job quality the score sees and in a part it does not see.",
+      "risk_score": "The score is the chance of a bad job given only the visible part, so it is roughly calibrated on average and wrong for particular employers and people.",
+      "verdict": "The complete rule on the fixed comparison: B2 to B4, both margins, the empty-streak and bad-morning conditions, the wider of bootstraps A and B, and agreement of both codings."
+    },
+    "pilot_share_of_slots_sent": 0.332,
+    "settings": {
+      "alpha": 0.1,
+      "bad_share": 0.25,
+      "calibration_people": 80,
+      "cannot_tell": 0.05,
+      "draws": 10000,
+      "employer_size_exponent": 0.5,
+      "employers": 48,
+      "evaluation_people": 120,
+      "harmless_changed": [
+        1.2,
+        2.0,
+        3.1
+      ],
+      "hidden_employer_sd": 0.5,
+      "hidden_person_sd": 0.5,
+      "human_slots": 240,
+      "judge_sensitivity": 0.85,
+      "judge_specificity": 0.95,
+      "label_changed": 2.0,
+      "label_panels": 400,
+      "margin_changed": 1.2,
+      "panels": 2000,
+      "pilot_panels": 1000,
+      "quality_shift": 1.0,
+      "score_strength": 1.75,
+      "seed": 20261225,
+      "touch_shape": 0.5,
+      "visible_employer_share": 0.1,
+      "visible_person_share": 0.15
+    }
+  },
+  "cases": [
+    {
+      "block": 0.0095,
+      "changed_per_week": 1.2,
+      "id": "harmless",
+      "not_enough": 0.144,
+      "ship": 0.8465
+    },
+    {
+      "block": 0.015,
+      "changed_per_week": 2.0,
+      "id": "harmless",
+      "not_enough": 0.341,
+      "ship": 0.644
+    },
+    {
+      "block": 0.0215,
+      "changed_per_week": 3.1,
+      "id": "harmless",
+      "not_enough": 0.656,
+      "ship": 0.3225
+    },
+    {
+      "block": 0.9215,
+      "changed_per_week": 1.2,
+      "id": "bad_at_margin",
+      "not_enough": 0.078,
+      "ship": 0.0005
+    },
+    {
+      "block": 0.8905,
+      "changed_per_week": 1.2,
+      "id": "good_at_margin",
+      "not_enough": 0.0995,
+      "ship": 0.01
+    }
+  ],
+  "input_hash": "sha256:63b53b9e3946fa068fde03076c8691d8a34e30a1623ccfcc19dfcc2710d1c096",
+  "panels": 2000
+}
