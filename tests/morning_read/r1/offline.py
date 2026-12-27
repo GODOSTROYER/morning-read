@@ -4,6 +4,9 @@ Uses a Linux network namespace (`unshare -n`), so nothing the command starts, th
 included, has a way out. Where the system allows none, it says so and runs the command as it is;
 the test that checks for the namespace is then skipped. With `MR_R1_URL` set, the command already
 runs beside the container and is left alone.
+
+On Windows the command runs as a child process and its exit code is passed on. That path is tested
+by standing in for Windows (`tests/morning_read/m8/test_audit.py`).
 """
 
 from __future__ import annotations
@@ -31,7 +34,8 @@ def raise_loopback() -> None:
 
 
 def main(command: list[str]) -> int:
-    if os.environ.get(ENTERED) == "1":
+    # Only this script sets it, and only on its way into a namespace, which Windows never has.
+    if os.environ.get(ENTERED) == "1" and not WINDOWS:
         raise_loopback()
         os.execvp(command[0], command)
     unshare = shutil.which("unshare")

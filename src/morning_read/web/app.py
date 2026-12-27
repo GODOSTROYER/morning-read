@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import os
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import replace
 from http import HTTPStatus
 from pathlib import Path
@@ -91,13 +92,23 @@ def create_app(
     demo: Demo, *, posts_a_minute: int = POSTS_A_MINUTE, clock: Clock = time.monotonic
 ) -> FastAPI:
     """`clock` counts seconds. It decides when a session is over and how often someone may post."""
+    sessions = Sessions(clock)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        """What visitors typed, and the timer that forgets it, end with the app."""
+        yield
+        sessions.close()
+
     # No generated API pages: they would load scripts from another host.
-    app = FastAPI(title="morning-read", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(
+        title="morning-read", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
+    )
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     env = environment()
     demo.warm()
     limiter = Limiter(posts_a_minute, clock)
-    sessions = app.state.sessions = Sessions(clock)
+    app.state.sessions = sessions
     first_person = _first_person(demo)
     strip = words.INVENTED_POSTINGS if demo.corpus_kind == "invented" else words.ALWAYS
     if changes.judged(demo.report):

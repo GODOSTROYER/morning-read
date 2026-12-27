@@ -171,33 +171,51 @@ class Sessions:
             over = self.clock() - HOUR
             while self.kept and next(iter(self.kept.values())).began <= over:
                 self.kept.popitem(last=False)
+            if not self.kept:
+                self._stop()
+
+    def _stop(self) -> None:
+        if self._alarm is not None:
+            self._alarm.cancel()
+            self._alarm = None
+
+    def close(self) -> None:
+        """When the app stops: drop every session, and the timer with them."""
+        with self.lock:
+            self.kept.clear()
+            self._stop()
 
     def _later(self) -> None:
         """Forget also when nobody asks for anything any more."""
 
         def due() -> None:
             with self.lock:
-                self.forget()
+                if self._alarm is not alarm:
+                    return  # Stopped, or replaced, while this one waited for the lock.
                 self._alarm = None
+                self.forget()
                 if self.kept:
                     self._later()
 
-        if self._alarm is None:
+        if self._alarm is None and self.kept:
             first = next(iter(self.kept.values()))
             wait = max(0.0, first.began + HOUR - self.clock())
-            self._alarm = Timer(min(wait + 0.05, HOUR), due)
-            self._alarm.daemon = True
-            self._alarm.start()
+            alarm = Timer(min(wait + 0.05, HOUR), due)
+            alarm.daemon = True
+            self._alarm = alarm
+            alarm.start()
 
     def start(self, person_id: str, stored: Any) -> Session:
-        session = Session(
-            secrets.token_urlsafe(12), person_id, Preferences({person_id: tuple(stored)}), self.clock()
-        )  # fmt: skip
-        self.kept[session.key] = session
-        while len(self.kept) > MAX_SESSIONS:
-            self.kept.popitem(last=False)
-        self._later()
-        return session
+        with self.lock:
+            session = Session(
+                secrets.token_urlsafe(12), person_id, Preferences({person_id: tuple(stored)}),
+                self.clock(),
+            )  # fmt: skip
+            self.kept[session.key] = session
+            while len(self.kept) > MAX_SESSIONS:
+                self.kept.popitem(last=False)
+            self._later()
+            return session
 
     def token(self, session: Session) -> str:
         """For the links and forms of one page."""

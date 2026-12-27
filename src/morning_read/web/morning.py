@@ -59,7 +59,8 @@ class Ask:
     key: tuple[str, ...]
     """What makes two questions the same one: what would change, and to what."""
     asked_on: int | None
-    """The morning on which it was asked, if that is another one. It is not asked twice in a week."""
+    """The morning on which it was asked, if that is another one. It is not asked twice in a week.
+    In a visitor's session it can be a later morning, which the visitor looked at first."""
 
 
 @dataclass(frozen=True)

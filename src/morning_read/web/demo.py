@@ -100,8 +100,8 @@ class Demo:
     """Example messages that a model read in advance, by `db.message_key`."""
     _weeks: dict[tuple[str, str], Week] = field(default_factory=dict)
     _others: dict[str, Ruled] = field(default_factory=dict)
-    _graded: dict[str, Run | None] = field(default_factory=dict)
-    """By rule, the runs with the limit that the model judge's grades set."""
+    _graded: dict[tuple[str, str], Run | None] = field(default_factory=dict)
+    """By rule and label source, the runs with the limit that those grades set."""
     _limits: dict[float, float | None] = field(default_factory=dict)
 
     @cached_property
@@ -136,12 +136,16 @@ class Demo:
         report carries. None if this copy cannot tell."""
         if source == "code" or self.model is None:
             return self.rule(name).run
-        if name not in self._graded:
+        key = (name, source)
+        if key not in self._graded:
             found = find_metric(self.report, f"{OLD}.threshold", source)
-            self._graded[name] = found and engine.run(
-                self.scene, self.policies[name], self.model, found[1].value, seed=SEED
+            limit = found[1].value if found else None
+            self._graded[key] = (
+                None
+                if limit is None
+                else engine.run(self.scene, self.policies[name], self.model, limit, seed=SEED)
             )
-        return self._graded[name]
+        return self._graded[key]
 
     @cached_property
     def limit(self) -> float | None:

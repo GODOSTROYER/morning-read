@@ -34,6 +34,14 @@ def assert_all_pages(url: str) -> None:
         assert httpx.get(url + path, trust_env=False, timeout=30).status_code == 200, path
 
 
+def stop_all(process: subprocess.Popen[str]) -> None:
+    """`make` and the server it started. Windows has no process groups to signal."""
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
+    else:
+        os.killpg(process.pid, signal.SIGTERM)
+
+
 def test_make_demo_works_from_a_fresh_clone(clone: Path) -> None:
     """The committed files and the package cache are all it has. Nothing is fetched."""
     if os.environ.get("MR_FAST") == "1":
@@ -49,7 +57,7 @@ def test_make_demo_works_from_a_fresh_clone(clone: Path) -> None:
         assert_all_pages(f"http://127.0.0.1:{port}")
     finally:
         if process.poll() is None:
-            os.killpg(process.pid, signal.SIGTERM)
+            stop_all(process)
         process.communicate(timeout=20)
     left = subprocess.run(["git", "status", "--short"], cwd=clone, capture_output=True, text=True)
     assert not left.stdout, "make demo changed a tracked file"

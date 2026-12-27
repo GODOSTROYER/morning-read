@@ -112,7 +112,7 @@ ROWS: Final[tuple[Line, ...]] = (
         "/assumptions/empty_mornings_false_ship/panels",
         note="This is for the third condition for shipping, a plain estimate with no allowance for "
         "chance. In this simulated case those people also lose good jobs, which stops some of the "
-        "changes. For this harm alone the share would be higher.",
+        "changes. For this harm alone the share is at least as high; the next line has it.",
     ),
     Line(
         "empty_alone", "The third condition for shipping met by itself, in the same case",
