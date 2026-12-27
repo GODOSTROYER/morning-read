@@ -103,7 +103,11 @@ def render(report: Row, simulation: Row | None) -> str | None:
     ]  # fmt: skip
     for source in ("full", "code"):
         lines += [f"**{_capital(BY[source])}.** {_said(rows, source)}", ""]
-        lines += [*_lines(rows, [(words, name, source) for words, name in MORNINGS]), ""]
+        morning = [(words, name, source) for words, name in MORNINGS]
+        correction = "bad_morning_rate.if_judge_errs"
+        if source == "full" and _find(rows, correction, source) is not None:
+            morning.insert(1, ("Range allowing for judge errors", correction, source))
+        lines += [*_lines(rows, morning), ""]
     lines += [*_people(rows, MORNINGS[:1]), "", f"## 4. What does `{NEW}` change?", ""]
     for source in ("full", "code"):
         verdict = next(
@@ -173,7 +177,23 @@ def shown(row: Row) -> str:
         return f"{100 * value:.1f}%" if row["unit"].startswith("share") else f"{value:.4g}"
 
     between = "" if row["low"] is None else f" [{number(row['low'])} to {number(row['high'])}]"
-    return number(row["value"]) + between
+    text = number(row["value"]) + between
+    if not row["unit"].startswith("share") or row["n"] is None:
+        return text
+    # For a person's mean over the mornings, the independent units are people.
+    units = row["unit"].removeprefix("share of ")
+    if row["id"].startswith("bad_morning_rate") or "people_losing_a_limit" in row["id"]:
+        units = "people"
+    sample = f"{row['n']} {units}" if units != "share" else f"n = {row['n']}"
+    source = {"full": "model", "none": "counted"}.get(row["label_source"], row["label_source"])
+    kind = row.get("interval_method")
+    method = {
+        "wilson": "Wilson",
+        "bootstrap_person": "bootstrap by person",
+        "judge_error_corrected": "judge-error correction",
+        "zero_upper_bound_people": "one-sided upper bound",
+    }.get(kind, (kind or "no interval").replace("_", " "))
+    return f"{text} ({sample}, {source}, {method})"
 
 
 def _lines(rows: Sequence[Row], wanted: Sequence[Line]) -> list[str]:

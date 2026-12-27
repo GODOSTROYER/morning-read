@@ -22,21 +22,21 @@ The one place that says how far the build is. Other passages here and in the [RE
 |---|---|---|
 | Freeze of the check | Done | `evals/GATE_FROZEN.json` |
 | Self-test on planted changes | Done | `reports/selftest.json` |
-| Judging of fit by a model | Not yet | The full plan is accounted for in `fixtures/judge_fit/` and the pack records |
-| Scored run on the 120 evaluation people | Not yet | `docs/RESULTS.md` |
+| Judging of fit by a model | Done | The full plan is accounted for in `fixtures/judge_fit/` and the pack records |
+| Scored run on the 120 evaluation people | Done | `docs/RESULTS.md` |
 | Full demo (M8) | Not yet | `m8` stands under `IN_CHECK` in the `Makefile` |
 | `make verify` passes | Not yet | It ends with "all steps passed". It runs already, and it fails while a step above is not done |
 
 The first 110 judge packs used Claude Opus 5.5 medium. After an interruption, the owner chose GPT-6.3 Astra High for unanswered packs and retries.
-The remaining packs and retries need fresh judges before the first scored run.
-See [the M7 log](BUILD_LOG.md#m7). The pending report includes the planted self-test.
-Only a scored report can supply the rule comparison and generate `docs/RESULTS.md`.
+The [results](RESULTS.md) describe this mixture. No single recorder was
+tested on every planted pair. The sample for independent labelling is
+committed. See [the M7 log](BUILD_LOG.md#m7) for the plan and evidence.
 
 The licence scan still reports three long lines in history. Only the owner can
 review them and change the lists. See [finding 102](handoff/AUDIT_STATUS.md#102-the-licence-scan)
 before merging. Keep all the earlier commits, including the unsigned ones.
 
-Until the scored run is done, no result about the rule change is published. The sample for labellers is drawn by a scored run that uses the model's grades, so it needs the judging too. The first four steps belong to the build, not to you.
+The build drew the sample. Payment terms, consent and the grades themselves remain for you and the independent labellers.
 
 ## Before you start
 

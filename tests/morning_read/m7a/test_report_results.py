@@ -146,3 +146,32 @@ def test_without_a_judge_there_is_no_sample(tmp_path: Path) -> None:
     waiting = run.build(world(), "evaluate", corpus_kind="public", draws=DRAWS)
     assert waiting.sample is None
     assert "no sample" in run.keep_sample(replace(SETTINGS, root=tmp_path), waiting)
+
+
+def test_corrected_range_and_skipped_draws_are_beside_the_model_rate(data: Any) -> None:
+    [row] = [r for r in data["metrics"] if r["id"] == "bad_morning_rate.if_judge_errs"]
+    body = page(data).split("## 3.")[1].split("**Scored by code")[0]
+    assert "if the judge errs as it did on planted pairs" in body
+    assert results.shown(row) in body and "draws skipped" in body
+    assert row["reason"] in " ".join(body.split())
+
+
+@pytest.mark.parametrize(
+    ("name", "source", "unit", "method"),
+    [
+        ("false_block", "simulation", "simulated panels", "Wilson"),
+        ("bad_morning_rate", "full", "people", "bootstrap by person"),
+        ("bad_morning_rate.if_judge_errs", "full", "people", "judge-error correction"),
+        ("coverage", "code", "places", "bootstrap by person"),
+        ("bad_share_sent", "full", "jobs sent", "bootstrap by person"),
+    ],
+)
+def test_published_rates_identify_the_sample_and_interval(
+    data: Any, name: str, source: str, unit: str, method: str
+) -> None:
+    [row] = [r for r in data["metrics"] if (r["id"], r["label_source"]) == (name, source)]
+    line = results.shown(row)
+    assert line in page(data)
+    assert f"{row['n']} {unit}" in line
+    assert method in line
+    assert {"simulation": "simulation", "code": "code", "full": "model"}[source] in line

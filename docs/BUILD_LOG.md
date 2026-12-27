@@ -1881,6 +1881,52 @@ finding 171). What git shows:
   to export: 1324 in 128 packs
   ```
 
+- **Astra imports, remaining.** From `uv run mr packs import --task judge_fit --astra`.
+  The importer alone accepts or rejects the answers. Every rejected question
+  goes through the retry queue. No hand edits or reuse of an agent.
+
+  ```text
+  fb31653 judge-0281 to judge-0290  packs: 10  accepted: 93  rejected: 0
+  b77e5cd judge-0291 to judge-0300  packs: 10  accepted: 112  rejected: 0
+  316e060 judge-0301 to judge-0310  packs: 10  accepted: 111  rejected: 0
+  503c5ba judge-0311 to judge-0320  packs: 10  accepted: 90  rejected: 0
+  1f4b004 judge-0321 to judge-0330  packs: 10  accepted: 132  rejected: 0
+  5cd329d judge-0331 to judge-0340  packs: 10  accepted: 120  rejected: 1
+  37424a2 judge-0341 to judge-0350  packs: 10  accepted: 91  rejected: 0
+  3664c12 judge-0351 to judge-0360  packs: 10  accepted: 91  rejected: 0
+  34a702b judge-0361 to judge-0370  packs: 10  accepted: 117  rejected: 0
+  06e0a7c judge-0371 to judge-0380  packs: 10  accepted: 95  rejected: 0
+  a3735e9 judge-0381 to judge-0390  packs: 10  accepted: 78  rejected: 1
+  faa3eac judge-0391 to judge-0400  packs: 9  accepted: 94  rejected: 2, closed 0391: packs: 1  accepted: 0  rejected: 15
+  7cc6382 judge-0401 to judge-0408  packs: 8  accepted: 82  rejected: 0
+  c67d3de judge-0409 to judge-0412  packs: 4  accepted: 18  rejected: 0
+  ```
+
+- Pack judge-0391 was complete but its JSON parser reported
+  `Expecting ',' delimiter` at line 11, column 137. The importer took the
+  other nine packs and kept this one open. Used the documented `--close
+  judge-0391` with `--astra` and returned its questions to the normal retry
+  queue without editing the file. Both import lines are recorded above.
+- The final reconciliation used the committed plan and current prompt to
+  check each key, its input hashes, pack contents, manifest entry, recorder,
+  number of attempts and final disposition. It ran before the scored command.
+
+- **2026-12-27. First scored report.** From c67d3de on the build branch,
+  `uv run python -m evals.run --reason "First scored report"` exited zero.
+  Commit 719288d contains the generated report, the record of use, the
+  generated results and the sample for future independent labelling. The
+  sample contains no grades from people. Both `make report` builds reproduced
+  those five files byte for byte. `make m7` gave `433 passed in 44.68s` and
+  `21 passed in 6.12s`. Publish the two different verdicts and the
+  low-coverage qualification. Do not change a rule based on these results.
+- **Reading the results.** The interval allowing for errors on planted pairs
+  appeared in the report and web view but was absent from the generated
+  results summary. A new test failed. Five more failed on sample sizes,
+  sources and interval methods beside rates. The renderer now prints those
+  report fields, including the reason for the corrected range. All 19 page
+  tests passed. Regenerating the page changed no report bytes, panel-use
+  entries or sample. No new scoring was requested.
+
 ## M8
 
 - **The container was not run.** No Docker daemon here, as under R1. `make m8` runs in the same
