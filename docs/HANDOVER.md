@@ -2,7 +2,7 @@
 
 This page is for the owner. It lists what only you can do, in enough detail to do it without having watched the build. Results are not repeated here: read them in [RESULTS.md](RESULTS.md) or on `/limits`.
 
-The build is done without any of these seven actions ([MILESTONES](MILESTONES.md) section 3). **This page is the list of your actions; `/limits` is not.** `/limits` has cards on what four of them would bring: fields checked by a person (action 2), grades from people (action 3), captured days (action 4) and real hiring outcomes (action 5). The first two count what has come in. When this was written, the other two were fixed text that does not change when you act, and the other actions had no card.
+These seven actions can wait until after the build ([MILESTONES](MILESTONES.md) section 3). **This page is the list of your actions; `/limits` is not.** `/limits` has cards on what four of them would bring: fields checked by a person (action 2), grades from people (action 3), captured days (action 4) and real hiring outcomes (action 5). The first two count what has come in. When this was written, the other two were fixed text that does not change when you act, and the other actions had no card.
 
 | Action | Needed for | Can it wait? |
 |---|---|---|
@@ -22,10 +22,19 @@ The one place that says how far the build is. Other passages here and in the [RE
 |---|---|---|
 | Freeze of the check | Done | `evals/GATE_FROZEN.json` |
 | Self-test on planted changes | Done | `reports/selftest.json` |
-| Judging of fit by a model | Not yet | Recorded grades in `fixtures/judge_fit/` |
+| Judging of fit by a model | Not yet | The full plan is accounted for in `fixtures/judge_fit/` and the pack records |
 | Scored run on the 120 evaluation people | Not yet | `docs/RESULTS.md` |
 | Full demo (M8) | Not yet | `m8` stands under `IN_CHECK` in the `Makefile` |
 | `make verify` passes | Not yet | It ends with "all steps passed". It runs already, and it fails while a step above is not done |
+
+Judging paused at the weekly Opus limit. The first 110 packs have been imported.
+The remaining packs and retries need fresh judges before the first scored run.
+See [the M7 log](BUILD_LOG.md#m7). The pending report includes the planted self-test.
+Only a scored report can supply the rule comparison and generate `docs/RESULTS.md`.
+
+The licence scan still reports three long lines in history. Only the owner can
+review them and change the lists. See [finding 102](handoff/AUDIT_STATUS.md#102-the-licence-scan)
+before merging. Keep all the earlier commits, including the unsigned ones.
 
 Until the scored run is done, no result about the rule change is published. The sample for labellers is drawn by a scored run that uses the model's grades, so it needs the judging too. The first four steps belong to the build, not to you.
 
@@ -336,7 +345,7 @@ uv run mr capture
    make after-removal
    ```
 
-   It writes the database again as a new file, because deleted rows can stay readable in an old one. It writes `reports/fields.json`, `reports/label_rates_dev.json`, `policies/risk@1.json` and `evals/measured_variances.json` again, and `reports/wide.json` if that file exists. If a step fails, it says so and the steps after it do not run.
+   It writes the database again as a new file, because deleted rows can stay readable in an old one. It writes `reports/fields.json`, `reports/label_rates_dev.json`, the version 1 risk model in `policies/` and `evals/measured_variances.json` again, and `reports/wide.json` if that file exists. If a step fails, it says so and the steps after it do not run.
 3. Write `reports/power.json` again from the new variances. This takes long, so run it in the background:
 
    ```
@@ -366,7 +375,7 @@ uv run mr capture
    It takes the thresholds as scored and says that a posting was removed. Commit the four files it writes.
 4. Run `make check`, push, and deploy a new image. The old image still holds the posting.
 
-Keep as scored after a removal the following files and values, including `policies/risk@1.json`, `evals/measured_variances.json`, `reports/power.json`, `reports/power_by_change.json`, `reports/wide.json`, `reports/selftest.json` and every threshold.
+Keep as scored after a removal the following files and values, including the version 1 risk model in `policies/`, `evals/measured_variances.json`, `reports/power.json`, `reports/power_by_change.json`, `reports/wide.json`, `reports/selftest.json` and every threshold.
 
 **If pages for raters hold the posting,** they are printed too. Tell the raters to skip it. The import leaves out any grade on it, and the slot counts as lost.
 
