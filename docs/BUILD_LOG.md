@@ -441,6 +441,48 @@ threshold, target or person.
 
   The two kernels run on one host. This is no measurement on an AVX-512 machine.
 
+- **2026-12-27. Findings 30, 141–143 and 154.** Ran `make sim` once after the ordered
+  refit. A script compared the cases and coverage in the handoff at 56b7d35 with the new
+  JSON files. Rates are shares of panels. Coverage pairs give people alone and combined
+  in that order. These are simulations, including the human-label coverage exercises.
+  The first simulation assumes variances and correct grades. The second uses the refit's
+  variance settings. A case that cannot be formed contributes no estimate.
+
+- `reports/sim.json`
+  - panels per case 2000 → 2000
+  - gates {"false_block": "met", "false_ship": "met"} → {"false_block": "met", "false_ship": "met"}
+  - bad_at_margin@1.2 shipped 0.0005 → 0.0005
+  - good_at_margin@1.2 shipped 0.01 → 0.01
+  - harmless@1.2 blocked 0.0095 → 0.0095
+  - harmless@2.0 blocked 0.015 → 0.015
+  - harmless@3.1 blocked 0.0215 → 0.0215
+  - h1 [0.949, 0.945] → [0.949, 0.945]
+  - h1_half_the_labels [0.877, 0.858] → [0.877, 0.858]
+  - h1_rate_near_2_percent [0.921, 0.919] → [0.921, 0.919]
+  - h2_bad_at_margin [0.938, 0.939] → [0.938, 0.939]
+  - h2_bad_at_margin_employers_vary [0.921, 0.914] → [0.921, 0.914]
+  - h2_harmless [0.943, 0.956] → [0.943, 0.956]
+  - h2_harmless_employers_vary [0.938, 0.949] → [0.938, 0.949]
+- `reports/power.json`
+  - panels per case 2000 → 2000
+  - gates {"false_block": "not reachable", "false_ship": "not reachable"} → {"false_block": "not reachable", "false_ship": "not reachable"}
+  - bad_at_margin@1.2 shipped 0.0065 → 0.0055
+  - harmless@1.2 blocked 0.017 → 0.014
+  - harmless@2.0 blocked 0.0245 → 0.024
+  - h1 [0.956, 0.936] → [0.964, 0.945]
+  - h1_half_the_labels [0.941, 0.905] → [0.938, 0.916]
+  - h1_rate_near_2_percent [0.907, 0.901] → [0.924, 0.927]
+  - h2_bad_at_margin [0.96, 0.945] → [0.954, 0.956]
+  - h2_bad_at_margin_employers_vary [0.899, 0.888] → [0.899, 0.882]
+  - h2_harmless [0.946, 0.945] → [0.963, 0.958]
+  - h2_harmless_employers_vary [0.959, 0.958] → [0.947, 0.95]
+  - harmless@3.1: with 21.1% of slots sent, swaps change at most 2.11 jobs a week, and this case needs 3.10
+  - good_at_margin@1.2: too few jobs are open to the added harm in 5 of 2000 panels
+  - good_at_margin_judge_errors@1.2: too few jobs are open to the added harm in 59 of 2000 panels
+
+The generated sentence for EVAL_PLAN 5.3 is unchanged. The third limit concerns empty
+mornings. Its simulation includes another harm, so it cannot isolate that limit.
+
 ## M5
 
 - **2026-12-25. Invented names and colleges.** All names are coined words, checked by a test
