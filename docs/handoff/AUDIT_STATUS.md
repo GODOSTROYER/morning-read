@@ -23,7 +23,11 @@ The tables track both audits through the resumed build. The notes below them pre
 
 The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-up tests and fixes are recorded under each milestone in the build log.
 
-**Build stage.** The seven files were frozen at a064b22. The later changes are in 3882808 and the wide panel is in 9879f30. The power and self-test records are in b17b1b6 and 0a72171. Finding 102 remains with the owner.
+**Build stage.** The seven files were frozen at a064b22. The later changes are in 3882808 and the wide panel is in 9879f30. The power and self-test records are in b17b1b6 and 0a72171. The first release and the pending report include the self-test. Finding 102 remains with the owner.
+
+**Recording checkpoint.** The judge draw was committed in a1bce32. Fresh Opus agents recorded judge-0001 to judge-0110 in eleven signed pushes through 2e4e409. The weekly limit stopped the next batch. Continue with judge-0111 and the retries described in [M7](../BUILD_LOG.md#m7). The reporting review tests and fixes are 3446719, f26a04e and 1d42003. Neither the model-quality decision nor the scored comparison has run.
+
+**Acceptance.** The pending-report runs of M7, M8 and M9 exited zero. M8 skipped the real gains and losses case and R1 skipped four cases requiring the scored comparison. The release walkthrough and navigation fixes are 7de1dfa and 6cc4446. The full report, final browser checks and a green verification remain open. No real grades or owner checks were supplied.
 
 ## First audit (commit e1f2dca), findings 1 to 53
 
@@ -102,7 +106,7 @@ The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-
 | 113 | The same preference question could come every morning | code committed and waiting for a run | 30621e5, 71e2e5a, 96f5a55, 3dee485, 2c0d4ef, b9a2762, b75ec34 | awaiting the full browser run on the final report |
 | 114 | A stale self-test could be published as number 1 | fixed | 66f7500, 2395693, 25a9d9a, bdaba46, a4379b9, 7e910c9, 780a6ab | Shared-input, computation and history protections passed M6a |
 | 115 | The self-test's input list left out deciding code | fixed | 66f7500, 2395693, 7e910c9, 780a6ab | nothing |
-| 116 | Documented steps after a removal ended in failure | code committed and waiting for a run | 7db915a, 2395693, 4c46e6b, 931e245, 59e209e, 6cfc157, 2c0d4ef, 06f8d41, b9a2762, b75ec34, 780a6ab, 16d6b5c, 28aa309, 7e910c9, 5c01100 | awaiting the full browser run on the final report |
+| 116 | Documented steps after a removal ended in failure | code committed and waiting for a run | 7db915a, 2395693, 4c46e6b, 931e245, 59e209e, 6cfc157, 2c0d4ef, 06f8d41, b9a2762, b75ec34, 780a6ab, 16d6b5c, 28aa309, 7e910c9, 5c01100, 80d9140 | M2 and M9 passed together including both removal cases. Final browser run pending |
 | 117 | Human check of number 4 could be wrong unnoticed | fixed | fcdaf94, c76e3af | nothing |
 | 118 | A test of uncertain grades compared 0 with 0 | fixed | a816271 | nothing |
 | 119 | The broken-rules gate could look at the wrong run | fixed | fdd5523 | nothing |
@@ -127,9 +131,9 @@ The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-
 | 138 | A scored run started although a closed file had changed | fixed | 66f7500, 2395693, 25a9d9a | nothing |
 | 139 | Lists of scored inputs missed deciding files | fixed | 66f7500, 2395693, 7e910c9, 780a6ab | nothing |
 | 140 | Never-judged jobs were treated as judged bad | fixed | 4da6ad5, 6a9fb32 | nothing |
-| 141 | Pages did not say that variances are assumed | code committed and waiting for a run | 30a5016, 1d1380e, 4c30caf, 96f5a55, 2c0d4ef, 0df7e51, b75ec34, 780a6ab | completed simulations and generated log, awaiting page checks |
-| 142 | The third limit's false-SHIP rate includes another harm | code committed and waiting for a run | 4c30caf, cc07fe1, 96f5a55, 2c0d4ef, 0df7e51, b75ec34 | completed simulations and generated log, awaiting page checks |
-| 143 | Number 2 did not say it assumes correct grades | code committed and waiting for a run | cc07fe1, 96f5a55, 2c0d4ef, 0df7e51, b75ec34 | completed simulations and generated log, awaiting page checks |
+| 141 | Pages did not say that variances are assumed | code committed and waiting for a run | 30a5016, 1d1380e, 4c30caf, 96f5a55, 2c0d4ef, 0df7e51, b75ec34, 780a6ab | pending-report page tests passed. Final scored page checks remain |
+| 142 | The third limit's false-SHIP rate includes another harm | code committed and waiting for a run | 4c30caf, cc07fe1, 96f5a55, 2c0d4ef, 0df7e51, b75ec34 | pending-report page tests passed. Final scored page checks remain |
+| 143 | Number 2 did not say it assumes correct grades | code committed and waiting for a run | cc07fe1, 96f5a55, 2c0d4ef, 0df7e51, b75ec34 | pending-report page tests passed. Final scored page checks remain |
 | 144 | The number of employers behind a change was not printed | fixed | 4da6ad5, 3baf4ee, b814296 | nothing |
 | 145 | Judged figures linked to rows scored by code | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34, 780a6ab | awaiting the full browser run on the final report |
 | 146 | The count of scored runs could never appear | fixed | 9fc1aed, 6aa78b0, 41ab0ce | confirm with `make m8` |
@@ -163,7 +167,7 @@ The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-
 | 174 | Frozen files were changed by editing the lock by hand | fixed | 09c4478, 7bac7fd, 456a990, 06f8d41, 3b9083e | rebuild and count logged, make m4 passed, replacement sheet exported |
 | 175 | Recorded answers were committed in too large batches | fixed | c686228 | nothing; keep to 10 packs per commit for the judge |
 | 176 | Decision record 0003 denied a guard that exists | fixed | eb05e12 | nothing |
-| 177 | HANDOVER's list of what was not run was incomplete | fixed | 9cdb1ef | keep the table under "Status" in HANDOVER current |
+| 177 | HANDOVER's list of what was not run was incomplete | fixed | 9cdb1ef, 8894870, 80d9140 | the current table names partial judging and outstanding results |
 | 178 | HANDOVER did not name the shell and `make` | fixed | 9cdb1ef | nothing |
 | 179 | HANDOVER overstated which owner actions `/limits` shows | fixed | 9cdb1ef | nothing |
 
@@ -231,7 +235,7 @@ Repeat this list in the final report.
 - First audit: the judge's quotes in tests have three words, two judge-pack tests no longer expect the lowest group at the front, and one property test uses `\Z` for `$`.
 - `m6a` counts the two keys of `stretch-1y-opt-in` as one setting.
 - Pages: the count of menu entries, the files copied for the refetch test, a button matched by its exact name, and a wider test of the closest miss (listed in f9b27c5).
-- 9c8300d, unreviewed: `m6a/test_replay_compare.py` drops the verdict rule where two thresholds differ, and compares with another corpus.
+- 9c8300d, reviewed before the freeze with regression coverage in 16d6b5c, f0c0d7f and 5e026b9: `m6a/test_replay_compare.py` drops the verdict rule where two thresholds differ, and compares with another corpus.
 
 **Process slips the owner should hear about**
 
@@ -250,6 +254,11 @@ Repeat this list in the final report.
 - The interrupted rehearsal now varies risk at one threshold. The removal help tests cover both scoring states. The neighbour-module test exercises a syntactically valid module beside one that fails. Added assertions cover interrupted rebuilds and row-level checks of later removals.
 - Use isolated Linux clones for acceptance and a dedicated local SSH signing key. The kernel comparison uses two instruction sets on one physical host. The Windows interpreter is selected from the active path.
 - The later author saw only the approved materials. SCHEMAS includes the example identifier `gate-off`. No existing change implementation or result was shared. Independently chosen changes can have similar themes.
+
+- The Opus judge calls use the CLI alias at medium effort. Accept a written answer only through the importer, even if the final message hit a usage limit. Leave the other packs outstanding.
+- Include measured self-test results in the pending report without scoring the panel. For future scored reports check rule breaks at both thresholds and log the policy and label source for published values without a Holm decision.
+- Exercise the real server and the network-isolated image in addition to the local and invented M8 servers. Wait for browser navigations before reading results. The rehearsal checks both the absent and present self-test.
+- Preserve the complete risk filename in the guide using an HTML character reference. Require its exact source form and its displayed form for each removal case.
 
 ## Handoff at the pause, preserved for context
 
