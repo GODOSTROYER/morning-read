@@ -19,7 +19,7 @@ dependencies = [
 
 [project.optional-dependencies]
 live = ["anthropic>=2.25"]
-discovery = ["pyarrow>=20", "safetensors>=0.5.3", "tokenizers>=0.21"]
+discovery = ["pyarrow>=20", "safetensors>=0.5.3", "tokenizers==0.22.2"]
 
 [project.scripts]
 mr = "morning_read.cli:app"

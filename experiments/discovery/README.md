@@ -88,6 +88,7 @@ approved or tested these changes.
 make m10
 uv sync --frozen --extra discovery
 uv run --frozen --extra discovery python -m morning_read.discovery.build --benchmark --fetch
+uv run --offline --frozen --extra discovery python experiments/discovery/smoke.py
 OPENBLAS_NUM_THREADS=1 uv run --offline --frozen --extra discovery python -m morning_read.discovery.benchmark --run
 uv run --offline --frozen python -m morning_read.discovery.benchmark --check
 ```
