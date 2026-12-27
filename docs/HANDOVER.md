@@ -132,7 +132,9 @@ You can stop halfway. Empty rows are skipped, and the count is the number of row
 
 **Why only you.** Fit is to be graded by a model, which can be wrong in ways that no code here can see. Independent people are the only cure, and only you can ask them, agree on payment and hold their consent. No agent may create, fill in, simulate or import a grade ([EVAL_PLAN](EVAL_PLAN.md) section 2.4). You cannot be one of the three.
 
-There are 240 slots: whole mornings for number 3, and pairs that the rule change altered for number 4. Each person grades about 120 pairs. All three grade 60 of them, to measure how far people agree.
+The plan has room for 240 slots. The [sample](../evals/label_sample.json) can be smaller. For number 3 it draws at most one nonempty morning per eligible person. For number 4 it takes at most the number of pairs the rule actually changed. A pair in both samples needs just one answer from a given reviewer. Some questions go to all three reviewers to measure agreement.
+
+Use the counts and time estimates printed by the export for each reviewer. Check for missing texts before sending any page. A missing grade makes its entire morning incomplete for number 3. Never add a replacement job to reach the planned size. The sample covers the original release. It cannot validate a new ranking on different profiles.
 
 Do not ask anyone before `evals/label_sample.json` exists: until then there is nothing to give them.
 

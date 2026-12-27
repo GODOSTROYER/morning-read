@@ -2453,3 +2453,22 @@ finding 171). What git shows:
   The independent counts agreed. The development tests printed
   `72 passed`. No new method was tried. See draft PR 1 for the final
   offline checks and the remaining owner action.
+
+## M9 follow-up on reviewer workload
+
+- **2026-12-27.** The handover gave the planning estimate as the practical
+  workload. The rules in EVAL_PLAN 2.4 cap the number of sampled mornings
+  at the eligible people, and the second sample at the number of changed
+  pairs. Give the owner the sampling rule and point to the per-reviewer
+  export counts. Keep the original draw and the planned budget.
+- The private readiness check matched all the archived reference texts
+  and the guide with the seeded draw. Some postings needed for the first
+  human sample are missing on the refetched copy. The owner can restore
+  the original archive or accept the documented losses before export.
+  The readiness check inspected no completed answers and created no pages,
+  owner key, statement about payment or human grades. This is not a hand
+  check of any field. It does not add a scored run.
+- With the follow-up explanation included, `make m6a` printed
+  `795 passed in 115.66s (0:01:55)`. The handover change passed `make m9` with
+  `161 passed in 13.72s`. The licence scanner and the M1 check still require
+  owner clearance for the same historical versions.
