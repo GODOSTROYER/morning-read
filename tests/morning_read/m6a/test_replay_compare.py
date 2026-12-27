@@ -474,3 +474,25 @@ def test_recalibration_leaves_out_what_is_withheld_at_random() -> None:
     assert direct.d_good.estimate < 0
     assert found.d_bad.estimate == pytest.approx(direct.d_bad.estimate)
     assert found.d_good.estimate == pytest.approx(direct.d_good.estimate)
+
+
+@pytest.mark.parametrize("swap", ["people", "postings", "dates", "live"])
+def test_matching_ids_do_not_make_two_inputs_the_same(swap: str) -> None:
+    original = scene()
+    corpus = original.corpus
+    people = original.panel
+    if swap == "people":
+        people = panel(random_people(8, 60))
+    elif swap == "postings":
+        corpus = build_corpus(random_rows(8, 200))
+    elif swap == "dates":
+        corpus = dataclasses.replace(corpus, dates=corpus.dates[::-1])
+    else:
+        corpus = dataclasses.replace(corpus, live=~corpus.live)
+    assert people.person_ids == original.panel.person_ids
+    assert corpus.opening_ids == original.corpus.opening_ids
+    other = engine.run(Scene(corpus, people), BASE, MODEL, 0.4, seed=1)
+    with pytest.raises(ValueError, match="same people and openings"):
+        compare(runs()[0], other, made_up_labels(original))
+    with pytest.raises(ValueError, match="same people and openings"):
+        recalibrated(other.slates)
