@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from collections import Counter
 from dataclasses import replace
 from functools import cache
@@ -328,6 +329,18 @@ def test_the_committed_plan_covers_what_may_be_sent() -> None:
     offered = judge_plan.slate_pairs(real, "stretch-1y", people) - bad_pairs(real)
     missing = offered - {Pair(*one[1:3]) for one in made.asked}
     assert len(missing) <= sum(row.no_text for row in made.sizes)
+    # A missing posting in a different policy must not hide an omitted stretch pair.
+    # Use the status from the draw itself, as later refetches can change it.
+    if missing:
+        committed = freeze.last_commit(SETTINGS.root, judge_plan.PLAN)
+        assert committed is not None
+        text = subprocess.check_output(
+            ["git", "show", f"{committed}:data/refetch_status.jsonl"],
+            cwd=SETTINGS.root,
+            encoding="utf-8",
+        )
+        status = {row["opening_id"]: row["status"] for row in map(json.loads, text.splitlines())}
+        assert {o for _, o in missing} <= {o for o, state in status.items() if state != "live"}
 
 
 def test_the_plan_was_committed_before_any_answer() -> None:
