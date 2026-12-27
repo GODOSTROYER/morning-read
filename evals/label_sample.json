@@ -1,0 +1,1222 @@
+{
+ "base_run": "base-44612b0660f200fe",
+ "changed_pairs": 11,
+ "label_source": "full",
+ "mornings_able": 106,
+ "new_run": "stretch-1y-45c24fb5e9dc591b",
+ "people_able": 60,
+ "seed": 20261225,
+ "slots": [
+  {
+   "inclusion_prob": 1.0,
+   "morning": 2,
+   "opening_id": "greenhouse:mongodb:8237571",
+   "others": [
+    "r1",
+    "r2"
+   ],
+   "person_id": "p0004",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-001-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "lever:sonatype:0bb269f9-2045-40f1-a3b3-77a2bb7b26c6",
+   "others": [
+    "r1",
+    "r3"
+   ],
+   "person_id": "p0008",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-002-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "ashby:airwallex:46306b18-de4c-4ec4-9567-fd851de3625a",
+   "others": [
+    "r1",
+    "r3"
+   ],
+   "person_id": "p0012",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-003-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "ashby:sarvam:bb8bcab4-3981-4b0b-b03f-100fb3d52c31",
+   "others": [
+    "r1",
+    "r3"
+   ],
+   "person_id": "p0012",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-003-2"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "lever:hevodata:c980e017-70b5-44ad-aa84-ab0664ade0de",
+   "others": [
+    "r1",
+    "r3"
+   ],
+   "person_id": "p0012",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-003-3"
+  },
+  {
+   "inclusion_prob": 0.25,
+   "morning": 1,
+   "opening_id": "greenhouse:glance:7491302",
+   "others": [
+    "r1",
+    "r3"
+   ],
+   "person_id": "p0016",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-004-1"
+  },
+  {
+   "inclusion_prob": 0.25,
+   "morning": 1,
+   "opening_id": "lever:coupa:1bc9ae5a-ed7f-41e1-a299-49a1e33ee1e0",
+   "others": [
+    "r1",
+    "r3"
+   ],
+   "person_id": "p0016",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-004-2"
+  },
+  {
+   "inclusion_prob": 0.25,
+   "morning": 1,
+   "opening_id": "lever:meesho:64821526-2485-4a76-9198-610ee3938bb1",
+   "others": [
+    "r1",
+    "r3"
+   ],
+   "person_id": "p0016",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-004-3"
+  },
+  {
+   "inclusion_prob": 0.2,
+   "morning": 1,
+   "opening_id": "greenhouse:okta:7471202",
+   "others": [],
+   "person_id": "p0019",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-005-1"
+  },
+  {
+   "inclusion_prob": 0.2,
+   "morning": 1,
+   "opening_id": "greenhouse:zscaler:5279071007",
+   "others": [],
+   "person_id": "p0019",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-005-2"
+  },
+  {
+   "inclusion_prob": 0.2,
+   "morning": 1,
+   "opening_id": "lever:jumpcloud:b8ed1bf7-4a73-4a10-9e4f-a9d95bf520f2",
+   "others": [],
+   "person_id": "p0019",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-005-3"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "greenhouse:hackerrank:7693789",
+   "others": [
+    "r2",
+    "r3"
+   ],
+   "person_id": "p0020",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-006-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "greenhouse:zscaler:5279066007",
+   "others": [
+    "r2",
+    "r3"
+   ],
+   "person_id": "p0020",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-006-2"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "lever:jumpcloud:01b5ce4e-c0ff-4875-8a70-3380b1570c06",
+   "others": [],
+   "person_id": "p0031",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-007-1"
+  },
+  {
+   "inclusion_prob": 0.5,
+   "morning": 1,
+   "opening_id": "greenhouse:purestorage:8392922",
+   "others": [
+    "r1",
+    "r2"
+   ],
+   "person_id": "p0039",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-008-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "greenhouse:coupang:8093677",
+   "others": [
+    "r1",
+    "r2"
+   ],
+   "person_id": "p0040",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-009-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 2,
+   "opening_id": "greenhouse:mongodb:8237571",
+   "others": [],
+   "person_id": "p0045",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-010-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "ashby:airwallex:46306b18-de4c-4ec4-9567-fd851de3625a",
+   "others": [],
+   "person_id": "p0053",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-011-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "lever:jumpcloud:01b5ce4e-c0ff-4875-8a70-3380b1570c06",
+   "others": [],
+   "person_id": "p0053",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-011-2"
+  },
+  {
+   "inclusion_prob": 0.5,
+   "morning": 2,
+   "opening_id": "greenhouse:mongodb:8237571",
+   "others": [],
+   "person_id": "p0055",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-012-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "greenhouse:coupang:8093677",
+   "others": [
+    "r2",
+    "r3"
+   ],
+   "person_id": "p0056",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-013-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "greenhouse:okta:8345801",
+   "others": [
+    "r2",
+    "r3"
+   ],
+   "person_id": "p0056",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-013-2"
+  },
+  {
+   "inclusion_prob": 0.5,
+   "morning": 1,
+   "opening_id": "lever:meesho:9205b29b-1f94-46b9-93b9-585cb0aebcd9",
+   "others": [
+    "r1",
+    "r3"
+   ],
+   "person_id": "p0059",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-014-1"
+  },
+  {
+   "inclusion_prob": 0.5,
+   "morning": 2,
+   "opening_id": "lever:jumpcloud:2eeaedae-6d0b-49d1-874d-1651e735e6e7",
+   "others": [
+    "r1",
+    "r2"
+   ],
+   "person_id": "p0060",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-015-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "greenhouse:mongodb:8122751",
+   "others": [],
+   "person_id": "p0063",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-016-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "lever:gohighlevel:de899a79-e7e0-4650-8356-08a5d95b4198",
+   "others": [
+    "r2",
+    "r3"
+   ],
+   "person_id": "p0070",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-017-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "lever:jumpcloud:01b5ce4e-c0ff-4875-8a70-3380b1570c06",
+   "others": [],
+   "person_id": "p0087",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-018-1"
+  },
+  {
+   "inclusion_prob": 0.5,
+   "morning": 2,
+   "opening_id": "lever:gohighlevel:13731bd7-f2e5-4017-a512-651edfc155c4",
+   "others": [
+    "r2",
+    "r3"
+   ],
+   "person_id": "p0091",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-019-1"
+  },
+  {
+   "inclusion_prob": 0.2,
+   "morning": 5,
+   "opening_id": "lever:gohighlevel:13a4725e-8511-47f6-a0b6-3db420ad5930",
+   "others": [],
+   "person_id": "p0095",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-020-1"
+  },
+  {
+   "inclusion_prob": 0.3333333333333333,
+   "morning": 3,
+   "opening_id": "greenhouse:okta:7765038",
+   "others": [
+    "r1",
+    "r2"
+   ],
+   "person_id": "p0099",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-021-1"
+  },
+  {
+   "inclusion_prob": 0.3333333333333333,
+   "morning": 3,
+   "opening_id": "lever:gohighlevel:aa1ac843-c6a4-471f-8783-de8089e9d325",
+   "others": [
+    "r1",
+    "r2"
+   ],
+   "person_id": "p0099",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-021-2"
+  },
+  {
+   "inclusion_prob": 0.5,
+   "morning": 2,
+   "opening_id": "ashby:sarvam:d2d593e6-be5a-4431-b1fa-86f18d1c7edf",
+   "others": [
+    "r1",
+    "r3"
+   ],
+   "person_id": "p0100",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-022-1"
+  },
+  {
+   "inclusion_prob": 0.5,
+   "morning": 2,
+   "opening_id": "greenhouse:mongodb:8122751",
+   "others": [
+    "r1",
+    "r3"
+   ],
+   "person_id": "p0100",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-022-2"
+  },
+  {
+   "inclusion_prob": 0.5,
+   "morning": 1,
+   "opening_id": "lever:hevodata:78b3c3f9-6e0e-4e1b-9716-25bad2d5b532",
+   "others": [
+    "r1",
+    "r2"
+   ],
+   "person_id": "p0107",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-023-1"
+  },
+  {
+   "inclusion_prob": 0.5,
+   "morning": 1,
+   "opening_id": "lever:jumpcloud:af1484dc-9751-4da2-9536-38e34bf6e588",
+   "others": [
+    "r1",
+    "r2"
+   ],
+   "person_id": "p0107",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-023-2"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "greenhouse:highradius:8196368003",
+   "others": [
+    "r1",
+    "r3"
+   ],
+   "person_id": "p0111",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-024-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "lever:sonatype:0bb269f9-2045-40f1-a3b3-77a2bb7b26c6",
+   "others": [
+    "r1",
+    "r3"
+   ],
+   "person_id": "p0111",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-024-2"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "greenhouse:zscaler:5267225007",
+   "others": [
+    "r2",
+    "r3"
+   ],
+   "person_id": "p0116",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-025-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 2,
+   "opening_id": "greenhouse:mongodb:8237571",
+   "others": [],
+   "person_id": "p0118",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-026-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "greenhouse:twilio:7966928",
+   "others": [
+    "r1",
+    "r2"
+   ],
+   "person_id": "p0119",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-027-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "lever:jumpcloud:01b5ce4e-c0ff-4875-8a70-3380b1570c06",
+   "others": [],
+   "person_id": "p0121",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-028-1"
+  },
+  {
+   "inclusion_prob": 0.5,
+   "morning": 2,
+   "opening_id": "greenhouse:mongodb:8237571",
+   "others": [],
+   "person_id": "p0127",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-029-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "lever:coupa:1bc9ae5a-ed7f-41e1-a299-49a1e33ee1e0",
+   "others": [],
+   "person_id": "p0128",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-030-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "lever:meesho:3d5bf582-493f-4298-b7de-e42a7d58a358",
+   "others": [],
+   "person_id": "p0128",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-030-2"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 4,
+   "opening_id": "lever:meesho:e7f700a1-9d17-4cd5-ba42-1a6c3a8dbe3a",
+   "others": [],
+   "person_id": "p0137",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-031-1"
+  },
+  {
+   "inclusion_prob": 0.3333333333333333,
+   "morning": 2,
+   "opening_id": "lever:jumpcloud:01b5ce4e-c0ff-4875-8a70-3380b1570c06",
+   "others": [
+    "r2",
+    "r3"
+   ],
+   "person_id": "p0139",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-032-1"
+  },
+  {
+   "inclusion_prob": 0.5,
+   "morning": 2,
+   "opening_id": "lever:jumpcloud:097d7a4b-c79f-41fe-8173-3271e5558381",
+   "others": [
+    "r2",
+    "r3"
+   ],
+   "person_id": "p0145",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-033-1"
+  },
+  {
+   "inclusion_prob": 0.5,
+   "morning": 2,
+   "opening_id": "greenhouse:mongodb:8237571",
+   "others": [
+    "r1",
+    "r3"
+   ],
+   "person_id": "p0147",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-034-1"
+  },
+  {
+   "inclusion_prob": 0.5,
+   "morning": 2,
+   "opening_id": "greenhouse:databricks:8878948002",
+   "others": [
+    "r2",
+    "r3"
+   ],
+   "person_id": "p0151",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-035-1"
+  },
+  {
+   "inclusion_prob": 0.5,
+   "morning": 2,
+   "opening_id": "lever:coupa:1bc9ae5a-ed7f-41e1-a299-49a1e33ee1e0",
+   "others": [
+    "r2",
+    "r3"
+   ],
+   "person_id": "p0151",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-035-2"
+  },
+  {
+   "inclusion_prob": 0.5,
+   "morning": 2,
+   "opening_id": "lever:meesho:64821526-2485-4a76-9198-610ee3938bb1",
+   "others": [
+    "r2",
+    "r3"
+   ],
+   "person_id": "p0151",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-035-3"
+  },
+  {
+   "inclusion_prob": 0.2,
+   "morning": 1,
+   "opening_id": "greenhouse:rubrik:8405589",
+   "others": [],
+   "person_id": "p0157",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-036-1"
+  },
+  {
+   "inclusion_prob": 0.2,
+   "morning": 1,
+   "opening_id": "greenhouse:zscaler:5279066007",
+   "others": [],
+   "person_id": "p0157",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-036-2"
+  },
+  {
+   "inclusion_prob": 0.2,
+   "morning": 1,
+   "opening_id": "lever:100ms:c6a9c8b8-ae0f-447c-a44b-eb95d09de3a9",
+   "others": [],
+   "person_id": "p0157",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-036-3"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "ashby:snowflake:ed2af114-3dd7-4f9d-8c26-24dd4b26a754",
+   "others": [],
+   "person_id": "p0158",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-037-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "greenhouse:mongodb:8304154",
+   "others": [],
+   "person_id": "p0158",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-037-2"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "lever:mindtickle:2f32712f-bc84-4485-b2fb-99e167f54e21",
+   "others": [],
+   "person_id": "p0158",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-037-3"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "greenhouse:celonis:8198058003",
+   "others": [],
+   "person_id": "p0159",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-038-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "greenhouse:databricks:8878948002",
+   "others": [],
+   "person_id": "p0159",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-038-2"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "greenhouse:inmobi:8156285",
+   "others": [],
+   "person_id": "p0159",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-038-3"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "lever:gohighlevel:aa1ac843-c6a4-471f-8783-de8089e9d325",
+   "others": [
+    "r1",
+    "r3"
+   ],
+   "person_id": "p0166",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-039-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "lever:zeta:4dfd3df1-9520-4e20-9b9b-3a1fa80ad323",
+   "others": [
+    "r1",
+    "r3"
+   ],
+   "person_id": "p0166",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-039-2"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "lever:jumpcloud:01b5ce4e-c0ff-4875-8a70-3380b1570c06",
+   "others": [
+    "r1",
+    "r3"
+   ],
+   "person_id": "p0170",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-040-1"
+  },
+  {
+   "inclusion_prob": 0.5,
+   "morning": 1,
+   "opening_id": "ashby:sarvam:48b2c236-a7e7-475d-b98b-4eb942e85dc7",
+   "others": [],
+   "person_id": "p0171",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-041-1"
+  },
+  {
+   "inclusion_prob": 0.5,
+   "morning": 1,
+   "opening_id": "greenhouse:zscaler:5279071007",
+   "others": [],
+   "person_id": "p0171",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-041-2"
+  },
+  {
+   "inclusion_prob": 0.3333333333333333,
+   "morning": 1,
+   "opening_id": "ashby:sarvam:48b2c236-a7e7-475d-b98b-4eb942e85dc7",
+   "others": [
+    "r1",
+    "r2"
+   ],
+   "person_id": "p0173",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-042-1"
+  },
+  {
+   "inclusion_prob": 0.3333333333333333,
+   "morning": 1,
+   "opening_id": "lever:100ms:c6a9c8b8-ae0f-447c-a44b-eb95d09de3a9",
+   "others": [
+    "r1",
+    "r2"
+   ],
+   "person_id": "p0173",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-042-2"
+  },
+  {
+   "inclusion_prob": 0.3333333333333333,
+   "morning": 1,
+   "opening_id": "lever:hevodata:4eccaf98-ba19-42ea-b040-e0976d4dadfe",
+   "others": [
+    "r1",
+    "r2"
+   ],
+   "person_id": "p0173",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-042-3"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "ashby:airwallex:46306b18-de4c-4ec4-9567-fd851de3625a",
+   "others": [],
+   "person_id": "p0177",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-043-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "ashby:sarvam:bb8bcab4-3981-4b0b-b03f-100fb3d52c31",
+   "others": [],
+   "person_id": "p0177",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-043-2"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "greenhouse:twilio:7966928",
+   "others": [
+    "r1",
+    "r2"
+   ],
+   "person_id": "p0186",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-044-1"
+  },
+  {
+   "inclusion_prob": 0.25,
+   "morning": 1,
+   "opening_id": "lever:meesho:9205b29b-1f94-46b9-93b9-585cb0aebcd9",
+   "others": [],
+   "person_id": "p0188",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-045-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 2,
+   "opening_id": "greenhouse:mongodb:8237571",
+   "others": [
+    "r1",
+    "r2"
+   ],
+   "person_id": "p0190",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-046-1"
+  },
+  {
+   "inclusion_prob": 0.25,
+   "morning": 2,
+   "opening_id": "greenhouse:mongodb:8237571",
+   "others": [
+    "r1",
+    "r2"
+   ],
+   "person_id": "p0195",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-047-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "lever:jumpcloud:01b5ce4e-c0ff-4875-8a70-3380b1570c06",
+   "others": [],
+   "person_id": "p0196",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-048-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "greenhouse:databricks:8878948002",
+   "others": [
+    "r2",
+    "r3"
+   ],
+   "person_id": "p0198",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-049-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "greenhouse:okta:8432329",
+   "others": [],
+   "person_id": "p0200",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-050-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "lever:jumpcloud:b8ed1bf7-4a73-4a10-9e4f-a9d95bf520f2",
+   "others": [],
+   "person_id": "p0200",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-050-2"
+  },
+  {
+   "inclusion_prob": 0.5,
+   "morning": 2,
+   "opening_id": "ashby:airwallex:9d00b932-722c-4b50-b780-f95b969a37b0",
+   "others": [],
+   "person_id": "p0211",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-051-1"
+  },
+  {
+   "inclusion_prob": 0.5,
+   "morning": 2,
+   "opening_id": "greenhouse:stripe:8352489",
+   "others": [],
+   "person_id": "p0211",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-051-2"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "greenhouse:hackerrank:7824249",
+   "others": [
+    "r2",
+    "r3"
+   ],
+   "person_id": "p0217",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-052-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "greenhouse:zscaler:5279066007",
+   "others": [
+    "r2",
+    "r3"
+   ],
+   "person_id": "p0217",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-052-2"
+  },
+  {
+   "inclusion_prob": 0.5,
+   "morning": 1,
+   "opening_id": "ashby:airwallex:46306b18-de4c-4ec4-9567-fd851de3625a",
+   "others": [],
+   "person_id": "p0218",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-053-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "lever:sonatype:0bb269f9-2045-40f1-a3b3-77a2bb7b26c6",
+   "others": [],
+   "person_id": "p0219",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-054-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "lever:gohighlevel:254ef24c-ff4b-42c9-8b43-603e55e650a3",
+   "others": [
+    "r1",
+    "r3"
+   ],
+   "person_id": "p0223",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-055-1"
+  },
+  {
+   "inclusion_prob": 0.5,
+   "morning": 2,
+   "opening_id": "lever:gohighlevel:13731bd7-f2e5-4017-a512-651edfc155c4",
+   "others": [
+    "r1",
+    "r3"
+   ],
+   "person_id": "p0226",
+   "primary": "r2",
+   "sample": "H1",
+   "slot_id": "h1-056-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "lever:coupa:0145c259-eeed-4fde-ba34-ce73d4f9718f",
+   "others": [],
+   "person_id": "p0231",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-057-1"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": 1,
+   "opening_id": "lever:gohighlevel:a718fab2-3fc6-4acd-b364-883f5fc59cac",
+   "others": [],
+   "person_id": "p0233",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-058-1"
+  },
+  {
+   "inclusion_prob": 0.25,
+   "morning": 3,
+   "opening_id": "lever:gohighlevel:a718fab2-3fc6-4acd-b364-883f5fc59cac",
+   "others": [
+    "r2",
+    "r3"
+   ],
+   "person_id": "p0235",
+   "primary": "r1",
+   "sample": "H1",
+   "slot_id": "h1-059-1"
+  },
+  {
+   "inclusion_prob": 0.5,
+   "morning": 1,
+   "opening_id": "ashby:airwallex:46306b18-de4c-4ec4-9567-fd851de3625a",
+   "others": [
+    "r1",
+    "r2"
+   ],
+   "person_id": "p0237",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-060-1"
+  },
+  {
+   "inclusion_prob": 0.5,
+   "morning": 1,
+   "opening_id": "ashby:sarvam:bb8bcab4-3981-4b0b-b03f-100fb3d52c31",
+   "others": [
+    "r1",
+    "r2"
+   ],
+   "person_id": "p0237",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-060-2"
+  },
+  {
+   "inclusion_prob": 0.5,
+   "morning": 1,
+   "opening_id": "lever:paytm:be6d5cf2-d4a5-4d1e-9e72-0ca85082d8d6",
+   "others": [
+    "r1",
+    "r2"
+   ],
+   "person_id": "p0237",
+   "primary": "r3",
+   "sample": "H1",
+   "slot_id": "h1-060-3"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": null,
+   "opening_id": "greenhouse:zscaler:5267225007",
+   "others": [
+    "r2",
+    "r3"
+   ],
+   "person_id": "p0016",
+   "primary": "r1",
+   "sample": "H2",
+   "slot_id": "h2-001"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": null,
+   "opening_id": "lever:paytm:bc432411-71ae-499e-a1c1-2f96c33c93c5",
+   "others": [
+    "r1",
+    "r3"
+   ],
+   "person_id": "p0127",
+   "primary": "r2",
+   "sample": "H2",
+   "slot_id": "h2-002"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": null,
+   "opening_id": "greenhouse:coupang:7938018",
+   "others": [
+    "r1",
+    "r2"
+   ],
+   "person_id": "p0157",
+   "primary": "r3",
+   "sample": "H2",
+   "slot_id": "h2-003"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": null,
+   "opening_id": "greenhouse:purestorage:8226163",
+   "others": [],
+   "person_id": "p0157",
+   "primary": "r1",
+   "sample": "H2",
+   "slot_id": "h2-004"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": null,
+   "opening_id": "greenhouse:toast:7455101",
+   "others": [
+    "r1",
+    "r3"
+   ],
+   "person_id": "p0157",
+   "primary": "r2",
+   "sample": "H2",
+   "slot_id": "h2-005"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": null,
+   "opening_id": "greenhouse:toast:8317320",
+   "others": [
+    "r1",
+    "r2"
+   ],
+   "person_id": "p0157",
+   "primary": "r3",
+   "sample": "H2",
+   "slot_id": "h2-006"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": null,
+   "opening_id": "lever:hevodata:77fcac7b-da15-44a5-809f-48e78100e3e6",
+   "others": [],
+   "person_id": "p0157",
+   "primary": "r1",
+   "sample": "H2",
+   "slot_id": "h2-007"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": null,
+   "opening_id": "lever:sonatype:0bb269f9-2045-40f1-a3b3-77a2bb7b26c6",
+   "others": [
+    "r2",
+    "r3"
+   ],
+   "person_id": "p0166",
+   "primary": "r1",
+   "sample": "H2",
+   "slot_id": "h2-008"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": null,
+   "opening_id": "greenhouse:glance:8300089",
+   "others": [],
+   "person_id": "p0173",
+   "primary": "r2",
+   "sample": "H2",
+   "slot_id": "h2-009"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": null,
+   "opening_id": "greenhouse:zscaler:5298621007",
+   "others": [
+    "r2",
+    "r3"
+   ],
+   "person_id": "p0173",
+   "primary": "r1",
+   "sample": "H2",
+   "slot_id": "h2-010"
+  },
+  {
+   "inclusion_prob": 1.0,
+   "morning": null,
+   "opening_id": "lever:jumpcloud:b8ed1bf7-4a73-4a10-9e4f-a9d95bf520f2",
+   "others": [
+    "r2",
+    "r3"
+   ],
+   "person_id": "p0173",
+   "primary": "r1",
+   "sample": "H2",
+   "slot_id": "h2-011"
+  }
+ ],
+ "synthetic": false
+}
