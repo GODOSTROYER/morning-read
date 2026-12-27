@@ -18,7 +18,7 @@ from evals import judge_labels, pipeline, report, run
 from evals.judge_labels import Judge, SyntheticRefused
 from evals.run import Contents
 from evals.scored import NEW, OLD, compared
-from morning_read import db, replay
+from morning_read import db, engine, replay
 from morning_read.schemas import HumanGrade, MetricRow
 from tests.morning_read.m7a import _rehearsal as made
 from tests.morning_read.m7a._rehearsal import DRAWS, SETTINGS, world
@@ -117,17 +117,28 @@ def test_below_95_percent_coverage_there_is_no_full_verdict() -> None:
 
 
 def test_missing_labels_above_95_percent_are_coded_both_ways() -> None:
-    """The invented rule change moves few jobs, so here a rule that moves many stands in for it."""
+    """The invented rule change moves few jobs, so here a change that moves many stands in for it.
+
+    A verdict needs one threshold in both runs (EVAL_PLAN 5.3). The stand-in keeps the old
+    threshold and scales every risk down, keeping their order: it sends what the old policy would
+    send at the looser threshold of a stated risk of 0.3.
+    """
     judged = made.judge()
     w = world().with_labels("full", judge_labels.full_table(world(), judged))
     ids = w.ids("evaluate")
     lam = pipeline.calibrate(w, OLD, label_source="full")
+    loose = pipeline.calibrate(w, OLD, label_source="full", alpha=0.3)
+    assert lam is not None and loose is not None and 0 < lam < loose
+    factor = lam / loose
+    lower = engine.Transforms("lower-risk", risk=lambda seen: seen.risk * factor)
     old = pipeline.run_policy(w, OLD, lam=lam)
-    new = pipeline.run_policy(w, OLD, lam=pipeline.calibrate(w, OLD, label_source="full", alpha=0.3))  # fmt: skip
+    new = pipeline.run_policy(w, OLD, lower, lam=lam)
+    assert new.lam == old.lam == lam
     moved = [c for c in pipeline.compare_runs(w, old, new, people=ids, label_source="full",
                                               verdict=False, draws=20).changes]  # fmt: skip
     assert len(moved) > 40
-    pair = (moved[0].person_id, moved[0].opening_id)
+    # A pair with a judge grade, so that losing the grade leaves it unlabelled.
+    pair = next((c.person_id, c.opening_id) for c in moved if c.label == "good")
     less = w.with_labels("full", judge_labels.full_table(world(), made.without(judged, [pair])))
     found = pipeline.compare_runs(less, old, new, people=ids, label_source="full", draws=200)
     assert 0.95 <= found.label_coverage < 1 and found.verdict is not None

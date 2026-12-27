@@ -388,6 +388,25 @@ def test_a_verdict_needs_one_threshold() -> None:
     assert planted.lam == 1.0 and compare(old, planted, labels).verdict is not None
 
 
+def test_a_planted_override_is_judged_only_from_the_old_threshold() -> None:
+    """The override is the change, so the new run must start from the old threshold too."""
+    old = engine.run(scene(), BASE, MODEL, 0.4, seed=1)
+    labels = made_up_labels(scene())
+    same = Transforms("same", lambda_override=lambda lam: lam)
+    for lam in (0.2, None):
+        other = engine.run(scene(), BASE, MODEL, lam, seed=1, transforms=same)
+        with pytest.raises(ValueError, match="threshold"):
+            compare(old, other, labels)
+        assert compare(old, other, labels, rule=None).verdict is None
+    started = engine.run(scene(), BASE, MODEL, 0.4, seed=1, transforms=same)
+    assert compare(old, started, labels).verdict is not None
+    half = Transforms("half", lambda_override=lambda lam: None if lam is None else lam / 2)
+    planted = engine.run(scene(), BASE, MODEL, 0.4, seed=1, transforms=half)
+    assert planted.lam == 0.2 and compare(old, planted, labels).verdict is not None
+    with pytest.raises(ValueError, match="threshold"):
+        compare(old, engine.run(scene(), BASE, MODEL, 0.8, seed=1, transforms=half), labels)
+
+
 def test_the_same_person_twice_is_refused() -> None:
     ids, labels = scene().panel.person_ids, made_up_labels(scene())
     with pytest.raises(ValueError, match="twice"):
@@ -425,6 +444,14 @@ def test_recalibration_needs_the_same_people_and_openings() -> None:
         assert len(other.panel.person_ids) == len(scene().panel.person_ids)
         with pytest.raises(ValueError, match="same people and openings"):
             recalibrated(engine.run_slates(other, BASE, MODEL))
+    # Other openings, as many as before: the ids run from 1 to 200 and not from 0 to 199.
+    moved = Scene(build_corpus(random_rows(7, 201)[1:]), scene().panel)
+    assert len(moved.corpus.opening_ids) == len(scene().corpus.opening_ids)
+    assert moved.corpus.opening_ids != scene().corpus.opening_ids
+    with pytest.raises(ValueError, match="same people and openings"):
+        recalibrated(engine.run_slates(moved, BASE, MODEL))
+    with pytest.raises(ValueError, match="same people and openings"):
+        compare(runs()[0], engine.run(moved, BASE, MODEL, 0.4, seed=1), made_up_labels(scene()))
     ids, slates = scene().panel.person_ids, engine.run_slates(scene(), BASE, MODEL)
     with pytest.raises(ValueError, match="labels must be"):
         replay.recalibrated(

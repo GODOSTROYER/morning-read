@@ -417,6 +417,57 @@ def test_amendment_14_a_city_that_is_a_country_name_is_that_country(country: str
     assert result("location", PUNE, {"location": place(country, None)}) == expected
 
 
+@pytest.mark.parametrize(
+    ("prefs", "location", "mode", "expected"),
+    [
+        (PUNE, place(None, "Mumbai"), None, "pass"),  # the city in the country slot is the city
+        (PUNE, place(None, " bombay "), None, "pass"),  # under any of its names
+        (PUNE, place(None, "Kochi"), None, "fail"),
+        (PUNE, place(None, "Kochi"), "remote", "pass"),  # Kochi gives India, the home country
+        (PUNE, place("Nowhereville", "Pune"), None, "unknown"),  # India, and maybe a suburb
+        (PUNE, place("Nowhereville", "Pune"), "remote", "pass"),
+        (PUNE, place("Kochi", "Mumbai"), None, "fail"),  # the stated city is kept
+        (PUNE, place("Mumbai", "Kochi"), None, "pass"),
+        (PUNE, place("Nowhereville", "New York"), None, "fail"),  # abroad
+        (PUNE, place(None, "New York"), "remote", "fail"),
+        ({"home_city": "Pune", "relocation": True}, place(None, "Kochi"), None, "pass"),
+        (PUNE, place(None, "Singapore"), None, "fail"),  # a country's name is the country
+        (PUNE, place(None, "Singapore"), "remote", "fail"),
+        ({"home_city": "Singapore"}, place(None, "Singapore"), None, "unknown"),  # no city named
+        ({"home_city": "Singapore"}, place(None, " singapore "), "remote", "pass"),
+    ],
+)
+def test_amendment_15_a_city_in_the_country_slot(
+    prefs: Any, location: Any, mode: str | None, expected: str
+) -> None:
+    values: dict[str, Any] = {"location": location} | ({"work_mode": mode} if mode else {})
+    assert result("location", prefs, values) == expected
+
+
+def test_amendment_15_holds_in_tables_and_citations() -> None:
+    people = [PUNE, {"home_city": "Pune", "relocation": True}, {"home_city": "Singapore"}, {}]
+    states = [current_state(person_events("p0001", p), "p0001", DAYS[-1]) for p in people]
+    rows = [
+        {"location": place(None, "Mumbai")}, {"location": place(None, "Kochi")},
+        {"location": place(None, "Kochi"), "work_mode": "remote"},
+        {"location": place("Nowhereville", "Pune")}, {"location": place(None, "Singapore")},
+        {"location": place(None, "Singapore"), "work_mode": "remote"},
+    ]  # fmt: skip
+    postings = [
+        checks.Posting(HASH, "Acme", {n: field(HASH, n, v) for n, v in row.items()}) for row in rows
+    ]
+    table = checks.tables(BASE, states, postings, CITIES.resolve)["location"]
+    for r, state in enumerate(states):
+        for o, posting in enumerate(postings):
+            single = checks.evaluate(BASE, posting, state, CITIES.resolve)["location"].result
+            assert NAMES[int(table[r, o])] == single
+    assert [NAMES[int(c)] for c in table[0]] == [
+        "pass", "fail", "pass", "unknown", "fail", "fail"]  # fmt: skip
+    far = {"location": place(None, "Kochi"), "work_mode": "remote"}
+    both = f"{HASH}/location,{HASH}/work_mode"
+    assert cited(person_events("p0001", PUNE), far)["location"]["field_ref"] == both
+
+
 def cited(prefs: Any, values: Mapping[str, Any]) -> dict[Any, Any]:
     posting = checks.Posting(HASH, "Acme", {n: field(HASH, n, v) for n, v in values.items()})
     ways = readings(prefs, "p0001", DAYS[-1])

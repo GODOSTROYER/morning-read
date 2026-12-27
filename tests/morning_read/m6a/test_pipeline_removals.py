@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from evals import inputs, pipeline
+from evals import inputs, pipeline, variances
 from evals.panel_use import NO_POLICY, PANEL_USE, add_line
 from morning_read.config import Settings, load_settings
 from morning_read.schemas import PanelUse
@@ -144,3 +144,87 @@ def test_a_scored_commit_missing_from_the_history_is_an_error(copy: Settings) ->
     remove(copy, 1)
     with pytest.raises(subprocess.CalledProcessError):
         check(copy, pipeline.VARIANCES)
+
+
+COMMANDS = {"fit-risk": pipeline.RISK_MODEL, "variances": pipeline.VARIANCES}
+
+
+@pytest.mark.parametrize("name", FITTED, ids=str)
+def test_a_refit_after_a_removal_after_scoring_fails(copy: Settings, name: Path) -> None:
+    """A new fit would move a threshold after results were seen, so it is not excused even
+    though it equals a fresh fit."""
+    record_run(copy)
+    remove(copy, 1)
+    write(copy, name, "refitted")
+    commit(copy)
+    with pytest.raises(AssertionError):
+        check(copy, name)
+
+
+@pytest.mark.parametrize("name", FITTED, ids=str)
+def test_the_file_kept_is_that_of_the_last_scored_run(copy: Settings, name: Path) -> None:
+    record_run(copy)
+    store(copy, "scored again")
+    record_run(copy)
+    remove(copy, 1)
+    check(copy, name)
+    write(copy, name, "scored")  # the file of the first scored run
+    commit(copy)
+    with pytest.raises(AssertionError):
+        check(copy, name)
+
+
+@pytest.mark.parametrize("name", FITTED, ids=str)
+def test_an_edit_committed_before_the_removal_fails(copy: Settings, name: Path) -> None:
+    record_run(copy)
+    write(copy, name, "edited")
+    commit(copy)
+    remove(copy, 1)
+    with pytest.raises(AssertionError):
+        check(copy, name)
+
+
+class _Fitted:
+    def to_json(self) -> str:
+        return "refitted"
+
+
+def _stub_fits(monkeypatch: pytest.MonkeyPatch, settings: Settings) -> None:
+    """Both commands on the copy, with fits that say "refitted" instead of real ones."""
+    monkeypatch.setenv("MR_ROOT", str(settings.root))
+    monkeypatch.setattr(pipeline, "fresh_risk_model", lambda _settings: _Fitted())
+    monkeypatch.setattr(pipeline, "load_world", lambda _settings: None)
+    monkeypatch.setattr(variances, "measure", lambda _world: {})
+    monkeypatch.setattr(variances, "to_json", lambda _measured: "refitted")
+
+
+@pytest.mark.parametrize("command", sorted(COMMANDS))
+def test_the_fit_commands_keep_the_scored_files_after_a_removal(
+    copy: Settings, monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    _stub_fits(monkeypatch, copy)
+    record_run(copy)
+    remove(copy, 1)
+    with pytest.raises(SystemExit, match="removed after a scored run"):
+        pipeline.main([command])
+    for fitted in FITTED:
+        with pytest.raises(SystemExit, match="removed after a scored run"):
+            pipeline.main([command, "--out", str(copy.root / fitted)])
+    assert (copy.root / COMMANDS[command]).read_text("utf-8") == "scored"
+    check(copy, COMMANDS[command])
+    out = copy.root / "scratch" / "fit.json"  # to look at, never the committed path
+    pipeline.main([command, "--out", str(out)])
+    assert out.read_text("utf-8") == "refitted"
+    assert (copy.root / COMMANDS[command]).read_text("utf-8") == "scored"
+
+
+@pytest.mark.parametrize("command", sorted(COMMANDS))
+def test_before_any_scored_run_the_fit_commands_write(
+    copy: Settings, monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    _stub_fits(monkeypatch, copy)
+    record_run(copy, NO_POLICY)  # readings only
+    remove(copy, 1)
+    pipeline.main([command])
+    assert (copy.root / COMMANDS[command]).read_text("utf-8") == "refitted"
+    check(copy, COMMANDS[command])

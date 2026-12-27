@@ -1007,6 +1007,13 @@ finding 171). What git shows:
    not resolve. In the person's home country it is unresolved, abroad it is a miss. The matcher
    already read it so; the reference checker called it a miss at home and was corrected.
 
+15. *A city in the country slot.* If the country slot of a posting holds a city from
+   `data/cities.yaml`, use that city's country. Keep the stated city if present. Otherwise use
+   the city from the country slot. A name that is also a country, such as Singapore, means
+   the country here. This resolves the disagreement in the invented location pairs of
+   `test_reference_compare.py` (f10a096). Decided on 2026-12-27 after the fields were closed
+   and before scoring. This changes how the check reads a field and leaves the field intact.
+
 ### Reference checker and code labels
 
 - **2026-12-25. A minimum for one skill makes no code label.** The rulebook says to ignore a
