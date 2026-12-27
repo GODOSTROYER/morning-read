@@ -89,3 +89,35 @@ def test_draw_is_reproducible_balanced_and_namespaced_away_from_the_release():
         "gtm": 4,
         "data_ml": 4,
     }
+
+
+def test_bootstrap_preserves_the_design_cells_and_resamples_weeks():
+    # Opposite changes in equally sized groups cannot produce a gain by changing the mix.
+    delta = np.array([1, -1, 1, -1])
+    groups = [("data", "0-2"), ("gtm", "0-2"), ("data", "0-2"), ("gtm", "0-2")]
+    fixed = fresh.paired(delta, 5, groups)
+    assert fixed["lower"] == fixed["upper"] == fixed["difference"] == 0
+    mixed = fresh.paired(delta, 5, [("data", "0-2")] * len(delta))
+    assert mixed["lower"] < 0 < mixed["upper"]
+    assert mixed == fresh.paired(delta, 5, [("data", "0-2")] * len(delta))
+    with pytest.raises(ValueError):
+        fresh.paired(delta, 5, groups[:-1])
+
+
+def test_report_explains_what_the_code_flags_and_keeps_small_changes_visible():
+    row = fresh.summarize(*examples())
+    row["change"].update(difference=0.0004, lower=0.0002, upper=0.0006)
+    text = fresh.render(row)
+    assert "+0.04 pp [+0.02, +0.06]" in text
+    assert "more than a year" in text and "experience band" in text
+    assert "Fewer useful" not in text
+    row["change"].update(difference=-0.0004, lower=-0.0006, upper=-0.0002)
+    assert "Fewer useful" in fresh.render(row)
+
+
+def test_a_cap_that_couples_different_people_is_rejected():
+    base = fresh.dev_rank.load_policy(load_settings({}).policies / "base.yaml")
+    fresh.independent(base)
+    limited = base.exposure.model_copy(update={"panel_cap_per_opening": 12})
+    with pytest.raises(ValueError, match="cap"):
+        fresh.independent(base.model_copy(update={"exposure": limited}))
