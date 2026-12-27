@@ -1927,6 +1927,16 @@ finding 171). What git shows:
   tests passed. Regenerating the page changed no report bytes, panel-use
   entries or sample. No new scoring was requested.
 
+- **Full M7 rerun on e212950.** The first suite printed
+  `1 failed, 438 passed in 54.75s`. The report rehearsal with people's
+  estimates exposed a conflict with
+  `test_the_sentence_about_the_stated_risk_is_not_said_twice`.
+  Keep the interval beside the rate in both versions. When the report also
+  has estimates from people, put the model-only diagnostics in a linked
+  methods note once. Without grades from people, keep those details beside
+  the model rate. Both tests failed before that distinction. No change to
+  the committed measurements or any existing test.
+
 ## M8
 
 - **The container was not run.** No Docker daemon here, as under R1. `make m8` runs in the same

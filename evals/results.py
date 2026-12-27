@@ -101,13 +101,24 @@ def render(report: Row, simulation: Row | None) -> str | None:
                         name, "simulation") for words, name in ABOVE]),
         "",
     ]  # fmt: skip
+    human = _find(rows, "bad_morning_rate", "human")
+    judge_note = None
     for source in ("full", "code"):
         lines += [f"**{_capital(BY[source])}.** {_said(rows, source)}", ""]
         morning = [(words, name, source) for words, name in MORNINGS]
         correction = "bad_morning_rate.if_judge_errs"
-        if source == "full" and _find(rows, correction, source) is not None:
-            morning.insert(1, ("Range allowing for judge errors", correction, source))
-        lines += [*_lines(rows, morning), ""]
+        estimates = _lines(rows, morning)
+        corrected = _find(rows, correction, source)
+        if source == "full" and corrected is not None:
+            label = "Range allowing for judge errors"
+            # With human estimates alongside it, keep model-only diagnostics in one note.
+            if human and human["value"] is not None and corrected["value"] is not None:
+                judge_note = corrected["reason"]
+                note = "[How the judge interval was calculated](#judge-interval)"
+                estimates.insert(1, f"- {label}: {shown(corrected)}. {note}")
+            else:
+                estimates[1:1] = _lines(rows, [(label, correction, source)])
+        lines += [*estimates, ""]
     lines += [*_people(rows, MORNINGS[:1]), "", f"## 4. What does `{NEW}` change?", ""]
     for source in ("full", "code"):
         verdict = next(
@@ -127,6 +138,8 @@ def render(report: Row, simulation: Row | None) -> str | None:
     missed = [row for row in rows if row["status"] == "missed"]
     lines += [f"- `{r['id']}` ({r['label_source']}): {shown(r)}. {r['reason']}" for r in missed]
     lines += [] if missed else ["None among the rows that were run."]
+    if judge_note:
+        lines += ["", '<a id="judge-interval"></a>', "", "### Judge interval", "", judge_note]
     return document([*lines, "", "## Not run or withheld", "", *_absent(rows)])
 
 

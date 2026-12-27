@@ -517,3 +517,13 @@ def test_the_committed_report_shows_no_result_before_a_scored_run() -> None:
     wanted += [(name, "code") for name in names]
     for key in wanted:
         assert rows[key]["status"] == "not_run" and rows[key]["reason"], key
+
+
+def test_model_interval_stays_visible_alongside_people_with_one_methods_note() -> None:
+    data, text = with_people()
+    [corrected] = [r for r in data["metrics"] if r["id"] == "bad_morning_rate.if_judge_errs"]
+    morning = text.split("## 3.")[1].split("## 4.")[0]
+    assert results.shown(corrected) in morning
+    assert "[How the judge interval was calculated](#judge-interval)" in morning
+    assert text.count('id="judge-interval"') == 1
+    assert text.count(corrected["reason"]) == 1
