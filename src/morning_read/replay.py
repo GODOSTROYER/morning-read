@@ -149,8 +149,7 @@ def compare(
     scene = old.slates.scene
     people, openings = scene.panel.person_ids, scene.corpus.opening_ids
     _same_world(old.slates, new.slates, labels)
-    planted = new.slates.transforms.lambda_override is not None
-    if rule is not None and new.lam != old.lam and not planted:
+    if rule is not None and new.lam != _from_old_threshold(old, new):
         raise ValueError("a verdict needs the old policy's threshold in both runs")
     if rule is not None and rule_breaks is None:
         raise ValueError("a verdict needs rule_breaks, the number of sends that break a rule")
@@ -207,6 +206,13 @@ def _same_world(old: engine.Slates, new: engine.Slates, labels: Labels) -> None:
         raise ValueError("both runs need the same people and openings")
     if labels.shape != tuple(map(len, worlds[0])):
         raise ValueError("labels must be [people, openings] of the whole panel")
+
+
+def _from_old_threshold(old: engine.Run, new: engine.Run) -> float | None:
+    """The threshold the new run has if it started from the old run's one. A planted override
+    may replace it, and that is the change being judged; any other difference is refused."""
+    override = new.slates.transforms.lambda_override
+    return old.lam if override is None else override(old.lam)
 
 
 def _once(person_ids: Iterable[str]) -> tuple[str, ...]:

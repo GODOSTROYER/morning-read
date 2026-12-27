@@ -471,6 +471,9 @@ def recalibrate_policies(
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    """After a posting was removed after a scored run, the committed files stay as scored (audit 2
+    finding 116), so only `--out` is written."""
+    from evals.inputs import removed_after_scoring
     from evals.variances import measure, to_json
 
     parser = argparse.ArgumentParser(prog="python -m evals.pipeline")
@@ -478,11 +481,18 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--out", type=Path, help="write here instead of the committed path")
     given = parser.parse_args(argv)
     settings = load_settings()
-    if given.command == "fit-risk":
-        path, text = RISK_MODEL, fresh_risk_model(settings).to_json()
-    else:
-        path, text = VARIANCES, to_json(measure(load_world(settings)))
+    path = RISK_MODEL if given.command == "fit-risk" else VARIANCES
     out = given.out or settings.root / path
+    protected = {(settings.root / name).resolve() for name in (RISK_MODEL, VARIANCES)}
+    if out.resolve() in protected and removed_after_scoring(settings.root):
+        raise SystemExit(
+            f"not written: {path.as_posix()} stays as scored, because a posting was removed "
+            "after a scored run (audit 2 finding 116). Give --out to see a fresh fit."
+        )
+    if given.command == "fit-risk":
+        text = fresh_risk_model(settings).to_json()
+    else:
+        text = to_json(measure(load_world(settings)))
     write_file(out, text)
     print(f"{out}\n{text}", end="")
 

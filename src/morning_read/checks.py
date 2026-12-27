@@ -103,19 +103,28 @@ def _city(name: str, resolve: Resolve) -> tuple[str, str | None]:
 
 def _where(place: Place, resolve: Resolve) -> tuple[str | None, str | None, bool]:
     """(city, country, whether the city is in the table) under their usual names."""
-    city, country, listed = None, place.country, False
+    city, country, listed, named = None, place.country, False, place.city
     if country is not None:
         found = resolve(country)
-        country = found.country if found is not None and found.city is None else country
+        if found is not None and found.city is not None and not _is_country(country, found):
+            # Amendment 15: a city in the country slot gives its country, and the city when the
+            # posting names none.
+            named = named if named is not None else found.city
+        country = found.country if found is not None else country
     elif place.city is not None:
         # A country's name in the place of the city is that country and no city.
         found = resolve(place.city)
         if found is not None and found.city is None:
             return None, _plain(found.country or ""), False
-    if place.city is not None:
-        city, known = _city(place.city, resolve)
+    if named is not None:
+        city, known = _city(named, resolve)
         listed, country = known is not None, country or known
     return city, None if country is None else _plain(country), listed
+
+
+def _is_country(name: str, found: Place) -> bool:
+    """Whether a name that resolves to a city is also the name of its country, as Singapore is."""
+    return found.country is not None and _plain(name) == _plain(found.country)
 
 
 def _posting_key(name: CheckName, posting: Posting, resolve: Resolve) -> Hashable:
