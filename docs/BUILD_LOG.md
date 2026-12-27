@@ -729,6 +729,31 @@ threshold, target or person.
   call a posting changed when nothing a reader sees has changed. The hash stays; `mr refetch`
   marks such rows as "changed in listed offices only" if the old raw text is on the disk.
 
+- **2026-12-27. Resumed from 56b7d35.** The private path checks were empty. The four
+  host requests and `mr preflight` all reached their hosts. Both CI container jobs passed.
+  Both check jobs stopped at the owner's licence review. The checkout has no signing key set.
+  This build signs with a dedicated local SSH key outside git and an empty email field.
+  Its public key has not been added to the hosting account. Windows held another environment,
+  so the build used a separate Linux clone. The Linux Python lacked ensurepip. A verified
+  uv wheel and the missing Chromium libraries were unpacked locally for the build.
+- **Raw text.** Without the archive, `uv run mr refetch` gave the following successive polls.
+  Only the status file enters git. Changed and missing postings receive no new grades.
+
+```
+content hashes that still match: 697 of 700
+changed: 1  missed once: 2  gone: 0  unread: 0
+content hashes that still match: 697 of 700
+changed: 1  missed once: 0  gone: 2  unread: 0
+raw texts: 697 match, 3 missing, 0 altered
+```
+
+- **Removal instructions (116).** The old test barred `make report` on an unscored copy
+  even though the owner's decision requires it there. The test in ede7a65 now runs both
+  cases, including the original assertion on a scored copy. The help text is neutral.
+  Three new checks failed on the old guide. The replacement follows the printed steps.
+  `make m2` printed `231 passed, 1 skipped in 49.10s`. The test of
+  the full raw corpus needs every posting.
+
 ## M4
 
 - **2026-12-25. What a reader of a posting gets.** The canonical text, then a `Title:` and a
@@ -830,6 +855,32 @@ threshold, target or person.
   anywhere in the corpus stopped `mr refcheck export`. A drawn field whose text is gone stays in the
   sheet as "text no longer available" with its opening id. It is never redrawn, cannot be filled in,
   and is counted in the report. The draw is unchanged.
+
+- **2026-12-27. Last rebuild (111, 112, 133 to 136 and 174).** Editing the lock by
+  hand at ecd7158 broke DATA section 1. The owner accepted it afterwards on 25 December.
+  Comparing `state` and `value` keyed by content hash and field in that commit and its
+  parent gives 87 changes among 4,900 merged fields. The single authorised
+  command rebuild is 456a990. Its counts from `data/fields_rebuild.json` follow.
+
+| Field | Changed | Total |
+|---|---:|---:|
+| employment_type | 0 | 700 |
+| experience_years | 5 | 700 |
+| location | 0 | 700 |
+| pay | 0 | 700 |
+| role_family | 0 | 700 |
+| skills | 0 | 700 |
+| work_mode | 0 | 700 |
+
+  The earlier builder checked the original posting. The employer wrote “810”, so the
+  reference value became `ambiguous`. The record shows 1
+  third reading unsupported by its quote and 0 missing answers.
+  The existing answers sufficed without new adjudications. No further rebuild is permitted.
+  `test_a_frozen_file_changes_only_with_a_removal_since_the_last_rebuild` guards the lock.
+  `make m4` printed `628 passed, 3 skipped in 17.21s`. The three tests
+  require every raw text. A separate span check on every available text found no mismatch.
+  `mr refcheck export` produced the new blank sheet with all its texts. Use this draw,
+  which replaces f913116d with 8110fc98 in the old sheet.
 
 ## M6
 

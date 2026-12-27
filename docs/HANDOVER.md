@@ -323,25 +323,50 @@ uv run mr capture
 
 ## After a removal
 
-**What the command did.** It added the id to `data/removals.jsonl`, so that no capture or refetch stores the posting again. It took the posting out of the frozen files, the recorded answers, the grades from people, and your local `data/raw/` and `work/`, and it refreshed `data/frozen/LOCK.json`. This is the only permitted edit to a frozen file ([DATA](DATA.md) section 1). It printed each file it edited, and each file that still names the posting. It does not touch the database, the reports or git history.
+**What the command did.** It added the id to `data/removals.jsonl`, so that no capture or refetch stores the posting again. It took the posting out of the frozen files, the recorded answers, the grades from people, and your local `data/raw/` and `work/`, and it refreshed `data/frozen/LOCK.json`. This is the only permitted edit to a frozen file ([DATA](DATA.md) section 1). It printed each file it edited, and each file that still names the posting with what to do about it. It does not touch the database, the reports or git history. Last, it printed the steps of one of the two cases below, in the same order as here.
 
-**Steps**
+**Which case it is.** The command reads `evals/panel_use.jsonl`: a line whose policy differs from `none` records a scored run. Before one, the risk model is fitted and the threshold chosen again, also after the freeze. After one, nothing is fitted again and no threshold moves, because a new fit would move a threshold after the results were seen (owner decision 2 on the second audit, finding 116). `make after-removal` reads the same record, so it cannot refit too late. It never scores the 120 evaluation people.
 
-1. Build the database again. The command writes a new file, because deleted rows can stay readable in an old one:
+**If no scored run exists yet.**
+
+1. Correct by hand each file printed as "edit it by hand". Then commit every file printed as "edited", one by one. Leave out anything under `data/raw/` or `work/`.
+2. Build again what depended on the posting:
 
    ```
-   uv run mr build-db
+   make after-removal
    ```
-2. Commit the tracked files that were printed as "edited", with `data/removals.jsonl` and `data/frozen/LOCK.json`, which are not in that list. Leave out anything under `data/raw/` or `work/`.
-3. Renew the report. If no scored run exists yet, run `make report`. If one exists, `make report` stops, because the frozen files are inputs of it. Then run:
+
+   It writes the database again as a new file, because deleted rows can stay readable in an old one. It writes `reports/fields.json`, `reports/label_rates_dev.json`, `policies/risk@1.json` and `evals/measured_variances.json` again, and `reports/wide.json` if that file exists. If a step fails, it says so and the steps after it do not run.
+3. Write `reports/power.json` again from the new variances. This takes long, so run it in the background:
+
+   ```
+   make sim
+   ```
+4. If `reports/report.json` exists, run `make report`.
+5. Commit the files that steps 2 to 4 changed. Then run `make check`, push, and deploy a new image. The old image still holds the posting.
+
+**If a scored run exists.**
+
+1. Correct by hand each file printed as "edit it by hand". Then commit every file printed as "edited", one by one. Leave out anything under `data/raw/` or `work/`.
+2. Build again what depended on the posting:
+
+   ```
+   make after-removal
+   ```
+
+   It writes the database again as a new file, and `reports/fields.json` and `reports/label_rates_dev.json` again. Commit the two reports.
+3. Make a new scored run (see "How a new input reaches the page"):
 
    ```
    uv run python -m evals.run --reason "A posting was removed at its employer's request"
    ```
 
-   Commit the four files it writes (see "How a new input reaches the page"). If a file in `reports/` that this run does not write was printed as still naming the posting, it must be made again by its own command.
+   It takes the thresholds as scored and says that a posting was removed. Commit the four files it writes.
 4. Run `make check`, push, and deploy a new image. The old image still holds the posting.
-5. If pages for raters hold the posting, they are printed too. Tell the raters to skip it. The import leaves out any grade on it, and the slot counts as lost.
+
+Keep as scored after a removal the following files and values, including `policies/risk@1.json`, `evals/measured_variances.json`, `reports/power.json`, `reports/wide.json`, `reports/selftest.json` and every threshold.
+
+**If pages for raters hold the posting,** they are printed too. Tell the raters to skip it. The import leaves out any grade on it, and the slot counts as lost.
 
 **Never edit** `evals/label_sample.json` or `evals/judge_plan.json` to take the id out, even if they are printed. They record what was drawn.
 
