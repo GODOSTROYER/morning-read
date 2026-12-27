@@ -2,7 +2,9 @@
 
 A module directly in this folder was written with the check. A module in `later/` was written by
 a separate agent after the freeze. Where the file is decides `after_freeze`; the module cannot
-say so itself. `evals/planted_changes.md` is the contract for a module.
+say so itself. `evals/planted_changes.md` is the contract for a module. A later module is first
+scanned by `_rules.scan` for the rules of that contract that a program can check, and is imported
+only if it keeps them.
 
 One thing is left out of that contract on purpose. A module with `USES_CODE_LABELS = True` is
 called as `make(context, bad)`. It is a positive control that sees sealed truth, so it is allowed
@@ -24,6 +26,8 @@ from numpy.typing import NDArray
 from morning_read.engine import Scene, Transforms
 from morning_read.hashing import hash_text
 from morning_read.schemas import Policy, SelfTestChange
+
+from . import _rules
 
 FIRST: Final = Path(__file__).resolve().parent
 LATER: Final = FIRST / "later"
@@ -73,6 +77,11 @@ class Planted:
 
 
 def load(path: Path, *, after_freeze: bool) -> Planted:
+    if after_freeze:
+        # Before the import, so that a module that breaks a rule never runs.
+        broken = _rules.scan(path)
+        if broken:
+            raise BadModule("\n".join(broken))
     module = _import(path)
 
     def of(name: str, kind: type | tuple[type, ...]) -> Any:

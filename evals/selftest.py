@@ -9,25 +9,32 @@ Every change is planted in `base` and compared with `base` at its threshold. `ru
 freeze, all 18 changes, and a committed `reports/wide.json` that covers them. It prints PASS or
 MISSED for each target and exits 0 either way. `run --split dev` and `run --split invented` are
 rehearsals: they need `--out`, write no report and add no line to `evals/panel_use.jsonl`.
+
+`check` runs the change twice in its own process and once in each of two new ones. A change that
+alters the shared world, or what its hooks are given, is refused wherever it is planted.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import pickle
+import re
+import subprocess
 import sys
 import traceback
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Final
 
 import numpy as np
 import numpy.typing as npt
 
-from evals import freeze, inputs, pipeline
+from evals import faults, freeze, inputs, pipeline
 from evals.faults import FIRST, BadModule, Context, Planted, load, registry
 from evals.panel_use import PANEL_USE, Uncommitted, add_line, scored_commit
 from morning_read import engine, replay, stats
@@ -90,10 +97,74 @@ class Pair:
 
 
 def plant(world: pipeline.World, change: Planted, lam: float | None, *, seed: int = SEED) -> Pair:
-    context = Context(world.scene, world.policy(BASE), seed)
-    transforms = change.transforms(context, world.labels["code"] == replay.BAD)
+    """All changes of a run share `world`, so a change that alters it, or what its hooks are
+    given, is refused before its result can be used (self-test S3).
+
+    `base` runs first, so that the tables it fills are already in the picture of the world that
+    is compared afterwards.
+    """
     old = pipeline.run_policy(world, BASE, lam=lam, seed=seed)
-    return Pair(change, old, pipeline.run_policy(world, BASE, transforms, lam=lam, seed=seed))
+    before = _fingerprint(world)
+    # A change can bring new pairs into play. Its tie table is filled lazily, so
+    # give it private writable copies and a private cache for new entries.
+    memo = {
+        key: tuple(a.copy() for a in value)
+        if isinstance(key, tuple) and key[0] == "ties"
+        else value
+        for key, value in world.scene._memo.items()
+    }
+    candidate = replace(world, scene=replace(world.scene, _memo=memo))
+    altered = BadModule(f"{change.id} altered what it was given: change nothing it receives")
+    try:
+        context = Context(candidate.scene, world.policy(BASE), seed)
+        made = change.transforms(context, world.labels["code"] == replay.BAD)
+        transforms = _guarded(made, altered)
+        new = pipeline.run_policy(candidate, BASE, transforms, lam=lam, seed=seed)
+    except Exception as error:
+        if error is not altered and _fingerprint(world) != before:
+            raise altered from error
+        raise
+    if _fingerprint(world) != before:
+        raise altered
+    return Pair(change, old, new)
+
+
+def _guarded(made: engine.Transforms, altered: BadModule) -> engine.Transforms:
+    """The same hooks, with a risk hook that may not write into what it receives.
+
+    The `checks` hook gets copies that it may edit and return (`engine.each_check` does), and a
+    `fields` hook gets a new mapping for each posting; the records in it are in the world.
+    """
+    hook = made.risk
+    if hook is None:
+        return made
+
+    def risk(seen: engine.RiskSeen) -> npt.NDArray[np.float64]:
+        arrays = (seen.risk, seen.person, seen.opening, seen.pool, seen.ages)
+        before = [_digest(array) for array in arrays]
+        found = hook(seen)
+        if [_digest(array) for array in arrays] != before:
+            raise altered
+        return found
+
+    return replace(made, risk=risk)
+
+
+def _digest(array: npt.NDArray[Any]) -> tuple[str, tuple[int, ...], bytes]:
+    data = np.ascontiguousarray(array)
+    return data.dtype.str, data.shape, hashlib.sha256(data).digest()
+
+
+def _fingerprint(world: pipeline.World) -> bytes:
+    """Compare the stored scene and the inputs shared across changes, including array contents.
+
+    The snapshot stays in memory. Feed large buffers straight to the digest, avoiding a
+    second copy of the wide panel. No pickle is ever loaded or written to disk.
+    """
+    digest = hashlib.sha256()
+    shared = (world.scene, world.policy(BASE), world.labels, world.rule)
+    digest.update(pickle.dumps(shared, protocol=5, buffer_callback=digest.update))
+    return digest.digest()
 
 
 def decisions(run: engine.Run) -> npt.NDArray[np.int8]:
@@ -117,13 +188,14 @@ def decisions(run: engine.Run) -> npt.NDArray[np.int8]:
 def check(settings: Settings, path: Path) -> int:
     """Whether a module loads, runs, and changes a decision in the invented world.
 
-    It says nothing about good or bad, and nothing about other modules.
+    It says nothing about good or bad, and nothing about other modules: no other module is
+    imported, and a taken ID is found by file name (self-test S11).
     """
     path = path.resolve()
     done = "loads"
     try:
         change = load(path, after_freeze=path.parent != FIRST)
-        if any(change.id == other.id and path != other.path for other in registry()):
+        if _taken(path):
             raise BadModule(f"{path.name}: ID is already taken, choose another")
         print("loads: yes")
         done = "runs"
@@ -132,17 +204,96 @@ def check(settings: Settings, path: Path) -> int:
         one, two = (plant(world, change, lam) for _ in range(2))
         if not np.array_equal(one.new.stage, two.new.stage):
             raise BadModule(f"{path.name}: two runs differ, so something in it is not seeded")
+        _in_new_processes(settings, path, change.after_freeze, _stages(one.new))
         print("runs: yes")
     except BadModule as problem:
         print(f"{done}: no\n{problem}")
         return 1
-    except Exception:
+    except Exception as error:
         print(f"{done}: no")
-        traceback.print_exc(limit=-3, file=sys.stdout)
+        frames = traceback.extract_tb(error.__traceback__)
+        own = [frame for frame in frames if Path(frame.filename).resolve() == path]
+        traceback.print_list(own[-3:], file=sys.stdout)
+        print(f"{type(error).__name__}: {error}")
         return 1
     altered = not np.array_equal(decisions(one.old), decisions(one.new))
     print(f"changes at least one decision: {'yes' if altered else 'no'}")
     return 0 if altered else 1
+
+
+def _taken(path: Path) -> bool:
+    """Whether another planted file gives the same ID. `load` ties the ID to the file name, so
+    the names are enough. The folders are read when called, never imported."""
+    mine = path.stem.replace("_", "-")
+    return any(
+        other.stem.replace("_", "-") == mine and other.resolve() != path
+        for folder in (faults.FIRST, faults.LATER)
+        for other in folder.glob("*.py")
+        if not other.name.startswith("_")
+    )
+
+
+HASH_SEEDS: Final = ("1", "2")
+"""`PYTHONHASHSEED` of the two new processes in `check`: the order of a set of texts differs."""
+_MARK: Final = "stages of the change: "
+_ONE_RUN: Final = "import sys; from evals.selftest import _one_process; _one_process(sys.argv[1:])"
+_PROJECT: Final = Path(__file__).resolve().parents[1]
+_WAIT: Final = 1800
+
+
+def _stages(run: engine.Run) -> str:
+    dtype, shape, digest = _digest(run.stage)
+    return f"{dtype} {shape} {digest.hex()}"
+
+
+def _in_new_processes(settings: Settings, path: Path, later: bool, here: str) -> None:
+    """Run the change again in two processes and compare the stages with `here` (self-test S9).
+
+    Two runs in one process share the hash of every text, so they miss a choice that rests on it.
+    """
+    env = {**os.environ, "MR_ROOT": str(settings.root), "MR_MODEL_MODE": settings.mode}
+    command = [sys.executable, "-c", _ONE_RUN, str(path), "later" if later else "first"]
+    runs = [
+        subprocess.Popen(
+            command,
+            cwd=_PROJECT,
+            env={**env, "PYTHONHASHSEED": seed},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+        for seed in HASH_SEEDS
+    ]
+    found = []
+    try:
+        for one in runs:
+            out, _ = one.communicate(timeout=_WAIT)
+            marked = [line for line in out.splitlines() if line.startswith(_MARK)]
+            if one.returncode != 0 or not marked:
+                raise BadModule(f"{path.name}: a run in a new process failed")
+            found.append(marked[-1].removeprefix(_MARK))
+    except subprocess.TimeoutExpired:
+        raise BadModule(f"{path.name}: a run in a new process took too long") from None
+    finally:
+        for one in runs:
+            if one.poll() is None:
+                one.kill()
+                one.communicate()
+    if set(found) != {here}:
+        raise BadModule(
+            f"{path.name}: runs differ from one process to the next, so a choice in it rests on "
+            "something other than its input and context.seed"
+        )
+
+
+def _one_process(argv: Sequence[str]) -> None:
+    """One planted run on the invented world, for `_in_new_processes`."""
+    path, later = Path(argv[0]), argv[1] == "later"
+    settings = load_settings()
+    change = load(path, after_freeze=later)
+    world = pipeline.invented_world(settings)
+    pair = plant(world, change, pipeline.calibrate(world, BASE))
+    print(f"\n{_MARK}{_stages(pair.new)}", flush=True)
 
 
 # --------------------------------------------------------------------------------------
@@ -192,6 +343,20 @@ def _metric(name: str, word: str, effect: stats.Effect, people: int) -> MetricRo
         status="ok",
         reason=None,
     )
+
+
+def wide(settings: Settings, changes: Sequence[Planted], *, draws: int | None = None) -> WidePanel:
+    """The table of `reports/wide.json`, made again from the code and data as they stand. The
+    `wide` command writes it, and m6b compares it with the committed file (self-test S2).
+
+    The threshold of `base` is chosen on the recorded calibration people, because the wide panel
+    has none.
+    """
+    made_from = inputs.hashes(settings.root, INPUTS)
+    recorded = pipeline.load_world(settings, ("dev", "calibrate"))
+    lam = pipeline.calibrate(recorded, BASE)
+    world = pipeline.load_wide(settings, recorded)
+    return wide_report(world, changes, lam, made_from=made_from, draws=draws)
 
 
 def small_effect(row: WideChange, rule: Mapping[str, Any]) -> bool:
@@ -428,6 +593,54 @@ def out_of_order(root: Path, changes: Sequence[Planted]) -> list[str]:
     return problems
 
 
+def unrecorded(root: Path) -> list[str]:
+    """What is wrong if the committed self-test has no scored run behind it (self-test S1).
+
+    The panel-use record as committed with the report, or before it, needs a line for `base` on
+    code labels. The commit named there must hold the newest wide panel, and the report commit
+    must hold it in turn.
+    """
+    wide_at, scored_at = (freeze.last_commit(root, name) for name in (WIDE, SELFTEST))
+    if wide_at is None or scored_at is None:
+        return [f"{WIDE if wide_at is None else SELFTEST} is not committed"]
+    for line in _committed_text(root, scored_at, PANEL_USE.as_posix()).splitlines():
+        try:
+            use = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(use, dict):
+            continue
+        commit = use.get("commit")
+        if (
+            use.get("policy") == BASE
+            and use.get("label_source") == "code"
+            and isinstance(commit, str)
+            and re.fullmatch(r"[0-9a-f]{7,40}", commit)
+            and _holds(root, wide_at, commit)
+            and _holds(root, commit, scored_at)
+        ):
+            return []
+    return [
+        f"{SELFTEST} has no line for {BASE} in {PANEL_USE.as_posix()} committed with it or before "
+        f"that names a commit holding the newest {WIDE}"
+    ]
+
+
+def _committed_text(root: Path, commit: str, name: str) -> str:
+    done = subprocess.run(
+        ["git", "-C", str(root), "show", f"{commit}:{name}"], capture_output=True, text=True
+    )
+    return done.stdout if done.returncode == 0 else ""
+
+
+def _holds(root: Path, older: str, newer: str) -> bool:
+    """Whether `newer` holds `older`. A commit that git does not know holds nothing."""
+    try:
+        return freeze.is_ancestor(root, older, newer)
+    except RuntimeError:
+        return False
+
+
 def _relative(path: Path, root: Path) -> str:
     return path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
 
@@ -538,15 +751,14 @@ def _on_wide(settings: Settings, given: argparse.Namespace, fast: bool) -> int:
     if given.out is None and inputs.removed_after_scoring(settings.root):
         print(KEPT)
         return 1
-    made_from = inputs.hashes(settings.root, INPUTS)
-    recorded = pipeline.load_world(settings, ("dev", "calibrate"))
-    lam = pipeline.calibrate(recorded, BASE)
-    world, changes = pipeline.load_wide(settings, recorded), registry()
+    changes = registry()
     draws = FAST_DRAWS if fast else None
     if given.command == "wide":
-        table = wide_report(world, changes, lam, made_from=made_from, draws=draws)
-        name, text = WIDE, _json(table)
+        name, text = WIDE, _json(wide(settings, changes, draws=draws))
     else:
+        recorded = pipeline.load_world(settings, ("dev", "calibrate"))
+        lam = pipeline.calibrate(recorded, BASE)
+        world = pipeline.load_wide(settings, recorded)
         panels = FAST_PANELS if fast else PANELS
         name = POWER
         text = _json(power_report(world, changes, lam, panels=panels, draws=draws))
@@ -575,8 +787,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         return check(settings, given.path)
     fast = os.environ.get("MR_FAST") == "1"
     if given.command != "run":
-        if fast and given.out is None:
-            parser.error("MR_FAST=1 gives reduced counts, which are no report: give --out")
+        # Reduced counts are no report, also when --out names one (self-test S10).
+        if fast and (
+            given.out is None or given.out.resolve().is_relative_to(settings.reports.resolve())
+        ):
+            parser.error("MR_FAST=1 gives reduced counts, which are no report: give --out outside reports/")  # fmt: skip
         return _on_wide(settings, given, fast)
     rehearsal = given.split != "evaluate"
     if rehearsal and (given.out is None or given.date is not None):

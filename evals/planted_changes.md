@@ -98,6 +98,36 @@ Good to know:
   network. Sealed cards and labels are off limits.
 - No protected attribute, and no guess about a group from a name.
 
+Before your module is imported, it is read as text and checked against the list below. A module
+that breaks one of these rules is refused with its file name, the line and the name at fault, and
+none of it runs. The list makes the rules above exact.
+
+- Import only these modules, with `import` or `from ... import`:
+  - standard library: `__future__`, `abc`, `bisect`, `collections`, `collections.abc`, `copy`,
+    `dataclasses`, `datetime`, `decimal`, `enum`, `fractions`, `functools`, `heapq`,
+    `itertools`, `math`, `numbers`, `operator`, `re`, `statistics`, `string`, `typing`;
+  - `numpy`, `numpy.linalg`, `numpy.typing`;
+  - `morning_read`, `morning_read.checks`, `morning_read.engine`, `morning_read.hashing`,
+    `morning_read.schemas`, `morning_read.world`.
+
+  No relative import and no `import *`. A name reached through one of these modules must not
+  be another module or come from one that is not in the list.
+- Do not use these built-in names: `breakpoint`, `compile`, `delattr`, `eval`, `exec`,
+  `getattr`, `globals`, `hash`, `id`, `input`, `locals`, `open`, `setattr`, `vars`. Do not use
+  any name that starts with `__`.
+- Do not use these names after a dot or in an import: `now`, `today`, `utcnow`; `random`;
+  `DataSource`, `fromfile`, `genfromtxt`, `load`, `loadtxt`, `memmap`, `save`, `savetxt`,
+  `savez`, `savez_compressed`, `tofile`; `setflags`, `writeable`; `attrgetter`,
+  `methodcaller`; `seterr`, `set_printoptions`. Do not use any such name that starts with `_`.
+- Change nothing that an imported module holds: no assignment or `del` on it, and none of
+  `add`, `append`, `clear`, `discard`, `extend`, `fill`, `insert`, `itemset`, `pop`, `popitem`,
+  `put`, `remove`, `resize`, `reverse`, `setdefault`, `sort`, `update` on it. Calling a
+  function of a module, such as `np.sort(a)`, is allowed. So is changing a copy you made
+  yourself.
+
+Passing this check does not mean the module keeps every rule. `check` also runs it twice and
+tests that the outcome is the same.
+
 ## Trying it
 
 ```
