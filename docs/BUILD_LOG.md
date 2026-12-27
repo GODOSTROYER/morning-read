@@ -2318,3 +2318,26 @@ finding 171). What git shows:
   including on bad choices where lower is better. The search index
   and rarity weights both use the full reconstructed corpus. This
   comparison cannot establish future performance on a live stream.
+- **2026-12-27. Blind comparison.** Signed both ordered outputs and
+  method hashes at 59d4ebe. Committed the masked question list at
+  c452648. The first import left judge-0438 open with incomplete
+  JSON. The agent had finished. Closed that pack with the importer's
+  normal close option. A single answer in judge-0461 also failed
+  validation. No answers were edited. Fresh agents took the two
+  retry packs. An attempted report before their import failed with
+  `unfinished or inconsistent assignment` and wrote no output.
+  The retry import at 1d22ed0 left no question waiting or exhausted.
+  Each acceptance checkpoint covers at most ten packs. The same
+  three history findings are still the only licence failures.
+- A reviewer suggested checking how much of the first position
+  can be recovered by moving jobs already in the slate. Signed the
+  separate diagnostic before opening the blind comparison. An
+  invented example first failed at import and then indexed a
+  two-dimensional slice with three dimensions. Corrected the setup,
+  preserving all assertions. The simple order change is restricted
+  to fitting people. On the reserved profiles only describe the
+  original signed slates. Deterministic report tests also failed at
+  import before implementation. The development suite gave
+  `43 passed`. The generated results and both report files under
+  `experiments/dev-fit` record the uncertainty and tradeoffs.
+  Keep the release model and every score in the original report.
