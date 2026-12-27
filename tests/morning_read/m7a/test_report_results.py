@@ -67,10 +67,23 @@ def test_another_number_in_the_report_changes_the_page(data: Any, name: str, sou
     assert results.shown(row) in page(changed) and page(changed) != page(data)
 
 
+def test_the_self_test_line_tracks_the_current_report(data: Any) -> None:
+    [row] = [r for r in data["metrics"] if r["id"] == "selftest.harmful_caught"]
+    flag = "MISSED. " if row["status"] == "missed" else ""
+    assert f"Harmful changes blocked: {flag}{results.shown(row)}" in page(data)
+    assert "human labels 0 of 240 planned" in page(data)
+
+
 def test_a_missing_number_shows_its_reason(data: Any) -> None:
-    text = page(data)
+    # The checkout can already have a self-test. Give this rehearsal the real absent rows.
+    waiting = copy.deepcopy(data)
+    absent = {row.id: row.row() for row in components.selftest_rows(None)}
+    waiting["metrics"] = [absent.get(row["id"], row) for row in waiting["metrics"]]
+    text = page(waiting)
     assert "Harmful changes blocked: not run (not yet run)" in text
     assert "human labels 0 of 240 planned" in text
+    absent["selftest.harmful_caught"]["reason"] = "still waiting for the self-test"
+    assert "Harmful changes blocked: not run (still waiting for the self-test)" in page(waiting)
 
 
 def test_the_page_makes_no_banned_claim(data: Any) -> None:
