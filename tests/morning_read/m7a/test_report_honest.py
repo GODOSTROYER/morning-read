@@ -58,6 +58,37 @@ def test_the_four_coverage_rows_say_what_the_simulation_says() -> None:
             assert rows[row].status == {"PASS": "ok", "MISSED": "missed"}[word], (name, row)
 
 
+def test_both_simulations_reach_the_report_with_their_own_coverage_results() -> None:
+    # Feeding each file separately through simulation_rows does not test the production wiring.
+    rows = by_id([r for r in components.rows(SETTINGS) if r.id.startswith("h2_interval_coverage.")])
+    for file, suffix in (("sim.json", ""), ("power.json", ".measured_variances")):
+        held = committed(file)["assumptions"]["human_label_coverage"]
+        for case in ("harmless", "bad_at_margin"):
+            source = held[f"h2_{case}_employers_vary"]
+            for who in ("humans_alone", "combined"):
+                name = f"h2_interval_coverage.{case}.{who}{suffix}"
+                given = rows[name]
+                assert given.n == source["datasets"]
+                assert given.value == pytest.approx(source[who])
+                assert given.status == {"PASS": "ok", "MISSED": "missed"}[source["result"][who]]
+                assert ("measured variances" if suffix else "assumed variances") in str(
+                    given.reason
+                )
+    assert len(rows) == 8
+
+
+def test_h2_coverage_is_explained_even_when_the_measured_input_is_missing() -> None:
+    absent = by_id(components.power_rows(None))
+    found = committed("power.json")
+    del found["assumptions"]["human_label_coverage"]
+    missing = by_id(components.power_rows(found))
+    for name in coverage_results(committed("power.json")):
+        for rows in (absent, missing):
+            entry = rows[f"{name}.measured_variances"]
+            assert entry.status == "not_run" and entry.value is None
+            assert "power.json" in str(entry.reason)
+
+
 def test_the_word_in_the_file_decides_and_not_the_interval() -> None:
     found = committed("sim.json")
     check = found["assumptions"]["human_label_coverage"]["h2_harmless_employers_vary"]

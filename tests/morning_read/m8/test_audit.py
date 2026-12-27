@@ -497,3 +497,24 @@ def test_the_offline_wrapper_passes_on_the_exit_code_on_windows(
     monkeypatch.delenv("MR_OFFLINE", raising=False)
     monkeypatch.delenv("MR_R1_URL", raising=False)
     assert offline.main([sys.executable, "-c", "raise SystemExit(3)"]) == 3
+
+
+def test_limits_lists_h2_misses_from_both_files_with_their_variance_source(
+    pending: dict[str, Any],
+) -> None:
+    world = _world.demo()
+    world.report = Report.model_validate(pending)
+    html = app_client(world).get("/limits").text
+    listed = read("<ul>" + html[html.index('class="missed"') :].split("</ul>")[0] + "</ul>").words
+    for file, suffix, label in (
+        ("power.json", ".measured_variances", "measured variances"),
+        ("sim.json", "", "assumed variances"),
+    ):
+        source = json.loads((ROOT / "reports" / file).read_text("utf-8"))
+        coverage = source["assumptions"]["human_label_coverage"]
+        for case in ("harmless", "bad_at_margin"):
+            for who, status in coverage[f"h2_{case}_employers_vary"]["result"].items():
+                title = names.metric_title(f"h2_interval_coverage.{case}.{who}{suffix}")
+                assert label in title
+                if status == "MISSED":
+                    assert title in listed
