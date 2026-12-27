@@ -6,6 +6,7 @@ evaluation people: after a scored run the test stops where the new scored run wo
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -16,7 +17,7 @@ from typer.testing import CliRunner
 
 from evals import after_removal, inputs
 from evals.panel_use import NO_POLICY
-from morning_read import cli, corpus
+from morning_read import cli, cli_capture, corpus
 from morning_read.config import Settings
 from tests.morning_read.m2.test_corpus import captured
 
@@ -87,6 +88,8 @@ def test_after_a_scored_run_nothing_is_fitted_again(
 ) -> None:
     text = printed(tmp_path, monkeypatch, use("base"))
     assert "A scored run exists" in text and "make sim" not in text
+    # `make report` stops once a scored input has changed, so it is never a step of this case.
+    assert "make report" not in text
     again, kept = text.split("Keep as scored")
     assert all(name in again for name in COUNTED) and not any(name in again for name in KEPT)
     assert all(name in kept for name in KEPT) and "threshold" in kept
@@ -100,6 +103,49 @@ def test_the_steps_that_run_are_those_of_the_case() -> None:
     after = [" ".join(step) for step in after_removal.steps(scored=True, wide=True)]
     assert after == [name for name in names if "pipeline" not in name and "selftest" not in name]
     assert not any("selftest" in " ".join(s) for s in after_removal.steps(scored=False, wide=False))
+
+
+# --------------------------------------------------------------------------------------
+# What the handover says (audit 2 finding 116)
+# --------------------------------------------------------------------------------------
+
+HANDOVER = ROOT / "docs" / "HANDOVER.md"
+BEFORE_MARK = "**If no scored run exists yet.**"
+AFTER_MARK = "**If a scored run exists.**"
+TARGETS = r"make (after-removal|sim|report|check)\b"
+
+
+def handover_cases() -> tuple[str, str, str]:
+    """The section "After a removal", and its parts for each case."""
+    text = HANDOVER.read_text("utf-8")
+    section = text.split("\n## After a removal\n")[1].split("\n## ")[0]
+    assert section.count(BEFORE_MARK) == 1 and section.count(AFTER_MARK) == 1
+    assert section.index(BEFORE_MARK) < section.index(AFTER_MARK)
+    before = section.split(BEFORE_MARK)[1].split(AFTER_MARK)[0]
+    after = section.split(AFTER_MARK)[1].split("\n**Never edit**")[0]
+    return section, before, after
+
+
+@pytest.mark.parametrize("scored", [False, True], ids=["before scoring", "after scoring"])
+def test_the_handover_gives_the_printed_steps_of_each_case(scored: bool) -> None:
+    section, before, after = handover_cases()
+    part = after if scored else before
+    printed = cli_capture.AFTER_SCORING if scored else cli_capture.BEFORE_SCORING
+    targets = re.findall(TARGETS, printed)
+    assert "after-removal" in targets and targets[-1] == "check"
+    assert in_order(part, "commit", *(f"make {name}" for name in targets))
+    assert re.findall(TARGETS, part) == targets  # no step that the command omits
+    assert "evals/panel_use.jsonl" in section  # where the case is read from
+
+
+def test_the_handover_fits_again_only_before_a_scored_run() -> None:
+    _, before, after = handover_cases()
+    assert all(name in before for name in (*FITTED, *COUNTED, "reports/power.json"))
+    assert "make sim" in before and "make sim" not in after
+    assert "make report" not in after and "python -m evals.run" in after
+    again, kept = after.split("Keep as scored")
+    assert all(name in again for name in COUNTED) and not any(name in again for name in KEPT)
+    assert all(name in kept for name in KEPT) and "threshold" in kept
 
 
 def test_make_runs_them() -> None:

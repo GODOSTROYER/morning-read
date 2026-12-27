@@ -48,15 +48,24 @@ def test_freeze_verify_and_a_bad_date(root: Path) -> None:
     assert "error" in run("freeze", "--date", "yesterday", code=2)
 
 
-def test_verify_lock_and_remove(root: Path) -> None:
+@pytest.mark.parametrize("scored", [False, True])
+def test_verify_lock_and_remove(root: Path, scored: bool) -> None:
     settings = frozen(root, 650)
     assert "corpus-verify: passed" in run("corpus-verify")
     assert "nothing new" in run("corpus-lock")
+    if scored:
+        (root / "evals").mkdir(exist_ok=True)
+        (root / "evals/panel_use.jsonl").write_text(json.dumps({"policy": "base"}) + "\n")
     gone = opening(7).opening_id
     output = run("remove", "--opening", gone, "--date", "2027-01-10")
     # `make report` stops once a scored input has changed, so the steps are in the handover.
     assert "'After a removal' in docs/HANDOVER.md" in output
-    assert "make report" not in output + run("remove", "--help")
+    if scored:
+        assert "A scored run exists" in output
+        assert "make report" not in output + run("remove", "--help")
+    else:
+        assert "No scored run exists" in output
+        assert "make report" in output and "make report" not in run("remove", "--help")
     assert [r.opening_id for r in corpus.read_removals(settings)] == [gone]
     assert "corpus-verify: passed" in run("corpus-verify")
     assert "not in the corpus" in run("remove", "--opening", gone, code=2)
