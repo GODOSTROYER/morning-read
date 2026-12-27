@@ -93,8 +93,8 @@ The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-
 |---|---|---|---|---|
 | 101 | A finished page and two menu links gave errors | fixed | cabd1e2, 41ab0ce, 780a6ab | Container CI passed at 75a6cce. Full report acceptance pending |
 | 102 | `make check` fails on the repository itself | partly done | cabd1e2 | lint, format and types done; the scan's allow-list is the owner's, see below |
-| 103 | `/limits` said no target had been checked | code committed and waiting for a run | 056edd2, 1042874, 2c0d4ef, b9a2762, b75ec34, 780a6ab | awaiting the full browser run on the final report |
-| 104 | Two missed H2 coverage targets showed as "ok" | fixed | 4da6ad5, 8fd7c3c | nothing |
+| 103 | `/limits` said no target had been checked | code committed and waiting for a run | 056edd2, 1042874, 2c0d4ef, b9a2762, b75ec34, 780a6ab, bab2c18, 2662dbc | pending report lists misses from both variance sources. Final browser checks remain |
+| 104 | Two missed H2 coverage targets showed as "ok" | fixed | 4da6ad5, 8fd7c3c, bab2c18, 2662dbc | Both simulation files supply their own coverage rows. The limits test checks both sets. |
 | 105 | Report hid cases that measured variances could not build | fixed | 4da6ad5, 8fd7c3c, b814296, 2c0d4ef, 0df7e51 | Both measured gates remain unreachable. Full report page check pending |
 | 106 | Number 4 misread uncertain labels on removed jobs | fixed | 4da6ad5, 3baf4ee | nothing |
 | 107 | Judged comparison shown beside runs with another threshold | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34 | awaiting the full browser run on the final report |
@@ -259,6 +259,8 @@ Repeat this list in the final report.
 - Include measured self-test results in the pending report without scoring the panel. For future scored reports check rule breaks at both thresholds and log the policy and label source for published values without a Holm decision.
 - Exercise the real server and the network-isolated image in addition to the local and invented M8 servers. Wait for browser navigations before reading results. The rehearsal checks both the absent and present self-test.
 - Preserve the complete risk filename in the guide using an HTML character reference. Require its exact source form and its displayed form for each removal case.
+
+- Keep the assumed H2 coverage ids and distinguish the measured rows with a suffix. Label both sources on the page. Use the recorded decisions, including every missed target.
 
 ## Handoff at the pause, preserved for context
 

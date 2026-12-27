@@ -1755,6 +1755,38 @@ finding 171). What git shows:
   make m7 exit 0
   ```
 
+### Final cross-check of the two H2 coverage runs
+
+- **2026-12-27. Audit 104, follow-up.** Comparing the output of the M3
+  tests with the missed rows showed that the report copied H2 coverage from
+  `sim.json` alone. A test sent both inputs through the same function, so it
+  missed the gap in `power_rows`. Commit bab2c18 reproduced it with two
+  report tests and a check of the list on `/limits`. All three failed.
+- In 2662dbc both files use the same row builder. Keep the old ids for assumed
+  variances and append `.measured_variances` for the second run. Each row uses
+  its own denominator and the decision stored by that run. Both sets have
+  explicit titles. A missing measured input names the file. No new simulation
+  or scoring took place. The existing row values and statuses, both simulation
+  files and the panel log were unchanged. Two pending report builds matched.
+- From `reports/report.json`, followed by the focused regression output
+
+  ```text
+  h2_interval_coverage.bad_at_margin.combined  0.914  missed
+  h2_interval_coverage.bad_at_margin.combined.measured_variances  0.882  missed
+  h2_interval_coverage.bad_at_margin.humans_alone  0.921  missed
+  h2_interval_coverage.bad_at_margin.humans_alone.measured_variances  0.899  missed
+  h2_interval_coverage.harmless.combined  0.949  missed
+  h2_interval_coverage.harmless.combined.measured_variances  0.95  ok
+  h2_interval_coverage.harmless.humans_alone  0.938  missed
+  h2_interval_coverage.harmless.humans_alone.measured_variances  0.947  missed
+  2 failed, 24 deselected in 0.61s
+  1 failed, 30 deselected, 1 warning in 1.83s
+  3 passed, 54 deselected, 1 warning in 1.86s
+  427 passed in 35.01s
+  21 passed in 6.69s
+  make m7 exit 0
+  ```
+
 ## M8
 
 - **The container was not run.** No Docker daemon here, as under R1. `make m8` runs in the same
