@@ -38,3 +38,10 @@ def test_walkthrough_on_the_release_server(browser: Any, release: Site) -> None:
         assert release.url == url.rstrip("/")
     assert release.get("/healthz").json()["status"] == "ok"
     test_browser.test_the_walkthrough(browser, release)
+
+
+def test_container_checks_can_reach_the_commit_that_produced_the_report() -> None:
+    workflow = yaml.safe_load((ROOT / ".github/workflows/r1.yml").read_text("utf-8"))
+    steps = workflow["jobs"]["container"]["steps"]
+    [checkout] = [s for s in steps if s.get("uses", "").startswith("actions/checkout@")]
+    assert checkout.get("with", {}).get("fetch-depth") == 0

@@ -93,6 +93,7 @@ class ChangeView:
     label_source: LabelSource
     other_source: LabelSource | None
     """The other way these jobs were scored, if the report has it."""
+    other_result: str | None
     result: str
     meaning: str
     reason: str | None
@@ -145,13 +146,12 @@ def result(
 
     The judge's comparison is shown first where there is one, unless the other is `wanted`.
     """
-    there = [s for s in JUDGED_FIRST if find_comparison(demo.report, policy, s)]
+    there = [one for s in JUDGED_FIRST if (one := find_comparison(demo.report, policy, s))]
     if not there:
         return None
-    source = next((s for s in there if s == wanted), there[0])
-    found = find_comparison(demo.report, policy, source)
-    assert found is not None
-    at, row = found
+    at, row = next((pair for pair in there if pair[1].label_source == wanted), there[0])
+    source = row.label_source
+    other = next((r for _, r in there if r.label_source != source), None)
 
     def fig(name: str, group: str = "fixed", href: str = ROWS, signed: bool = True) -> Figure:
         metric = getattr(getattr(row, group), name)
@@ -202,7 +202,8 @@ def result(
     ]
     return ChangeView(
         policy=policy, label_source=source,
-        other_source=next((s for s in there if s != source), None),
+        other_source=other.label_source if other else None,
+        other_result=other.result if other and policy == NEW else None,
         result=row.result, meaning=meaning.get(row.result, row.result), reason=reason,
         source=SOURCES[row.label_source],
         margin_bad=None if bad is None else share(f"{at}/margin_share_of_base/bad", bad),

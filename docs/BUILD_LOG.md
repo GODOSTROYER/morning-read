@@ -2077,6 +2077,21 @@ finding 171). What git shows:
   gave `239 passed, 1 skipped, 1 warning in 176.96s`. Repeat the browser
   tests after scoring.
 
+- **Scored browser acceptance on 719288d.** Both local runs used a network
+  namespace with loopback only. M8 printed `240 passed, 1 warning in 215.86s`
+  and R1 printed `124 passed in 111.70s`. No remaining case skipped.
+  `make m9` printed `161 passed in 12.76s`. The first container run on
+  GitHub failed in four audit cases with `fatal: bad revision 'c67d3de'`.
+  Its checkout had only the tip. A test requiring full history first
+  printed `AssertionError: assert None == 0`. Use full checkout depth for
+  the browser job, as the other CI job does, so the unchanged audit can
+  compare the report with its actual scoring inputs.
+- **Presentation review.** Switching tabs was required to spot two
+  different verdicts on the primary change. Test a disagreement from
+  either tab. Show both sources and results with the explanation that
+  each source sets a risk limit. Keep the primary wording out of secondary
+  results. The new test failed before the change. No verdict changed.
+
 ## M9
 
 - **2026-12-25. `mr jth` was built without the JTH files, and tested on invented rows only.** The

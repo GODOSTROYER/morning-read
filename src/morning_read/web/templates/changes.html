@@ -30,6 +30,10 @@
   <p class="source">{{ view.source }}</p>
   {% if removed %}<p class="note" id="removed">{{ m.value(removed) }}: {{ removed.row.reason }}</p>{% endif %}
   {% if view.other_source %}
+  {% if primary and view.other_result %}
+  <p class="source"><strong>{{ view.other_result }}</strong> {{ sources[view.other_source] }}</p>
+  <p>Each source sets its own risk threshold, so the jobs can differ.</p>
+  {% endif %}
   <nav class="tabs" aria-label="How the jobs were scored">
     <a href="{{ here }}?source={{ view.label_source }}" aria-current="true">{{ sources[view.label_source] }}</a>
     <a href="{{ here }}?source={{ view.other_source }}">{{ sources[view.other_source] }}</a>

@@ -7,11 +7,12 @@ from typing import Any
 import pytest
 
 from evals import judge_quality
-from morning_read.web.demo import NEW
-from morning_read.web.report import BY_CODE, Report
+from morning_read.web.demo import NEW, SECONDARY
+from morning_read.web.report import BY_CODE, SOURCES, Report
 from tests.morning_read.r1 import _world as first
 from tests.morning_read.r1._page import Page, read
 
+from . import _world
 from .conftest import app_client
 
 SHARE = "share of mornings"
@@ -35,6 +36,38 @@ def pages(monkeypatch: pytest.MonkeyPatch, *rows: dict[str, Any]) -> dict[str, s
 def item(html: str, number: int) -> Page:
     start = html.index(f'<li id="number-{number}">')
     return read(html[start : html.index("</li>", start) + len("</li>")])
+
+
+def test_primary_disagreement_is_visible_from_either_tab(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(first, "recorded", dict)
+    world = first.demo(with_report=False)
+    made = _world.report(world)
+    verdicts = {"code": "SHIP", "full": "BLOCK"}
+    for comparison in list(made["comparisons"]):
+        if comparison["new"] == NEW:
+            comparison.update(result=verdicts["code"], versions=[])
+        model = comparison | {"label_source": "full"}
+        if model["new"] == NEW:
+            model["result"] = verdicts["full"]
+        made["comparisons"].append(model)
+    world.report = Report.model_validate(made)
+    with app_client(world) as client:
+        for path, active, other in (
+            ("/changes", "full", "code"),
+            ("/changes?source=code", "code", "full"),
+        ):
+            html = client.get(path).raise_for_status().text
+            start = html.index('<section class="outcome"')
+            header = html[start : html.index("</section>", start) + len("</section>")]
+            assert html.count('class="verdict"') == 1
+            assert f'<span class="verdict">{verdicts[active]}</span>' in header
+            text = read(header).words
+            assert f"{verdicts[other]} {SOURCES[other]}" in text
+            assert "own risk threshold" in text and "jobs can differ" in text
+            assert f'href="/changes?source={active}" aria-current="true"' in header
+            assert f'href="/changes?source={other}">{SOURCES[other]}</a>' in header
+        secondary = read(client.get(f"/changes/{SECONDARY[0]}").raise_for_status().text)
+        assert all(word not in secondary.words for word in verdicts.values())
 
 
 def risk(quality: tuple[int, int], coverage: float) -> dict[str, Any]:
