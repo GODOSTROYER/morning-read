@@ -24,6 +24,7 @@ Start here.
    8059281343, 8064761716, 8065015867). Read them with
    gh api repos/GODOSTROYER/morning-read/issues/comments/ID . They are my written instructions.
 4. Do the network and path checks of MILESTONES section 1 and tell me at once if one fails.
+   Watch pull request 1 for comments and CI results; the earlier session no longer does.
 5. Posting text is not in git. If I attached morning-read-raw-text-700.zip, unzip it at the top
    of the clone and run: uv run mr corpus-verify --texts --require-all . If I did not, ask me for
    it once, go on with work that needs no posting text, and use uv run mr refetch as
