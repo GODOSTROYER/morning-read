@@ -428,6 +428,19 @@ threshold, target or person.
 - **2026-12-25. Line endings.** The input hash reads files as text, so CRLF and LF give the same hash,
   and reports are written with plain newlines. It also covers `gate._ROUNDING` now.
 
+- **2026-12-27. Review S5 and S7.** Kept the rejection of a non-finite standard error,
+  acceleration or bias and the existing rounding tolerance for ties. Replayed the H1 cases
+  with Haswell and Sandybridge kernels. The endpoints agreed at ten decimal places.
+  The first diagnostic used the wrong field and stopped with
+  `AttributeError: 'LabelEstimates' object has no attribute 'human'`. Using `human_only` gave
+
+  ```
+  H1 human_only (truth 0.068, mean estimate 0.069): covers the truth in 95.5% of 1000 datasets
+  H1 combined (truth 0.068, mean estimate 0.068): covers the truth in 94.8% of 1000 datasets
+  ```
+
+  The two kernels run on one host. This is no measurement on an AVX-512 machine.
+
 ## M5
 
 - **2026-12-25. Invented names and colleges.** All names are coined words, checked by a test
@@ -580,6 +593,12 @@ threshold, target or person.
   a wrong action. It is noted in the report and was not rescored.
 - **2026-12-25. A person who only ruled cities out.** `cities_allowed` stays `None`, and the "what I
   know" panel should read the fact: "Not in Mumbai. Anywhere else is fine."
+- **2026-12-27. Finding 128, dated jobs.** Review found a reason between two date
+  ranges could still be quoted even when the event said it was dropped. Both invented
+  examples failed in 5e026b9. The quote now uses the same reason detection and the same
+  typed versus recorded distinction as the rest of the reader (d0e5434).
+  `test_private.py` printed `123 passed in 0.33s`.
+
 ## M2
 - **2026-12-25. Choices in the people tables,** which until now stood only in the sealed tables:
   - Everyone takes full-time work. Internships are added for 35% of people with 0 to 2 years.
@@ -1259,6 +1278,30 @@ finding 171). What git shows:
   was committed only in the next commit, 1042874. At 2395693 alone the report does not build. 1042874 in turn dropped the
   new refusals from that file; the commit after it on `evals/report.py` puts them back.
 
+- **2026-12-27. Review of the comparison and both checkers.** Kept the fixes for
+  withheld places, repeated people and equal stated risk. A planted change may override the
+  common starting threshold. The old rehearsal used two starting thresholds. Its replacement
+  varies the risk at one threshold and keeps the assertions. A second reviewer found that ids
+  alone missed changed histories, postings, dates and availability. All four cases failed in
+  f0c0d7f and passed after 5e026b9. Fields hooks may still change how the same jobs are read.
+  An independent author checked the reference inputs. A deliberate extra read of gender
+  failed the new test on a copy after explicitly importing that copy. The first scratch run
+  picked up the installed package and passed, so it proved nothing.
+- **2026-12-27. Review of the self-test.** The first combined run printed
+  `48 failed, 227 passed in 26.38s`. The first mutation guard counted the lazy tie cache
+  as a change and failed tests. Isolate that cache and compare in-memory snapshots of inputs
+  around a hook. No snapshots are saved or loaded. The import and syntax checks catch mistakes
+  in authored changes, not hostile code. Run twice in separate processes, keep diagnostics to
+  the author's file, verify the wide computation and its history, and refuse fast reports in
+  the published directory. The repaired neighbour test now reaches the failing module.
+  The focused rerun printed `126 passed in 18.66s`.
+- **2026-12-27. Findings 123 and 161.** With the rebuilt fields, the diagnostic printed
+  `dev people: 0 of 19000 person-mornings change, 1337 questions asked, 5 policies, 19 thresholds`.
+  On a copy, offering every eligible job broke
+  `test_a_question_about_a_job_may_be_asked_again_of_another_job`. The unmodified test passed.
+  Repeated the ordered refit after the two review fixes. All four checksums matched.
+  The fields report was unchanged from the handoff. The other three outputs are in 3b9083e.
+
 ## R1
 
 - **Added development dependency: `playwright`** (with `greenlet`, which it needs). It drives the
@@ -1548,7 +1591,7 @@ finding 171). What git shows:
   any part of an id without a name, and on two rows with the same title.
 - **Tests that are smaller under `MR_FAST=1`:** hostile pastes, timing runs and combinations of the
   controls are cut in number, and the browser tests are skipped. `make m8` runs all of them.
-  `m8` is not in the Makefile's `FINISHED` list, so `make check` does not run it yet.
+  `m8` is not in the Makefile's `IN_CHECK` list, so `make check` does not run it yet.
 - **Tests that were changed after the page they check:** the first-release count of menu entries
   (a fourth page), the files copied for the refetch test (`title_families.yaml` is now read), and
   a button matched by its exact name. In M8, the test of the closest miss also accepts a job
@@ -1558,6 +1601,13 @@ finding 171). What git shows:
   deterministic, but the labels were not compared with the earlier ones.
 - **Found and repaired in the first release** (audit 2, finding 101): pages that failed at commit
   9884c85 answer again since cabd1e2.
+
+- **2026-12-27. Review of 2c0d4ef.** Keep a separate run per label source, handle
+  a question asked out of order, show the third condition's qualification, and stop idle
+  timers at shutdown. Forward the child status on Windows and keep SYSTEMROOT when starting
+  offline. The six focused cases failed before the changes and passed after b75ec34.
+  The Windows check reproduced WinError 10106 without SYSTEMROOT and preserved both success
+  and failure exit codes. This exercise did not start the full demo.
 
 ## M9
 
