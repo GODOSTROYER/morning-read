@@ -43,3 +43,30 @@ This measures ranking on synthetic preferences for one reconstructed week.
 The person-level interval does not cover new employers, days, or judge error.
 It cannot establish how humans would respond or what a new send threshold
 would deliver. Keep every release miss in the original results.
+
+## How to choose a challenger
+
+Keep the original logistic recipe as the comparator. During fitting,
+use five fixed folds of four people each. Within each fold, fit only
+on the other sixteen people. Rank each person's observed pool by its
+last-morning features. This diagnostic does not replay exposure over
+the week. The sampling pool was drawn partly with the code estimator
+on the full fitting half, so do not use these diagnostics as final evidence.
+
+Prefer higher mean binary nDCG at five jobs. This gives more credit for
+a useful job near the top. A person with no positives gets zero. Break
+ties by the fraction of good versus bad pairs correctly ordered, averaged
+over people with both, then by method name. Advance the best alternative
+even if the baseline leads. Keep the result whichever way it falls.
+
+Compare three simple rankings, by search match, smoothed Dice overlap
+and cosine overlap with rarity weights and skill names in the title.
+Also compare two objectives on each skill representation, including
+the original representation. One predicts the bad label of each pair.
+The other learns which job would be preferred within the same person.
+It trains on differences between every good and every bad job for that
+person in both directions. It has no interpretation as an absolute
+probability. All trained alternatives use the original logistic solver
+and feature list. Their order, never their numerical risk, goes to the
+allocator. No model sees a name, protected trait, card or grade at
+ranking time.
