@@ -253,3 +253,14 @@ def test_repeatable_pending_report_is_not_a_scored_release(tmp_path: Path) -> No
     assert verify.run(steps(root, "scored release")) == 0
     results.write_text("", "utf-8")
     assert verify.run(steps(root, "scored release")) == 1
+
+
+def test_stale_markdown_left_in_place_is_not_a_rebuild(tmp_path: Path) -> None:
+    root = report_project(tmp_path, "echo one > reports/report.json")
+    (root / "docs").mkdir()
+    for name in ("reports/report.md", "docs/RESULTS.md"):
+        (root / name).write_text("stale page", "utf-8")
+    with pytest.raises(verify.Failed, match=r"report.md.*RESULTS.md"):
+        verify.check_report(root)
+    for name in ("reports/report.md", "docs/RESULTS.md"):
+        assert (root / name).read_text("utf-8") == "stale page"

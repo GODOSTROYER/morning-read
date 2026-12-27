@@ -2150,3 +2150,14 @@ finding 171). What git shows:
   three nonempty release files. The check makes no demand on the outcome.
   `test_repeatable_pending_report_is_not_a_scored_release` and the price
   registry and rebuild tests gave `6 passed` in the isolated clone.
+
+- The second review caught a false pass. Keeping old Markdown pages in place
+  could hide a writer that no longer produced them. In an invented project the
+  omitted write failed the new assertion with `DID NOT RAISE Failed`.
+  Verification now requires both pages to be produced on each rebuild and
+  restores the original bytes even on failure. Keep the report JSON in place
+  for removal checks. The plan-growth test now stores an actual invented model
+  answer because the validated reader correctly treated an empty file as no
+  answer. Check the allowed addition and the forbidden reversal. Both new
+  failures reproduced. The disposable clone reported `45 passed, 1 skipped`,
+  with the raw text test left to the private build.

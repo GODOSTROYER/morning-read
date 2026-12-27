@@ -236,10 +236,8 @@ def test_a_changed_text_or_policy_stops_the_export() -> None:
     assert len(left) == len(plan().asked) - 1
 
 
-def test_answers_are_found_from_the_plan_alone(config: Settings) -> None:
-    pair = next(one for one in plan().asked if one.group == 3)
-    asked = (pair, *of(plan(), 1)[:2])
-    ids = packs.export(config, "judge_fit", everything(plan(), asked), "judge_fit@1")
+def record_invented(config: Settings, made: JudgePlan, asked: tuple[Asked, ...]) -> None:
+    ids = packs.export(config, "judge_fit", everything(made, asked), "judge_fit@1")
     config.answers.mkdir(parents=True)
     for pack_id in ids:
         pack = json.loads((config.packs / f"{pack_id}.json").read_text("utf-8"))
@@ -256,7 +254,14 @@ def test_answers_are_found_from_the_plan_alone(config: Settings) -> None:
         }  # fmt: skip
         (config.answers / f"{pack_id}.json").write_text(canonical_json(answer), "utf-8")
     report = packs.import_answers(config, "judge_fit", "2026-12-25")
-    assert not report.rejected and report.accepted == 3
+    assert not report.rejected and report.accepted == len(asked)
+
+
+def test_answers_are_found_from_the_plan_alone(config: Settings) -> None:
+    pair = next(one for one in plan().asked if one.group == 3)
+    asked = (pair, *of(plan(), 1)[:2])
+    assert len(asked) == 3
+    record_invented(config, plan(), asked)
     found = judge_plan.answers(config, plan(), "judge_fit@1")
     assert {one for one, answer in found.items() if answer} == set(asked)
     assert judge_plan.answered(config)
@@ -275,10 +280,12 @@ def test_a_plan_with_answers_may_gain_questions(config: Settings) -> None:
     earlier = judge_plan.draw(replace(world(), policies=policies), texts(), FIT_POLICY, GROUP_1)
     (config.root / "evals").mkdir()
     judge_plan.save(config, earlier)
-    (config.fixtures / "judge_fit").mkdir(parents=True)
-    (config.fixtures / "judge_fit" / "0.jsonl").write_text("", "utf-8")
+    record_invented(config, earlier, (of(earlier, 1)[0],))
+    assert judge_plan.answered(config)
     assert "wrote" in judge_plan.save(config, plan())
     assert "unchanged" in judge_plan.save(config, plan())
+    with pytest.raises(PlanProblem, match="drop or change"):
+        judge_plan.save(config, earlier)
 
 
 # --- the recorded people ---

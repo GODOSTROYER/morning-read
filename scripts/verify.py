@@ -165,6 +165,10 @@ def check_report(root: Path) -> str:
         raise Failed("there is no committed report yet: reports/report.json")
     try:
         for which in ("first", "second"):
+            # A no-op must not pass on a stale page. Keep JSON for removal checks.
+            for name in REPORTS:
+                if name.endswith(".md"):
+                    (root / name).unlink(missing_ok=True)
             make(root, "report")
             made = read()
             other = [name for name in REPORTS if made[name] != committed[name]]
