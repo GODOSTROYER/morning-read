@@ -20,7 +20,9 @@ from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import IO, Any, Final, cast
+from typing import IO, Any, Final, Literal, Self, cast
+
+from pydantic import Field, model_validator
 
 from morning_read.model_client import (
     CANARY_PATTERN,
@@ -29,6 +31,7 @@ from morning_read.model_client import (
     AnswerFile,
     DuplicateKey,
     Fixture,
+    FixtureStore,
     ManifestRow,
     Pack,
     PackItem,
@@ -46,7 +49,6 @@ from morning_read.model_client import (
 )
 from morning_read.model_client import WrongBlocks as WrongBlocks
 from morning_read.model_client import WrongRefs as WrongRefs
-from morning_read.recordings import AstraFixture, RecordingStore
 from morning_read.text import count_words, find_quote, person_turn, repeats_words, span_problem
 
 MAX_TRIES: Final = 3
@@ -134,6 +136,66 @@ def _spec_name(task: str) -> str:
     if task not in TASKS:
         raise ValueError(f"no task called {task!r}; tasks are {', '.join(sorted(TASKS))}")
     return task
+
+
+# The scored reader is pinned to the original run. Pack writing has a separate contract,
+# exercised against that reader and corrupt shards in test_packs.py.
+class _AstraAnswer(Fixture):
+    task: Literal["judge_fit"]
+    model_role: Literal["judge"]
+    target_model: Literal["gpt-6.3-astra"]
+    recorded_by: Literal["codex-subagent"]  # type: ignore[assignment]
+    effort: Literal["high"]
+    pack_id: str = Field(min_length=1)
+    usage: None
+
+    @model_validator(mode="after")
+    def _grade(self) -> Self:
+        TASKS["judge_fit"].stored_model.model_validate(self.response)
+        return self
+
+
+class _AstraShards(FixtureStore):
+    def _path(self, task: str, key: str) -> Path:
+        return self.root / task / "astra" / f"{key[0]}.jsonl"
+
+    def rows(self, task: str) -> list[Fixture]:
+        files = sorted((self.root / task / "astra").glob("*.jsonl"))
+        return [row for path in files for row in self._load(path).values()]
+
+
+class _PackAnswers:
+    """Check both recorders for a key, but write to exactly one."""
+
+    def __init__(self, root: Path) -> None:
+        self.original = FixtureStore(root)
+        self.astra = _AstraShards(root, _AstraAnswer)
+
+    def answered(self, task: str, key: str) -> bool:
+        first = self.original.find(task, key)
+        second = self.astra.find(task, key) if task == "judge_fit" else None
+        if first and second:
+            raise DuplicateKey(f"both recorders answered {key}")
+        return first is not None or second is not None
+
+    def rows(self, task: str) -> list[Fixture]:
+        rows = self.original.rows(task)
+        if task == "judge_fit":
+            rows.extend(self.astra.rows(task))
+            if len({row.key for row in rows}) != len(rows):
+                raise DuplicateKey("both recorders answered the same question")
+            rows.sort(key=lambda row: row.key)
+        return rows
+
+    def add_one(self, row: Fixture) -> None:
+        target, other = (
+            (self.astra, self.original)
+            if isinstance(row, _AstraAnswer)
+            else (self.original, self.astra)
+        )
+        if row.task == "judge_fit" and other.find(row.task, row.key):
+            raise DuplicateKey(f"both recorders answered {row.key}")
+        target.add([row])
 
 
 # --------------------------------------------------------------------------------------
@@ -237,9 +299,9 @@ def _sort_work(
 
     # sorted() is stable, so the builder's order holds within a group.
     eligible = sorted(everything, key=lambda key: _group_order(everything[key].group))[:cap]
-    store, state = RecordingStore(settings.fixtures), _State.load(settings)
+    store, state = _PackAnswers(settings.fixtures), _State.load(settings)
     out = {row["key"] for m in _open_maps(settings, state) for row in m["items"].values()}
-    done = [key for key in eligible if store.find(task, key)]
+    done = [key for key in eligible if store.answered(task, key)]
     waiting = [key for key in eligible if key in out and key not in set(done)]
     spent = [key for key in eligible if state.tries(key) >= MAX_TRIES and key not in set(done)]
     finished = {*done, *waiting, *spent}
@@ -483,7 +545,7 @@ def _import(
 ) -> ImportReport:
     spec = TASKS[_spec_name(task)]
     report, state = ImportReport(task), _State.load(settings)
-    store = RecordingStore(settings.fixtures)
+    store = _PackAnswers(settings.fixtures)
     known = {m["pack_id"]: m for m in _maps(settings)}
     for pack_id in sorted(close):
         if pack_id not in known or known[pack_id]["task"] != task:
@@ -531,7 +593,7 @@ def _import(
                 if item.item_id not in answers:
                     raise AnswerRejected("no answer")
                 stored = _checked(task, spec, answers[item.item_id], pack, item)
-                store.add([_fixture(task, spec, pack, place, stored, today, astra)])
+                store.add_one(_fixture(task, spec, pack, place, stored, today, astra))
                 report.accepted += 1
             except (AnswerRejected, DuplicateKey) as error:
                 report.rejected.append(Rejection(pack.pack_id, item.item_id, str(error)))
@@ -679,7 +741,7 @@ def _fixture(
         usage=None,
     )
     if astra:
-        return AstraFixture(
+        return _AstraAnswer(
             **fields, target_model="gpt-6.3-astra", recorded_by="codex-subagent", effort="high"
         )
     return Fixture(**fields, target_model=spec.target_model, recorded_by="claude-code-subagent")
@@ -740,7 +802,7 @@ def short_quotes(settings: Settings) -> list[QuoteCount]:
     The rule came on 25 December 2026 and binds from then on (docs/DATA.md section 7). A stored
     quote is only a place in the text, so the text must still be in `work/items/`.
     """
-    store, counts = RecordingStore(settings.fixtures), []
+    store, counts = _PackAnswers(settings.fixtures), []
     for task, spec in sorted(TASKS.items()):
         if spec.quote_block is None:
             continue
@@ -799,7 +861,7 @@ def status(settings: Settings, task: str | None = None) -> list[TaskStatus]:
     all_maps = _maps(settings)
     rows = []
     for name in sorted(TASKS) if task is None else [_spec_name(task)]:
-        done = {row.key for row in RecordingStore(settings.fixtures).rows(name)}
+        done = {row.key for row in _PackAnswers(settings.fixtures).rows(name)}
         mine = [m for m in all_maps if m["task"] == name]
         out = {
             row["key"]

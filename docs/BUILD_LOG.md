@@ -2249,3 +2249,18 @@ finding 171). What git shows:
   label, turn on scheduled capture, use licensed data, deploy or contact
   anyone. The release checks after this commit are reported on the draft
   pull request, as they must use the commit being delivered.
+
+- **2026-12-27. Pack imports after the recorder change.** Fresh-clone M1
+  at ba110fe caught an import of `recordings` from `packs`, alongside the
+  known licence failure. The boundary and pack tests reproduced it with
+  `1 failed, 151 passed`. Keep the original boundary and the scored reader
+  intact. The writer now uses only the model client's fixture store and
+  task schema for judge shards. It checks both recorders before writing.
+  Plan and status now have tests for the same corrupt shards and duplicate
+  answers as replay. The boundary and pack tests gave `152 passed`.
+  With the judge item and plan tests the offline worktree gave
+  `188 passed, 1 skipped` because the raw texts were absent. Strict types
+  passed. Rebuilding the report changed no committed output. No answer,
+  scored input, threshold or evaluation run changed. The combined quick
+  test command on the earlier head also exceeded its five-minute budget
+  while verification was running. See the draft PR for the final checks.

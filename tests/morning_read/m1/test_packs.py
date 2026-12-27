@@ -907,6 +907,10 @@ def test_astra_judges_replay_alongside_claude_without_reassigning_answers(config
         path.write_text(canonical_json(row.row() | {field: value}) + "\n")
         with pytest.raises(ValueError):
             RecordingStore(config.fixtures).rows(task)
+        with pytest.raises(ValueError):
+            packs.status(config, task)
+        with pytest.raises(ValueError):
+            packs.plan(config, task, [second], version)
     path.write_text(canonical_json(row.row()) + "\n")
     also = type(original[0]).model_validate(
         {**original[0].row(), "input_refs": row.input_refs, "key": row.key}
@@ -916,6 +920,10 @@ def test_astra_judges_replay_alongside_claude_without_reassigning_answers(config
         RecordingStore(config.fixtures).find(task, row.key)
     with pytest.raises(ValueError, match="both"):
         RecordingStore(config.fixtures).rows(task)
+    with pytest.raises(ValueError, match="both"):
+        packs.status(config, task)
+    with pytest.raises(ValueError, match="both"):
+        packs.plan(config, task, [second], version)
 
 
 def test_resumed_judge_import_cannot_silently_switch_back_to_claude(config: Settings) -> None:

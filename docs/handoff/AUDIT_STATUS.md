@@ -169,7 +169,7 @@ The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-
 | 174 | Frozen files were changed by editing the lock by hand | fixed | 09c4478, 7bac7fd, 456a990, 06f8d41, 3b9083e | rebuild and count logged, make m4 passed, replacement sheet exported |
 | 175 | Recorded answers were committed in too large batches | fixed | c686228 | nothing; keep to 10 packs per commit for the judge |
 | 176 | Decision record 0003 denied a guard that exists | fixed | eb05e12 | nothing |
-| 177 | HANDOVER's list of what was not run was incomplete | fixed | 9cdb1ef, 8894870, 80d9140 | the current table names partial judging and outstanding results |
+| 177 | HANDOVER's list of what was not run was incomplete | fixed | 9cdb1ef, 8894870, 80d9140, ba110fe | the handover records judging, scoring and the demo as done and full verification as open |
 | 178 | HANDOVER did not name the shell and `make` | fixed | 9cdb1ef | nothing |
 | 179 | HANDOVER overstated which owner actions `/limits` shows | fixed | 9cdb1ef | nothing |
 
