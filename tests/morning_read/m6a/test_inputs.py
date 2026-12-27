@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from evals import freeze, inputs, pipeline, report, run, score_prefs, selftest
-from evals.panel_use import PANEL_USE
+from evals.panel_use import PANEL_USE, Uncommitted, scored_commit
 from morning_read.config import load_settings
 
 from .test_faults_freeze import AT, Repo
@@ -372,3 +372,103 @@ def test_each_threshold_is_that_of_the_newest_committed_result(repo: Repo) -> No
     report_with()  # results with nothing about their thresholds
     with pytest.raises(inputs.Refused, match=r"report\.json does not hold"):
         inputs.kept(repo.root)
+
+
+# --- the prompt lock: the judge's entries apart ---
+
+PROMPTS = "prompts/LOCK.json"
+JUDGE_PROMPTS = f"{PROMPTS}#judge_fit"
+LOCKED = {"judge_fit@1": "sha256:" + "1" * 64, "read_person@1": "sha256:" + "2" * 64}
+OTHER = "sha256:" + "3" * 64
+
+
+def lock(repo: Repo, entries: dict[str, str]) -> None:
+    repo.write(PROMPTS, json.dumps(entries, indent=2, sort_keys=True) + "\n")
+
+
+@pytest.fixture
+def scored(repo: Repo) -> Repo:
+    """Prompts locked, both files of the self-test stored and committed, the self-test scored."""
+    lock(repo, LOCKED)
+    repo.commit("prompts")
+    store(repo)
+    use(repo)
+    return repo
+
+
+def test_a_second_judge_prompt_leaves_the_self_test_as_made(scored: Repo) -> None:
+    """The one permitted revision, `judge_fit@2`, comes after the self-test (MILESTONES 5). It
+    decides no number of the wide panel or the self-test, so it may not make them stale."""
+    lists = (inputs.CORE, inputs.WIDE_INPUTS, inputs.SELFTEST_INPUTS, inputs.PREFS)
+    before = [inputs.hashes(scored.root, paths) for paths in lists]
+    lock(scored, {**LOCKED, "judge_fit@2": OTHER})
+    assert inputs.stale(scored.root) == []
+    scored.commit("the judge prompt, revised once")
+    assert inputs.stale(scored.root) == []
+    inputs.check(scored.root)
+    for paths, then in zip(lists, before, strict=True):
+        assert inputs.differing(scored.root, then, paths) == []
+    remove(scored, "x:y:1")  # a removal after it still counts as one
+    assert inputs.removed_after_scoring(scored.root) == ("x:y:1",)
+    assert inputs.stale(scored.root) == []
+
+
+NOT_JUDGE = {
+    "a hash changed": json.dumps({**LOCKED, "read_person@1": OTHER}),
+    "a version added": json.dumps({**LOCKED, "read_person@2": OTHER}),
+    "a version dropped": json.dumps({"judge_fit@1": LOCKED["judge_fit@1"]}),
+    "a task named like the judge": json.dumps({**LOCKED, "judge_fit2@1": OTHER}),
+    "not JSON": "{\n",
+    "gone": None,
+}
+
+
+@pytest.mark.parametrize("edit", NOT_JUDGE)
+def test_any_other_change_to_the_prompt_lock_is_still_refused(scored: Repo, edit: str) -> None:
+    text = NOT_JUDGE[edit]
+    if text is None:
+        (scored.root / PROMPTS).unlink()
+    else:
+        scored.write(PROMPTS, text)
+    for paths in (inputs.SELFTEST_INPUTS, inputs.PREFS, inputs.SCORED):
+        with pytest.raises(Uncommitted):
+            scored_commit(scored.root, paths)
+    wide, scored_told = inputs.stale(scored.root)
+    assert all(PROMPTS in told for told in (wide, scored_told))
+    with pytest.raises(inputs.Refused, match="not made from its inputs"):
+        inputs.check(scored.root)
+    remove(scored, "x:y:1")
+    assert inputs.removed_after_scoring(scored.root) == ()
+
+
+def test_any_prompt_change_after_a_scored_report_is_caught(scored: Repo) -> None:
+    commit = scored.git("rev-parse", "HEAD").strip()
+    then = inputs.hashes(scored.root, inputs.SCORED)
+    assert JUDGE_PROMPTS in then and JUDGE_PROMPTS not in inputs.hashes(scored.root, inputs.CORE)
+    report.check_unchanged(scored.root, commit)
+    lock(scored, {**LOCKED, "judge_fit@2": OTHER})
+    with pytest.raises(Uncommitted):
+        scored_commit(scored.root, inputs.SCORED)
+    scored.commit("the judge prompt, revised after scoring")
+    assert inputs.differing(scored.root, then, inputs.SCORED) == [JUDGE_PROMPTS]
+    assert inputs.differing(scored.root, then, inputs.CORE) == []
+    with pytest.raises(report.Changed, match=r"prompts/LOCK\.json"):
+        report.check_unchanged(scored.root, commit)
+
+
+def test_other_edits_do_not_reopen_the_self_test_after_removal(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store(repo)
+    use(repo)
+    remove(repo, "x:y:1")
+    repo.commit("removed")
+    repo.write("src/morning_read/engine.py", "other code")
+    assert inputs.stale(repo.root)
+    monkeypatch.setattr(selftest, "load_settings", lambda: replace(SETTINGS, root=repo.root))
+    monkeypatch.setattr(selftest, "registry", lambda: pytest.fail("changes were loaded"))
+    monkeypatch.delenv("MR_FAST", raising=False)
+    for name in ("wide", "power"):
+        for path in (inputs.WIDE, selftest.POWER):
+            assert selftest.main([name, "--out", str(repo.root / path)]) == 1
+        assert selftest.main([name]) == 1

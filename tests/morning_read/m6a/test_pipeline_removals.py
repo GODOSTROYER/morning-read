@@ -228,3 +228,17 @@ def test_before_any_scored_run_the_fit_commands_write(
     pipeline.main([command])
     assert (copy.root / COMMANDS[command]).read_text("utf-8") == "refitted"
     check(copy, COMMANDS[command])
+
+
+@pytest.mark.parametrize("command", sorted(COMMANDS))
+def test_an_extra_edit_never_reopens_a_scored_fit(
+    copy: Settings, monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    _stub_fits(monkeypatch, copy)
+    record_run(copy)
+    remove(copy, 1)
+    write(copy, "src/morning_read/engine.py", "other code")
+    assert inputs.stale(copy.root)
+    with pytest.raises(SystemExit, match="removed after a scored run"):
+        pipeline.main([command])
+    assert (copy.root / COMMANDS[command]).read_text("utf-8") == "scored"

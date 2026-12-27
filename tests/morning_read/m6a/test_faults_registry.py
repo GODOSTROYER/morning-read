@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -247,6 +248,119 @@ def test_no_change_is_planted_that_alters_the_stored_world(tmp_path: Path, how: 
     change = load(write(tmp_path, altering(how)), after_freeze=True)
     with pytest.raises(BadModule, match="my-change altered what it was given"):
         selftest.plant(pipeline.invented_world(load_settings({})), change, 0.3)
+
+
+# --- what the contract allows must load, and what it forbids must be found at run time ---
+
+
+def test_a_later_module_with_a_dataclass_loads(tmp_path: Path) -> None:
+    """F1: `dataclasses` looks the module up in `sys.modules` when annotations are strings."""
+    top = "from __future__ import annotations\nfrom dataclasses import dataclass\n"
+    text = with_risk("return seen.risk", top) + "\n\n@dataclass\nclass Pair:\n    x: int\n"
+    assert load(write(tmp_path, text), after_freeze=True).id == "my-change"
+
+
+STOPS = {
+    "on import": "raise SystemExit(0)\n" + GOOD,
+    "in make": GOOD.replace("def make(context):\n", "def make(context):\n    exit()\n"),
+    "in a hook": with_risk("raise SystemExit(0)"),
+}
+
+
+@pytest.mark.parametrize("where", STOPS)
+def test_a_module_that_stops_the_program_never_passes_check(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], where: str
+) -> None:
+    """F2: `exit()` must not end `check` with code 0 and without all three answers."""
+    code, out = check(write(tmp_path, STOPS[where]), capsys)
+    done = "loads" if where == "on import" else "runs"
+    assert code == 1 and f"{done}: no" in out
+    assert "changes at least one decision" not in out
+
+
+def test_the_registry_refuses_a_module_that_stops_the_program(tmp_path: Path) -> None:
+    """F2: `run`, `wide` and `power` load every module; none may end them with code 0."""
+    write(tmp_path / "later", STOPS["on import"])
+    with pytest.raises(BadModule, match=r"my_change\.py"):
+        registry(tmp_path, tmp_path / "later")
+    change = load(write(tmp_path / "hook", STOPS["in a hook"]), after_freeze=True)
+    with pytest.raises(BadModule, match="my-change"):
+        selftest.plant(pipeline.invented_world(load_settings({})), change, 0.3)
+
+
+SHARED = {
+    "through a name": "c = engine.CODE\n    c['gate_ask'] = c['sent']",
+    "through a function": "operator.setitem(engine.CODE, 'gate_ask', engine.CODE['sent'])",
+    "through a method of dict": "dict.update(engine.CODE, gate_ask=engine.CODE['sent'])",
+}
+SHARED_TOP = "import operator\nfrom morning_read import engine\n"
+
+
+@pytest.fixture
+def codes_kept() -> Iterator[None]:
+    """A module that gets past the scan changes the real table; put it back for later tests."""
+    kept = dict(engine.CODE)
+    yield
+    table = engine.CODE
+    assert isinstance(table, dict)
+    table.clear()
+    table.update(kept)
+
+
+@pytest.mark.parametrize("how", SHARED)
+@pytest.mark.usefixtures("codes_kept")
+def test_check_finds_a_change_to_what_a_module_holds(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], how: str
+) -> None:
+    """F3: the scan sees only a change made straight on an imported name."""
+    text = SHARED_TOP + GOOD.replace("def make(context):\n", f"def make(context):\n    {SHARED[how]}\n")  # fmt: skip
+    code, out = check(write(tmp_path, text), capsys)
+    assert code == 1 and "runs: no" in out and "CODE" in out
+
+
+@pytest.mark.usefixtures("codes_kept")
+def test_a_change_to_what_a_module_holds_on_import_is_refused(tmp_path: Path) -> None:
+    text = SHARED_TOP + GOOD + "\nc = engine.CODE\nc['gate_ask'] = c['sent']\n"
+    with pytest.raises(BadModule, match="CODE"):
+        load(write(tmp_path, text), after_freeze=True)
+
+
+@pytest.mark.usefixtures("codes_kept")
+def test_a_hook_that_changes_what_a_module_holds_is_refused(tmp_path: Path) -> None:
+    line = "operator.setitem(engine.CODE, 'gate_ask', engine.CODE['sent']); return seen.risk"
+    change = load(write(tmp_path, with_risk(line, SHARED_TOP)), after_freeze=True)
+    with pytest.raises(BadModule, match="CODE"):
+        selftest.plant(pipeline.invented_world(load_settings({})), change, 0.3)
+
+
+def test_base_must_decide_as_it_did_first_on_the_same_world(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """F3: whatever an earlier change altered, a later base that decides otherwise is refused."""
+    world = pipeline.invented_world(load_settings({}))
+    change = load(write(tmp_path, GOOD), after_freeze=True)
+    selftest.plant(world, change, 0.3)
+    real = pipeline.run_policy
+
+    def shifted(given: pipeline.World, policy: object, *args: object, **more: object) -> engine.Run:
+        if args or more.get("lam") != 0.3:
+            return real(given, policy, *args, **more)  # type: ignore[arg-type]
+        return real(given, policy, **{**more, "lam": 0.0})  # type: ignore[arg-type]
+
+    monkeypatch.setattr(pipeline, "run_policy", shifted)
+    with pytest.raises(BadModule, match="base"):
+        selftest.plant(world, change, 0.3)
+
+
+def test_a_change_that_only_reads_the_world_runs(tmp_path: Path) -> None:
+    """F4: reading a property that is filled on first use is not a change."""
+    names = ("input_hash", "skills", "families", "companies", "content_of", "days", "ages")
+    reads = "; ".join(f"context.scene.corpus.{name}" for name in names)
+    reads += "; context.scene.panel.input_hash; context.scene.panel.view_person"
+    text = GOOD.replace("def make(context):\n", f"def make(context):\n    {reads}\n")
+    change = load(write(tmp_path, text), after_freeze=True)
+    pair = selftest.plant(pipeline.invented_world(load_settings({})), change, 0.3)
+    assert pair.new.stage.shape == pair.old.stage.shape
 
 
 def test_check_says_nothing_about_another_module(

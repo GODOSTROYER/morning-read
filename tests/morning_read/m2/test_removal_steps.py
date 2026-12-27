@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from evals import after_removal, inputs
+from evals import after_removal, inputs, selftest
 from evals.panel_use import NO_POLICY
 from morning_read import cli, cli_capture, corpus
 from morning_read.config import Settings
@@ -24,7 +24,9 @@ from tests.morning_read.m2.test_corpus import captured
 ROOT = Path(__file__).resolve().parents[3]
 FITTED = ("policies/risk@1.json", "evals/measured_variances.json")
 COUNTED = ("reports/fields.json", "reports/label_rates_dev.json")
-KEPT = (*FITTED, "reports/power.json", "reports/wide.json", "reports/selftest.json")
+POWER = selftest.POWER
+"""Made from the recorded world at its threshold, like the wide panel, so a removal moves it."""
+KEPT = (*FITTED, "reports/power.json", "reports/wide.json", "reports/selftest.json", POWER)
 FRESH = {
     "reports/fields.json": "m4/test_corpus_fields.py::test_the_committed_report_is_what_the_files_give",
     "reports/label_rates_dev.json": "m6a/test_pipeline_real.py::test_the_committed_label_rates_are_counted_again",
@@ -81,6 +83,15 @@ def test_before_a_scored_run_everything_is_fitted_again(
     assert in_order(text, "commit", "make after-removal", "make sim", "make report", "make check")
     assert all(name in text for name in (*FITTED, *COUNTED, "reports/power.json"))
     assert "keep" not in text.lower()
+
+
+def test_before_a_scored_run_power_by_change_is_made_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = printed(tmp_path, monkeypatch, use(NO_POLICY))
+    power = "python -m evals.selftest power"
+    assert POWER in text
+    assert in_order(text, "make after-removal", power, "make report", "make check")
 
 
 def test_after_a_scored_run_nothing_is_fitted_again(
@@ -141,11 +152,40 @@ def test_the_handover_gives_the_printed_steps_of_each_case(scored: bool) -> None
 def test_the_handover_fits_again_only_before_a_scored_run() -> None:
     _, before, after = handover_cases()
     assert all(name in before for name in (*FITTED, *COUNTED, "reports/power.json"))
+    assert POWER in before and "python -m evals.selftest power" in before
     assert "make sim" in before and "make sim" not in after
     assert "make report" not in after and "python -m evals.run" in after
     again, kept = after.split("Keep as scored")
     assert all(name in again for name in COUNTED) and not any(name in again for name in KEPT)
     assert all(name in kept for name in KEPT) and "threshold" in kept
+
+
+def test_power_by_change_is_left_for_the_background_only_before_scoring() -> None:
+    """It takes about 40 minutes, so it is named, like `make sim`, and never run inline."""
+    power = ("evals.selftest", "power")
+    assert after_removal.later(scored=False, power=True) == [power]
+    assert after_removal.later(scored=False, power=False) == []
+    assert after_removal.later(scored=True, power=True) == []
+    for scored in (False, True):
+        assert power not in after_removal.steps(scored=scored, wide=True)
+
+
+@pytest.mark.parametrize("scored", [False, True], ids=["before scoring", "after scoring"])
+def test_after_removal_names_power_by_change(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    scored: bool,
+) -> None:
+    (tmp_path / "reports").mkdir()
+    (tmp_path / POWER).write_text("{}")
+    monkeypatch.setenv("MR_ROOT", str(tmp_path))
+    monkeypatch.setattr(after_removal, "scored", lambda _settings: scored)
+    monkeypatch.setattr(after_removal, "steps", lambda **_: [])
+    assert after_removal.main() == 0
+    out = capsys.readouterr().out
+    assert POWER in out
+    assert ("python -m evals.selftest power" in out) is not scored
 
 
 def test_make_runs_them() -> None:

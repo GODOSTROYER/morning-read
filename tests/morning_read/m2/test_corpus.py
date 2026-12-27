@@ -758,6 +758,78 @@ def test_remove_refuses_an_unknown_id_and_an_edited_corpus(tmp_path: Path) -> No
         corpus.remove(settings, opening(7).opening_id, "2027-01-10")
 
 
+def everything(root: Path) -> dict[str, bytes]:
+    files = (path for path in sorted(root.rglob("*")) if path.is_file())
+    return {path.relative_to(root).as_posix(): path.read_bytes() for path in files}
+
+
+@pytest.mark.parametrize(
+    ("name", "bad"),
+    [
+        # A line cut short as it was written, about the opening that goes.
+        ("data/refetch_status.jsonl", b'{"opening_id": "lever:tools:job-1", "checked_at"\n'),
+        ("data/near_duplicates.jsonl", b"{bad\n"),
+        ("work/refcheck/other.csv", b"n,quote\n1,\xff\xfe\n"),
+    ],
+)
+def test_a_file_remove_cannot_read_stops_it_before_any_change(
+    tmp_path: Path, name: str, bad: bytes
+) -> None:
+    """Review F3: a removal that fails partway must not lock itself out of running again."""
+    settings, _ = captured(tmp_path)
+    gone, _ = plant(settings)
+    path = tmp_path / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    good = path.read_bytes() if path.exists() else b""
+    path.write_bytes(good + bad)
+    before = everything(tmp_path)
+
+    with pytest.raises(ValueError, match=re.escape(name)):
+        corpus.remove(settings, gone.opening_id, "2027-01-10")
+    assert everything(tmp_path) == before  # not the list of removals, and no raw text either
+
+    path.write_bytes(good)  # the owner mends the file and runs it again
+    corpus.remove(settings, gone.opening_id, "2027-01-10")
+    assert corpus.lock_problems(settings) == []
+    assert gone.opening_id not in {row.opening_id for row in corpus.read_openings(settings)}
+    assert [r.opening_id for r in corpus.read_removals(settings)] == [gone.opening_id]
+
+
+@pytest.mark.parametrize("why", ["no git", "not a repository"])
+def test_without_git_remove_still_searches_documents_and_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, why: str
+) -> None:
+    """Review F7: outside git, or without it, the search must not narrow without a word."""
+    settings, _ = captured(tmp_path)
+    gone, _ = plant(settings)
+    own_id = gone.opening_id.split(":")[2]
+    said = {
+        "docs/BUILD_LOG.md": f"The row `{gone.opening_id}` is short.\n",
+        "docs/other.md": f"See job {own_id}.\n",
+        "src/x.py": f'BOARD_ID = "{own_id}"\n',
+        "NOTICE": f"{gone.url}\n",
+        "README.md": f"{gone.content_hash}\n",
+        "docs/clean.md": f"Only {own_id}0 and x-{own_id}.\n",
+        ".venv/lib/y.py": f'"{own_id}"\n',  # a tool's folder
+        "research/notes.md": gone.opening_id,  # private notes, never part of the build
+    }
+    for name, text in said.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text)
+    if why == "no git":
+
+        def missing(*args: object, **kwargs: object) -> object:
+            raise FileNotFoundError("git")
+
+        monkeypatch.setattr(corpus.subprocess, "run", missing)
+    else:
+        monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+
+    result = corpus.remove(settings, gone.opening_id, "2027-01-10")
+    searched = ["NOTICE", "README.md", "docs/BUILD_LOG.md", "docs/other.md", "src/x.py"]
+    assert result.left_in == searched
+
+
 # --------------------------------------------------------------------------------------
 # Near-duplicates
 # --------------------------------------------------------------------------------------
