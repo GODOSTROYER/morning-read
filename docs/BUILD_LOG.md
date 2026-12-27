@@ -2264,3 +2264,33 @@ finding 171). What git shows:
   scored input, threshold or evaluation run changed. The combined quick
   test command on the earlier head also exceeded its five-minute budget
   while verification was running. See the draft PR for the final checks.
+
+## M6 and M7 development follow-up
+
+- **2026-12-27. Independent ranking study.** After scoring, the owner asked
+  for an accuracy investigation. Keep the released risk model, check,
+  people, policies, labels and thresholds intact. Work in a separate
+  development experiment under `experiments/dev-fit`. Its README records
+  the selection, measurement and holdout plan before new grades. Use the
+  first job in the original unshuffled slate to measure rank, not a random
+  visitor display position. The three-slot measure covers the full slate.
+  This experiment cannot replace a result of the frozen comparison.
+- The original labels reward agreement with limits and a narrow definition
+  of skill coverage. The judge reads whole postings. Check this mismatch
+  on dev stories with the existing prompt. Reuse no calibration or
+  evaluation record and load no previously fitted model. Score only
+  development rankings, before any gate. Use this experiment's own
+  generated `reports/report.json` for its measurements.
+- A new pre-gate audit recomputes the system checks from the original
+  inputs to detect forbidden admissions or missing unknowns. It belongs
+  to the experiment, outside the release verdict. Check it on invented
+  records only before applying it to development rankings.
+- Keep the grading root inside ignored work. Allocate pack identifiers
+  after the main run. Count every new question against the existing cap.
+  Keep only assignment keys, provenance and numeric grades in the
+  study. Import fresh Astra High answers with the existing validator.
+  Never give the recorder any method or rank information.
+- The initial tests failed at import for the two missing study modules.
+  First export exposed a missing directory. A regression test failed
+  before the fix. The unchanged licence scanner and M1 test still
+  require the owner's review of the historical versions.
