@@ -33,6 +33,8 @@ The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-
 
 **After the scored build.** The [development ranking study](../../experiments/dev-fit/RESULTS.md) compares another ordering on development profiles. It used separate questions and preserved the release, the original misses and all audit dispositions. The ranking locks are 59d4ebe and f3595d2. Follow-up checks and the limits of that evidence are in the [build log](../BUILD_LOG.md#m6-and-m7-development-follow-up).
 
+**Fresh synthetic profiles.** The [independent code-only check](../../experiments/fresh-profiles/RESULTS.md) used the existing ordering on newly drawn cards. The plan and method were signed before the draw. The [explanation by rule](../../experiments/fresh-profiles/diagnostic/reports/report.json) followed the primary result. The [log](../BUILD_LOG.md#m6-follow-up-on-fresh-profiles) gives the chronology. This leaves the release and the audit dispositions unchanged.
+
 ## First audit (commit e1f2dca), findings 1 to 53
 
 | No. | What it is about | Status | Commits | What is left |

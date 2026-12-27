@@ -2408,3 +2408,48 @@ finding 171). What git shows:
   `778 passed in 115.66s`. With the preview and location regression,
   the development suite printed `59 passed`. See the draft PR for
   verification of the delivered commit.
+
+## M6 follow-up on fresh profiles
+
+- **2026-12-27. Decision and scope.** After the owner approved follow-up,
+  leave the masked comparisons closed. Check the fixed rank sum on one fresh
+  balanced draw of synthetic cards, scored by code. This is a separate
+  stress test with exact preferences and the same frozen jobs. There is
+  no new capture, conversation, model judgement, calibration or release
+  score. Only the fitting half of development supplies training examples.
+  The generated cards use wide-panel indices local to the draw. No prior
+  wide card, reserved development profile, calibration or evaluation
+  profile contributes to the comparison.
+- The signed [plan and first tests](../experiments/fresh-profiles/README.md)
+  went in at 002bcaf. The first lint pass required a change to assertion
+  order. The initial test run then failed with
+  `ImportError: cannot import name 'dev_profiles' from 'evals'`.
+  Eight cases passed after implementation. Independent review caught
+  imprecise reporting of small changes and the definition of a plain
+  violation. It also questioned whether the interval respected the
+  balanced draw. The next tests printed `3 failed, 8 passed`.
+  Before generating the cohort, require a disabled panel cap, resample
+  whole weeks within each role and experience band, and report changes to
+  two decimal places. No threshold was selected or changed. The development
+  tests printed `70 passed` before the method was signed at d03727a.
+- The [primary result](../experiments/fresh-profiles/RESULTS.md) was
+  generated offline at that commit and signed at 7c842bb. Keep the existing
+  ranking. The first-choice result by code went in the opposite direction
+  from the earlier model-judged check on familiar profiles. The two studies
+  differ in input, people, scoring and job pools. Neither measures human
+  preference or performance on later dates. The first M6a run printed
+  `793 passed in 287.72s`.
+- **After reading that result**, account for each gain and loss once by
+  the complete set of code flags on the job rated bad. The initial local
+  check failed on its missing module. The regression suite then failed to
+  import `dev_profile_errors` before implementation. An independent
+  review clarified the distinction between a changed first job and a
+  changed classification. A flag explains the code label, not why a
+  ranking put a job first. Require the original input and order hashes,
+  reproduce both totals, and report combinations without double counting.
+  The [breakdown](../experiments/fresh-profiles/diagnostic/reports/report.json)
+  is descriptive only. Run `uv run --offline python -m evals.dev_profiles`
+  and then `uv run --offline python -m evals.dev_profile_errors`.
+  The independent counts agreed. The development tests printed
+  `72 passed`. No new method was tried. See draft PR 1 for the final
+  offline checks and the remaining owner action.
