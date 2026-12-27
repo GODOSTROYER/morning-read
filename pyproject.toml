@@ -13,11 +13,13 @@ dependencies = [
     "pyyaml>=6.0",
     "sqlalchemy>=2.0",
     "typer>=0.12",
+    "tzdata>=2025.2",
     "uvicorn>=0.30",
 ]
 
 [project.optional-dependencies]
 live = ["anthropic>=2.25"]
+discovery = ["pyarrow>=20", "safetensors>=0.5.3", "tokenizers>=0.21"]
 
 [project.scripts]
 mr = "morning_read.cli:app"
@@ -66,6 +68,6 @@ files = ["src/morning_read"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-# The optional `live` extra. It is not installed in the build or in CI.
-module = "anthropic.*"
+# Optional dependencies. Neither extra is installed in the default build or CI.
+module = ["anthropic.*", "pyarrow.*", "safetensors.*", "tokenizers.*"]
 ignore_missing_imports = true
