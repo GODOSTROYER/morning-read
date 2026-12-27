@@ -166,6 +166,7 @@ def test_answers_fit_too(browser: Any, site: Site, size: str) -> None:
     """An edited morning, a message nobody understands and a pasted posting."""
     with opened(browser, PHONE if size == "phone" else DESKTOP, site.url + "/morning/p0002") as page:  # fmt: skip
         page.get_by_role("button", name=_world.SCRIPTED).click()
+        page.locator("#reply").wait_for()
         keep(page, site, "edited", size)
         fits(page)
         say(page, "Honorificabilitudinitatibus" * 9)
@@ -174,6 +175,7 @@ def test_answers_fit_too(browser: Any, site: Site, size: str) -> None:
         page.goto(site.url + "/try")
         page.locator("#posting").fill(POSTING)
         page.get_by_role("button", name="Read this posting").click()
+        page.locator("#told").wait_for()
         keep(page, site, "tried", size)
         open_folds(page)
         fits(page)
@@ -284,9 +286,11 @@ def test_no_move_names_what_vanished_then_asks_which_holds(
         assert question.count("?") == 1 and "Which holds?" in question
         assert titles(page) == after, "the older rule holds until answered"
         page.get_by_role("button", name="Keep the earlier rule").click()
+        page.wait_for_load_state()
         assert titles(page) == after and page.locator("#question").count() == 0
         for _ in range(3):
             page.get_by_role("button", name="Undo the last change").click()
+            page.wait_for_load_state()
         assert titles(page) == before
         assert page.get_by_role("button", name="Undo the last change").count() == 0
 
@@ -385,6 +389,7 @@ def test_a_local_copy_needs_no_network(browser: Any, site: Site) -> None:
         )
         for name in ("One morning", "Rule change", "Paste a posting", "Trace"):
             page.get_by_role("link", name=name, exact=True).click()
+            page.wait_for_load_state()
             assert page.locator("h1").is_visible()
         page.goto(site.url + "/morning/p0001")
         say(page, "remote only")
