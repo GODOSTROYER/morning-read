@@ -4,6 +4,7 @@ The copy is a repository of its own with the tracked files as they stand here. N
 evaluation people: after a scored run the test stops where the new scored run would begin.
 """
 
+import html
 import json
 import os
 import re
@@ -134,7 +135,14 @@ def handover_cases() -> tuple[str, str, str]:
     assert section.index(BEFORE_MARK) < section.index(AFTER_MARK)
     before = section.split(BEFORE_MARK)[1].split(AFTER_MARK)[0]
     after = section.split(AFTER_MARK)[1].split("\n**Never edit**")[0]
-    return section, before, after
+    # A versioned filename resembles an address to the raw-text check in M9.
+    # Require the whole literal path as displayed, once in each case, in inline HTML.
+    path = FITTED[0]
+    encoded = f"<code>{path.replace('@', '&#64;')}</code>"
+    for part in (before, after):
+        assert part.count(encoded) == 1
+        assert html.unescape(part).count(path) == 1
+    return section, html.unescape(before), html.unescape(after)
 
 
 @pytest.mark.parametrize("scored", [False, True], ids=["before scoring", "after scoring"])

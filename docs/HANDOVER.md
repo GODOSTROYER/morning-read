@@ -345,7 +345,7 @@ uv run mr capture
    make after-removal
    ```
 
-   It writes the database again as a new file, because deleted rows can stay readable in an old one. It writes `reports/fields.json`, `reports/label_rates_dev.json`, the version 1 risk model in `policies/` and `evals/measured_variances.json` again, and `reports/wide.json` if that file exists. If a step fails, it says so and the steps after it do not run.
+   It writes the database again as a new file, because deleted rows can stay readable in an old one. It writes `reports/fields.json`, `reports/label_rates_dev.json`, <code>policies/risk&#64;1.json</code> and `evals/measured_variances.json` again, and `reports/wide.json` if that file exists. If a step fails, it says so and the steps after it do not run.
 3. Write `reports/power.json` again from the new variances. This takes long, so run it in the background:
 
    ```
@@ -375,7 +375,7 @@ uv run mr capture
    It takes the thresholds as scored and says that a posting was removed. Commit the four files it writes.
 4. Run `make check`, push, and deploy a new image. The old image still holds the posting.
 
-Keep as scored after a removal the following files and values, including the version 1 risk model in `policies/`, `evals/measured_variances.json`, `reports/power.json`, `reports/power_by_change.json`, `reports/wide.json`, `reports/selftest.json` and every threshold.
+Keep as scored after a removal the following files and values, including <code>policies/risk&#64;1.json</code>, `evals/measured_variances.json`, `reports/power.json`, `reports/power_by_change.json`, `reports/wide.json`, `reports/selftest.json` and every threshold.
 
 **If pages for raters hold the posting,** they are printed too. Tell the raters to skip it. The import leaves out any grade on it, and the slot counts as lost.
 
