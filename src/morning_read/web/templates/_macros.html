@@ -104,6 +104,7 @@
       <p class="none">{{ not_yet }}</p>
       <p class="quiet">{{ item.reason }}</p>
       {% endif %}
+      {% if item.conflict %}<p class="check" data-fact>{{ item.conflict }}</p>{% endif %}
       <p class="quiet" data-fact>{{ item.target }}</p>
       {% if item.number == 2 %}<p class="quiet"><a href="/limits#measured">What the check does not control</a></p>{% endif %}
       {% if item.number == 3 %}{{ promise() }}{% endif %}

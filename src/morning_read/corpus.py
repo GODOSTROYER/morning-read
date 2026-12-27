@@ -490,14 +490,18 @@ def near_duplicates(settings: Settings) -> list[list[str]]:
     )
 
 
+def _near_text(groups: Iterable[Sequence[str]]) -> str:
+    return "".join(dump_json({"opening_ids": list(group)}) + "\n" for group in groups)
+
+
 def write_near_duplicates(settings: Settings, groups: Iterable[Sequence[str]]) -> None:
-    rows = (dump_json({"opening_ids": list(group)}) + "\n" for group in groups)
-    write_file(_near_path(settings), "".join(rows))
+    write_file(_near_path(settings), _near_text(groups))
 
 
 def read_near_duplicates(settings: Settings) -> list[list[str]]:
     path = _near_path(settings)
-    return [json.loads(line)["opening_ids"] for line in _lines(path)] if path.exists() else []
+    lines = _lines(path) if path.exists() else []
+    return [_load(path, line)["opening_ids"] for line in lines]
 
 
 # --------------------------------------------------------------------------------------
@@ -570,35 +574,29 @@ def remove(settings: Settings, opening_id: str, date: str) -> Removed:
     trace = _trace([opening_id, *versions])
     trace = _trace([opening_id, *versions, *_own_refs(settings, trace)])
     text = raw_text(row.content_hash, settings)
-
-    # Known as removed from here on, so that no capture brings it back.
     earlier = [r for r in read_removals(settings) if r.opening_id != opening_id]
     removals = [*earlier, Removal(opening_id=opening_id, removed_at=date)]
     lines = (dump_json(r.row()) + "\n" for r in sorted(removals, key=lambda r: r.opening_id))
-    write_file(settings.data / "removals.jsonl", "".join(lines))
-    changed = [settings.data / "removals.jsonl", settings.frozen / "LOCK.json"]
 
-    changed += _remove_from_raw(settings, opening_id, versions, trace)
-    changed += _remove_from_work(settings, trace)
-    human = settings.root / "evals" / "human"
-    found = [
-        path
-        for folder in (settings.fixtures, human, settings.frozen)
-        for path in sorted(folder.rglob("*.jsonl"))
-        if edited_by_removal(path.relative_to(settings.root).as_posix())
-    ]
-    changed += [path for path in found if _remove_from(path, trace)]
-    status = settings.data / REFETCH_STATUS
-    if status.exists() and _remove_from(status, trace):
-        changed.append(status)
-    groups = read_near_duplicates(settings)
-    kept = [[i for i in group if i != opening_id] for group in groups]
-    if kept != groups:
-        write_near_duplicates(settings, [group for group in kept if len(group) > 1])
-        changed.append(_near_path(settings))
+    # Every file is read and its new text made before any is written. A file that cannot be read
+    # then stops the removal with nothing changed, and once it is mended this runs again; else the
+    # frozen files could be edited and the lock not, which `remove` itself then refuses.
+    try:
+        plan = _plan(settings, opening_id, versions, trace)
+    except ValueError as error:
+        raise ValueError(f"{error}; nothing was removed: mend it and run this again") from error
+
+    # Known as removed from here on, so that no capture brings it back.
+    write_file(settings.data / "removals.jsonl", "".join(lines))
+    for path in sorted(plan):
+        if (new := plan[path]) is None:
+            path.unlink()
+        else:
+            write_file(path, new)
     _write_lock(
         settings, lock.corpus_kind, lock.capture_date, len(openings) - 1, sorted(lock.files)
     )
+    changed = [settings.data / "removals.jsonl", settings.frozen / "LOCK.json", *plan]
     names = sorted({path.relative_to(settings.root).as_posix() for path in changed})
     own_id = opening_id.split(":", 2)[2]
     matches = _matches(settings, trace, _trace([row.url]), _trace([own_id]), text)
@@ -632,91 +630,123 @@ def _own_refs(settings: Settings, trace: re.Pattern[str]) -> set[str]:
     return {name for name in own - shared if re.fullmatch(r"(sha256:)?[0-9a-f]{64}", name)}
 
 
-def _remove_from_raw(
+Plan = dict[Path, str | None]
+"""The new text of each file that a removal changes, or None for one that it deletes."""
+
+
+def _read(path: Path, newline: str | None = None) -> str:
+    try:
+        with path.open(encoding="utf-8", newline=newline) as file:
+            return file.read()
+    except UnicodeDecodeError as error:
+        raise ValueError(f"{path.as_posix()} is not UTF-8 text ({error.reason})") from error
+
+
+def _load(path: Path, text: str) -> Any:
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as error:
+        raise ValueError(f"{path.as_posix()} holds text that is not JSON ({error.msg})") from error
+
+
+def _plan(
     settings: Settings, opening_id: str, versions: Iterable[str], trace: re.Pattern[str]
-) -> list[Path]:
+) -> Plan:
+    """Every edit and deletion of a removal but the list of removals and the lock. Writes nothing."""
+    plan: Plan = {}
+    _plan_raw(plan, settings, opening_id, versions, trace)
+    _plan_work(plan, settings, trace)
+    human = settings.root / "evals" / "human"
+    for folder in (settings.fixtures, human, settings.frozen):
+        for path in sorted(folder.rglob("*.jsonl")):
+            if edited_by_removal(path.relative_to(settings.root).as_posix()):
+                _plan_lines(plan, path, trace)
+    status = settings.data / REFETCH_STATUS
+    if status.exists():
+        _plan_lines(plan, status, trace)
+    groups = read_near_duplicates(settings)
+    kept = [[i for i in group if i != opening_id] for group in groups]
+    if kept != groups:
+        plan[_near_path(settings)] = _near_text([group for group in kept if len(group) > 1])
+    return plan
+
+
+def _plan_raw(
+    plan: Plan,
+    settings: Settings,
+    opening_id: str,
+    versions: Iterable[str],
+    trace: re.Pattern[str],
+) -> None:
     """Payloads and manifests lose the posting. Its texts and cached replies are deleted."""
     ats, board, own_id = opening_id.split(":", 2)
     gone = [path for version in versions for path in raw_paths(settings, version)]
-    for body in (settings.raw / "http").glob("*.json"):
+    for body in sorted((settings.raw / "http").glob("*.json")):
         if own_id.encode() in body.read_bytes():  # without a cached reply, all of it is asked again
             gone += [body.with_suffix(".etag"), body]
-    changed = [path for path in gone if path.exists()]
-    for path in changed:
-        path.unlink()
-    for path in settings.raw.glob(f"????-??-??/{ats}/{board}.json"):
-        before = json.loads(path.read_text("utf-8"))
+    plan.update((path, None) for path in gone if path.exists())
+    for path in sorted(settings.raw.glob(f"????-??-??/{ats}/{board}.json")):
+        before = _load(path, _read(path))
         after = without_removed(before, ats, [opening_id])
         if after != before:
-            write_file(path, dump_json(after) + "\n")
-            changed.append(path)
-    manifests = settings.raw.glob("????-??-??/manifest.json")
-    return changed + [path for path in manifests if _remove_from_json(path, trace)]
+            plan[path] = dump_json(after) + "\n"
+    for path in sorted(settings.raw.glob("????-??-??/manifest.json")):
+        _plan_json(plan, path, trace)
 
 
-def _remove_from_work(settings: Settings, trace: re.Pattern[str]) -> list[Path]:
+def _plan_work(plan: Plan, settings: Settings, trace: re.Pattern[str]) -> None:
     """Packs that hold the posting go whole, with their answers: `mr packs export` makes new ones."""
-    changed = []
     for path in sorted(settings.packs.glob("*.map.json")):
-        if trace.search(path.read_text("utf-8")):
+        if trace.search(_read(path)):
             name = path.name.removesuffix(".map.json") + ".json"
-            for part in (settings.packs / name, settings.answers / name, path):
-                if part.exists():
-                    part.unlink()
-                    changed.append(part)
+            parts = (settings.packs / name, settings.answers / name, path)
+            plan.update((part, None) for part in parts if part.exists())
     for path in sorted(settings.work.rglob("*")):
-        if path.suffix == ".jsonl" and _remove_from(path, trace):
-            changed.append(path)
-        elif path.suffix == ".csv" and trace.search(path.read_text("utf-8")):
-            changed += [path, *_remove_from_sheet(path, trace)]
-    if settings.pack_state.exists() and _remove_from_json(settings.pack_state, trace):
-        changed.append(settings.pack_state)
-    return changed
+        if path in plan or not path.is_file():
+            continue
+        if path.suffix == ".jsonl":
+            _plan_lines(plan, path, trace)
+        elif path.suffix == ".csv" and trace.search(_read(path)):
+            _plan_sheet(plan, path, trace)
+    if settings.pack_state.exists() and settings.pack_state not in plan:
+        _plan_json(plan, settings.pack_state, trace)
 
 
-def _remove_from_sheet(path: Path, trace: re.Pattern[str]) -> list[Path]:
+def _plan_sheet(plan: Plan, path: Path, trace: re.Pattern[str]) -> None:
     """Rows about the posting leave the hand-check sheet, and the text files they name go."""
-    with path.open(encoding="utf-8", newline="") as file:
-        rows = list(csv.reader(file))
+    rows = list(csv.reader(io.StringIO(_read(path, newline=""), newline="")))
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
-    deleted = []
     for cells in rows:
         if not any(map(trace.search, cells)):
             writer.writerow(cells)
             continue
         for cell in cells:
             if re.fullmatch(r"texts/\d+\.txt", cell) and (path.parent / cell).exists():
-                (path.parent / cell).unlink()
-                deleted.append(path.parent / cell)
-    write_file(path, out.getvalue())
-    return deleted
+                plan[path.parent / cell] = None
+    plan[path] = out.getvalue()
 
 
-def _remove_from(path: Path, trace: re.Pattern[str]) -> bool:
-    before = path.read_text("utf-8")
+def _plan_lines(plan: Plan, path: Path, trace: re.Pattern[str]) -> None:
+    before = _read(path)
     kept = []
-    for line in _lines(path):
+    for line in [text for text in before.split("\n") if text.strip()]:
         if trace.search(line):
-            rest = _without(json.loads(line), trace)
+            rest = _without(_load(path, line), trace)
             if rest is _GONE:
                 continue
             line = dump_json(rest)
         kept.append(line + "\n")
     after = "".join(kept)
-    if after == before:
-        return False
-    write_file(path, after)
-    return True
+    if after != before:
+        plan[path] = after
 
 
-def _remove_from_json(path: Path, trace: re.Pattern[str]) -> bool:
-    text = path.read_text("utf-8")
-    if not trace.search(text):
-        return False
-    rest = _without(json.loads(text), trace)
-    write_file(path, json.dumps(rest, indent=1, sort_keys=True, ensure_ascii=False) + "\n")
-    return True
+def _plan_json(plan: Plan, path: Path, trace: re.Pattern[str]) -> None:
+    text = _read(path)
+    if trace.search(text):
+        rest = _without(_load(path, text), trace)
+        plan[path] = json.dumps(rest, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
 
 
 def _without(value: Any, trace: re.Pattern[str]) -> Any:
@@ -774,11 +804,30 @@ def _matches(
     return found
 
 
+_UNSEARCHED: Final = frozenset({"__pycache__", "node_modules", "venv", "research"})
+"""Folders that hold tools or private notes, and never a file of the build."""
+
+
 def _tracked(root: Path) -> set[str]:
-    """Every file in git. None in a folder that is not a repository."""
+    """Every file in git.
+
+    Without git, or in a folder that is not a repository such as a source archive, every file
+    here but hidden ones and those under `_UNSEARCHED`: a narrower search would not say what it
+    skipped, and documents or source could keep naming the posting unseen (finding 132).
+    """
     command = ["git", "-C", str(root), "ls-files", "-z"]
+    done: subprocess.CompletedProcess[bytes] | None
     try:
         done = subprocess.run(command, capture_output=True, check=False)
     except FileNotFoundError:
-        return set()
-    return {name for name in done.stdout.decode("utf-8").split("\0") if name}
+        done = None
+    if done is not None and done.returncode == 0:
+        return {name for name in done.stdout.decode("utf-8").split("\0") if name}
+    return {
+        path.relative_to(root).as_posix()
+        for path in root.rglob("*")
+        if path.is_file()
+        and not any(
+            part.startswith(".") or part in _UNSEARCHED for part in path.relative_to(root).parts
+        )
+    }

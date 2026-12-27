@@ -5,8 +5,9 @@ scored, because a new fit would move a threshold after results were seen (owner 
 December 2026, audit 2 finding 116). Which case it is comes from `evals/panel_use.jsonl`, so this
 command cannot refit too late.
 
-It does not run the simulation, which takes long (`make sim`), and it never scores anyone of the
-120 evaluation people.
+It does not run the simulation (`make sim`) or power by change (`python -m evals.selftest power`),
+which take long. Before a scored run it names the second at the end, because both depend on the
+postings. It never scores anyone of the 120 evaluation people.
 """
 
 from __future__ import annotations
@@ -15,10 +16,17 @@ import subprocess
 import sys
 
 from evals.inputs import WIDE
+from evals.selftest import POWER
 from morning_read.config import load_settings
 from morning_read.corpus import scored
 
 Step = tuple[str, ...]
+
+
+def later(*, scored: bool, power: bool) -> list[Step]:
+    """Modules too long to run here, to run in the background. `power` says whether
+    `reports/power_by_change.json` exists. After a scored run it stays as scored."""
+    return [("evals.selftest", "power")] if power and not scored else []
 
 
 def steps(*, scored: bool, wide: bool) -> list[Step]:
@@ -45,6 +53,12 @@ def main() -> int:
             print("stopped: this step failed, and the ones after it did not run")
             return code
     print("kept as scored: the risk model and the variances" if done else "fitted again")
+    power = (settings.root / POWER).is_file()
+    if power and done:
+        print(f"kept as scored: {POWER}")
+    for step in later(scored=done, power=power):
+        print(f"still to run, about 40 minutes, in the background: python -m {' '.join(step)}")
+        print(f"then commit {POWER}")
     return 0
 
 

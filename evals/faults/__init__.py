@@ -13,8 +13,11 @@ only in this folder, and can never be a policy.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
-from collections.abc import Callable, Iterable
+import pickle
+import sys
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
@@ -117,8 +120,56 @@ def _import(path: Path) -> ModuleType:
     if spec is None or spec.loader is None:
         raise BadModule(f"{path.name} is not a Python file")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    # In `sys.modules` while it runs, as for any import: `dataclasses` looks it up there.
+    sys.modules[name] = module
+    held = shared_state()
+    try:
+        spec.loader.exec_module(module)
+    except SystemExit as error:
+        sys.modules.pop(name, None)
+        raise BadModule(f"{path.name}: it stopped the program; raise no SystemExit") from error
+    except BaseException:
+        sys.modules.pop(name, None)
+        raise
+    moved = changed_state(held)
+    if moved:
+        sys.modules.pop(name, None)
+        changed = ", ".join(moved)
+        raise BadModule(f"{path.name}: it changed {changed}; change nothing a module holds")
     return module
+
+
+def shared_state() -> dict[str, bytes]:
+    """A digest of each global of every loaded `morning_read` module (self-test S3).
+
+    The scan sees a change only when it is made straight on an imported name, so this finds one
+    made through another name or a function. A value that cannot be pickled is known by its
+    identity alone. Classes and functions are pickled by name, so what they hold is not covered.
+    """
+    found: dict[str, bytes] = {}
+    for name, module in list(sys.modules.items()):
+        if not isinstance(module, ModuleType):
+            continue
+        if name != "morning_read" and not name.startswith("morning_read."):
+            continue
+        for key, value in list(vars(module).items()):
+            if key.startswith("__"):
+                continue
+            if isinstance(value, ModuleType):
+                data = value.__name__.encode()
+            else:
+                try:
+                    data = pickle.dumps(value, protocol=5)
+                except Exception:
+                    data = f"{type(value).__qualname__} {id(value)}".encode()
+            found[f"{name}.{key}"] = hashlib.sha256(data).digest()
+    return found
+
+
+def changed_state(before: Mapping[str, bytes]) -> list[str]:
+    """The globals in `before` that are not as they were. A module imported since is ignored."""
+    now = shared_state()
+    return sorted(key for key, digest in before.items() if now.get(key) != digest)
 
 
 def registry(first: Path = FIRST, later: Path = LATER) -> tuple[Planted, ...]:

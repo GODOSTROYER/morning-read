@@ -259,7 +259,8 @@ def rebuild(settings: Settings, write: bool) -> Rebuilt:
 
     The owner allowed this one time, before the rules of the evaluation are frozen. It refuses
     unless every text is the one that was frozen and every answer is there. With `write` it
-    replaces the two files with their hashes in the lock and records what changed.
+    replaces the two files with their hashes in the lock and records what changed. The record is
+    written first; if anything fails after it, every file is put back and the record goes.
     """
     if rebuild_path(settings).exists():
         raise ValueError(
@@ -292,8 +293,6 @@ def rebuild(settings: Settings, write: bool) -> Rebuilt:
     if write:
         old = corpus.read_lock(settings).files
         files = _files(built)
-        corpus.replace_locked(settings, files)
-        save_refs(settings, load_postings(settings), unheld=built.unheld)
         record = {
             "after": {name: hash_text(text) for name, text in files.items()},
             "before": {name: old[name] for name in files},
@@ -304,7 +303,22 @@ def rebuild(settings: Settings, write: bool) -> Rebuilt:
             "third_readings_not_in_their_quote": done.unheld,
             "version": 1,
         }
+        paths = [*(settings.frozen / name for name in files), settings.frozen / "LOCK.json"]
+        kept = {p: p.read_bytes() if p.is_file() else None for p in [*paths, refs_path(settings)]}
+        # The record closes the rebuild before anything is replaced, so that no crash opens it
+        # again. It goes only once every file is back as it was.
         write_file(rebuild_path(settings), json.dumps(record, indent=2, sort_keys=True) + "\n")
+        try:
+            corpus.replace_locked(settings, files)
+            save_refs(settings, load_postings(settings), unheld=built.unheld)
+        except BaseException:
+            for path, data in kept.items():
+                if data is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    path.write_bytes(data)
+            rebuild_path(settings).unlink(missing_ok=True)
+            raise
     return done
 
 

@@ -103,7 +103,7 @@ If the hand check and the grades are ready at about the same time, commit both a
      uv run mr refcheck export
      ```
 
-     This draws the same 50 fields and needs only their texts. A field whose text is gone stays in the sheet as "text no longer available" and is not replaced by another. The export refuses to overwrite a sheet that is already there.
+     For the same frozen fields this draws the same 50 and needs only their texts. If a posting is removed, set aside the old sheet, export a new one and check the selection again. The removal changes the draw. A field whose text is gone stays in the sheet as "text no longer available" and is not replaced by another. The export refuses to overwrite a sheet that is already there.
 2. Open the folder `work/refcheck/`. It holds `sheet.csv`, `field_guide.md`, `README.txt` and the full texts under `texts/`.
 3. For each row, open the file named in `text_file`. Decide by the rules in `field_guide.md` whether the posting says what `value` and `state` say.
 4. Fill in three columns: `agrees` is `yes` or `no`; `note` is optional and in your own words, never pasted from the posting; `checked_by` is `owner`.
@@ -342,6 +342,8 @@ uv run mr capture
    ```
    make sim
    ```
+
+   If `reports/power_by_change.json` exists, also run `uv run python -m evals.selftest power` in the background.
 4. If `reports/report.json` exists, run `make report`.
 5. Commit the files that steps 2 to 4 changed. Then run `make check`, push, and deploy a new image. The old image still holds the posting.
 
@@ -364,7 +366,7 @@ uv run mr capture
    It takes the thresholds as scored and says that a posting was removed. Commit the four files it writes.
 4. Run `make check`, push, and deploy a new image. The old image still holds the posting.
 
-Keep as scored after a removal the following files and values, including `policies/risk@1.json`, `evals/measured_variances.json`, `reports/power.json`, `reports/wide.json`, `reports/selftest.json` and every threshold.
+Keep as scored after a removal the following files and values, including `policies/risk@1.json`, `evals/measured_variances.json`, `reports/power.json`, `reports/power_by_change.json`, `reports/wide.json`, `reports/selftest.json` and every threshold.
 
 **If pages for raters hold the posting,** they are printed too. Tell the raters to skip it. The import leaves out any grade on it, and the slot counts as lost.
 

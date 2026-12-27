@@ -17,6 +17,7 @@ alters the shared world, or what its hooks are given, is refused wherever it is 
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import os
@@ -25,6 +26,7 @@ import re
 import subprocess
 import sys
 import traceback
+import weakref
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -104,7 +106,20 @@ def plant(world: pipeline.World, change: Planted, lam: float | None, *, seed: in
     is compared afterwards.
     """
     old = pipeline.run_policy(world, BASE, lam=lam, seed=seed)
+    # A change planted earlier on this world may have altered something that neither picture
+    # below covers. If `base` now decides otherwise, no later result can be used.
+    stages = _stages(old)
+    if _BASE_STAGES.setdefault(world, {}).setdefault((lam, seed), stages) != stages:
+        raise BadModule(
+            f"{BASE} decides otherwise than at its first run on this world, before {change.id}: "
+            "a change planted earlier altered something shared"
+        )
+    # Filled now, so that a change that only reads one of them is not taken for one that alters
+    # the world: the candidate scene below shares the corpus and the panel.
+    for shared in (world.scene.corpus, world.scene.panel):
+        _fill_caches(shared)
     before = _fingerprint(world)
+    held = faults.shared_state()
     # A change can bring new pairs into play. Its tie table is filled lazily, so
     # give it private writable copies and a private cache for new entries.
     memo = {
@@ -115,18 +130,47 @@ def plant(world: pipeline.World, change: Planted, lam: float | None, *, seed: in
     }
     candidate = replace(world, scene=replace(world.scene, _memo=memo))
     altered = BadModule(f"{change.id} altered what it was given: change nothing it receives")
+
+    def problem() -> BadModule | None:
+        if _fingerprint(world) != before:
+            return altered
+        moved = faults.changed_state(held)
+        if moved:
+            return BadModule(
+                f"{change.id} altered {', '.join(moved)}: change nothing that a module holds"
+            )
+        return None
+
     try:
         context = Context(candidate.scene, world.policy(BASE), seed)
         made = change.transforms(context, world.labels["code"] == replay.BAD)
         transforms = _guarded(made, altered)
         new = pipeline.run_policy(candidate, BASE, transforms, lam=lam, seed=seed)
-    except Exception as error:
-        if error is not altered and _fingerprint(world) != before:
-            raise altered from error
+    except (Exception, SystemExit) as error:
+        found = None if error is altered else problem()
+        if found is not None:
+            raise found from error
+        if isinstance(error, SystemExit):
+            # Else `exit()` in a hook would end `wide`, `power` or `run` with code 0.
+            raise BadModule(f"{change.id} stopped the program: raise no SystemExit") from error
         raise
-    if _fingerprint(world) != before:
-        raise altered
+    found = problem()
+    if found is not None:
+        raise found
     return Pair(change, old, new)
+
+
+_BASE_STAGES: Final[
+    weakref.WeakKeyDictionary[pipeline.World, dict[tuple[float | None, int], str]]
+] = weakref.WeakKeyDictionary()
+"""The stages of the first run of `base` on each world, by threshold and seed."""
+
+
+def _fill_caches(value: object) -> None:
+    for klass in type(value).__mro__:
+        for name, attribute in vars(klass).items():
+            if isinstance(attribute, functools.cached_property):
+                getattr(value, name)
 
 
 def _guarded(made: engine.Transforms, altered: BadModule) -> engine.Transforms:
@@ -202,6 +246,8 @@ def check(settings: Settings, path: Path) -> int:
         world = pipeline.invented_world(settings)
         lam = pipeline.calibrate(world, BASE)
         one, two = (plant(world, change, lam) for _ in range(2))
+        if not np.array_equal(one.old.stage, two.old.stage):
+            raise BadModule(f"{path.name}: base decides otherwise after it ran, so it altered something shared")  # fmt: skip
         if not np.array_equal(one.new.stage, two.new.stage):
             raise BadModule(f"{path.name}: two runs differ, so something in it is not seeded")
         _in_new_processes(settings, path, change.after_freeze, _stages(one.new))
@@ -209,7 +255,9 @@ def check(settings: Settings, path: Path) -> int:
     except BadModule as problem:
         print(f"{done}: no\n{problem}")
         return 1
-    except Exception as error:
+    except KeyboardInterrupt:
+        raise
+    except BaseException as error:  # also `exit()`, which would end with code 0 (F2)
         print(f"{done}: no")
         frames = traceback.extract_tb(error.__traceback__)
         own = [frame for frame in frames if Path(frame.filename).resolve() == path]
@@ -270,7 +318,9 @@ def _in_new_processes(settings: Settings, path: Path, later: bool, here: str) ->
             out, _ = one.communicate(timeout=_WAIT)
             marked = [line for line in out.splitlines() if line.startswith(_MARK)]
             if one.returncode != 0 or not marked:
-                raise BadModule(f"{path.name}: a run in a new process failed")
+                raise BadModule(
+                    f"{path.name}: a run in a new process failed (exit code {one.returncode})"
+                )
             found.append(marked[-1].removeprefix(_MARK))
     except subprocess.TimeoutExpired:
         raise BadModule(f"{path.name}: a run in a new process took too long") from None
@@ -535,7 +585,7 @@ def not_ready(root: Path, changes: Sequence[Planted]) -> list[str]:
     """Every reason why the evaluation people may not be scored yet."""
     if not freeze.entries(root):
         return [f"{freeze.FROZEN} does not exist: freeze the check first"]
-    if inputs.removed_after_scoring(root):
+    if inputs.removed_after_scoring(root, removal_only=False):
         return [KEPT]
     problems = [f"{name} is not as it was frozen" for name in freeze.changed(root)]
     if freeze.last_commit(root, freeze.FROZEN) is None:
@@ -748,7 +798,10 @@ def _run(settings: Settings, given: argparse.Namespace) -> int:
 
 
 def _on_wide(settings: Settings, given: argparse.Namespace, fast: bool) -> int:
-    if given.out is None and inputs.removed_after_scoring(settings.root):
+    published = given.out is None or given.out.resolve().is_relative_to(
+        (settings.root / "reports").resolve()
+    )
+    if published and inputs.removed_after_scoring(settings.root, removal_only=False):
         print(KEPT)
         return 1
     changes = registry()

@@ -5,6 +5,7 @@
 <h1>What is unproven, and what failed</h1>
 <section aria-labelledby="missed">
   <h2 id="missed">Missed targets</h2>
+  {% if conflict %}<p class="check" data-fact>{{ conflict }}</p>{% endif %}
   {% if missed %}
   <ul class="missed">{% for figure in missed %}
     <li><strong data-fact>{{ figure.row.id | metric_title }}:</strong> {{ m.value(figure) }}

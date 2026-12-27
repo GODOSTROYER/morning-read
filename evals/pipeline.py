@@ -484,7 +484,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     path = RISK_MODEL if given.command == "fit-risk" else VARIANCES
     out = given.out or settings.root / path
     protected = {(settings.root / name).resolve() for name in (RISK_MODEL, VARIANCES)}
-    if out.resolve() in protected and removed_after_scoring(settings.root):
+    if out.resolve() in protected and removed_after_scoring(settings.root, removal_only=False):
         raise SystemExit(
             f"not written: {path.as_posix()} stays as scored, because a posting was removed "
             "after a scored run (audit 2 finding 116). Give --out to see a fresh fit."

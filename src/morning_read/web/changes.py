@@ -385,6 +385,52 @@ class Measured:
     selftest: SelfTestView | None
     reason: str | None
     target: str
+    conflict: str | None = None
+    """What the page must say when the result contradicts the stated risk."""
+
+
+PEOPLE: Final[tuple[tuple[LabelSource, str], ...]] = (
+    ("human", "graded by people"),
+    ("combined", "judged by a model and corrected with grades from people"),
+)
+"""EVAL_PLAN section 2.4: besides the judge's row, one from people alone and one combined."""
+
+
+def _graded(
+    report: Report | None, names: tuple[tuple[str, str], ...], *, signed: bool = False
+) -> dict[LabelSource, tuple[tuple[str, Figure], ...]]:
+    """The report's rows from people's grades that have a value. The writer puts the numbers
+    drawn, returned and lost in each row's reason, which is shown beside it."""
+    found: dict[LabelSource, tuple[tuple[str, Figure], ...]] = {}
+    for source, said in PEOPLE:
+        rows = tuple(
+            (f"{title}, {said}", figure(at, row, line_of(at.rpartition("/")[2]), signed=signed))
+            for name, title in names
+            if (one := find_metric(report, name, source))
+            for at, row in [one]
+            if row.value is not None
+        )
+        if rows:
+            found[source] = rows
+    return found
+
+
+def _sources(found: dict[LabelSource, tuple[tuple[str, Figure], ...]]) -> str:
+    return ". ".join(SOURCES[source] for source, rows in found.items() if rows) or TO_COME
+
+
+def conflict(report: Report | None) -> str | None:
+    """EVAL_PLAN section 2.4: the combined 95% range for mornings with a bad job lies wholly above
+    the stated 1 in 10."""
+    found = find_metric(report, "bad_morning_rate", "combined")
+    low = found[1].low if found else None
+    if low is not None and low > words.STATED_LIMIT:
+        return words.NOT_SUPPORTED
+    judged = find_metric(report, "bad_morning_rate", "full")
+    low = judged[1].low if judged else None
+    if low is not None and low > words.STATED_LIMIT:
+        return words.JUDGE_NOT_SUPPORTED
+    return None
 
 
 def four_numbers(report: Report | None) -> tuple[Measured, ...]:
@@ -404,6 +450,19 @@ def four_numbers(report: Report | None) -> tuple[Measured, ...]:
         )  # fmt: skip
     risk = own_line(report, "bad_morning_rate", "full")
     planted = selftest(report)
+    third: dict[LabelSource, tuple[tuple[str, Figure], ...]] = {
+        "full": (("Mornings with a bad job", risk),) if risk and risk.value else (),
+        **_graded(report, (("bad_morning_rate", "Mornings with a bad job"),)),
+    }
+    fourth: dict[LabelSource, tuple[tuple[str, Figure], ...]] = {
+        "full": effects,
+        **_graded(
+            report, ((f"d_bad:{NEW}", "Bad jobs sent"), (f"d_good:{NEW}", "Good jobs sent")),
+            signed=True,
+        ),
+    }  # fmt: skip
+    risk_rows = tuple(one for rows in third.values() for one in rows)
+    effect_rows = tuple(one for rows in fourth.values() for one in rows)
     return (
         Measured(
             1, "Does the check catch changes planted to do harm?", BY_CODE, (), planted,
@@ -420,14 +479,13 @@ def four_numbers(report: Report | None) -> tuple[Measured, ...]:
             "The rates assume that every grade is correct.",
         ),
         Measured(
-            3, "How many mornings contain a bad job?", SOURCES["full"] if risk and risk.value else TO_COME,
-            (("Mornings with a bad job", risk),) if risk and risk.value else (), None,
-            _why_not(report, "bad_morning_rate"), words.STATED_RISK,
+            3, "How many mornings contain a bad job?", _sources(third), risk_rows, None,
+            _why_not(report, "bad_morning_rate"), words.STATED_RISK, conflict(report),
         ),
         Measured(
             4, "Does the looser rule help or hurt, when fit is judged and not scored by code?",
-            SOURCES["full"] if effects else TO_COME, effects, None,
-            None if effects else _why_not(report, f"d_bad:{NEW}"), "No target: which way it goes is not known in advance.",
+            _sources(fourth), effect_rows, None,
+            None if effect_rows else _why_not(report, f"d_bad:{NEW}"), "No target: which way it goes is not known in advance.",
         ),
     )  # fmt: skip
 

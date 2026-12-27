@@ -95,6 +95,15 @@ MARGIN_GOOD: Final = -0.50
 
 SCOPE: Final = "Same postings and same five mornings; new postings or new days are not covered."
 STATED_RISK: Final = "No more than 1 morning in 10 should contain a bad job."
+STATED_LIMIT: Final = 0.10
+JUDGE_NOT_SUPPORTED: Final = (
+    "The model judge gives a range above the limit (stated risk not supported)."
+)
+NOT_SUPPORTED: Final = (
+    "The range for mornings with a bad job, from the model judge corrected with grades from "
+    "people, lies wholly above 1 in 10: stated risk not supported by human labels."
+)
+"""EVAL_PLAN section 2.4 gives the last words, after the colon, word for word."""
 PROMISE: Final = (
     "On average over repeated draws of the 80 calibration people and over new people drawn from "
     "the same generator, on these same postings and these same five mornings, for this label "

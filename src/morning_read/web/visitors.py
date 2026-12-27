@@ -3,7 +3,8 @@
 A session lives in memory for one hour, however often it is used, and holds one person's edited answers.
 Nothing in it is written down or logged. A page of an edited session carries a token that is good
 for that page's address once: asking for the same address again is a reload, and a reload is a
-clean start.
+clean start. From then on that token, and every older one, gives a clean start wherever it is
+used. Only tokens that were given out are good.
 """
 
 from __future__ import annotations
@@ -142,6 +143,8 @@ class Session:
     began: float
     page: int = 0
     """How many pages were made. Each carries its own number in its links."""
+    spent: int = 0
+    """Tokens up to this page number were used by a reload and are good no more."""
     last_seen: tuple[str, str] | None = None
     """The page number and address asked for last."""
     last_sent: tuple[str, float] | None = None
@@ -155,6 +158,8 @@ class Session:
     """What to say on the next page, once."""
     week: Any = None
     """The week that goes with the answers as they are, or None when it must be worked out."""
+    lock: RLock = field(default_factory=RLock, repr=False, compare=False)
+    """Held while this session is changed or shown, so that one visitor holds up nobody else."""
 
 
 @dataclass
@@ -223,18 +228,27 @@ class Sessions:
         return f"{session.key}.{session.page}"
 
     def _find(self, token: str, person_id: str) -> Session | None:
+        """The session of a token that was given out and not spent by a reload."""
         self.forget()
-        session = self.kept.get(token.partition(".")[0])
+        key, _, number = token.partition(".")
+        session = self.kept.get(key)
         if session is None or session.person_id != person_id:
+            return None
+        if not (number.isascii() and number.isdigit()):
+            return None
+        if not session.spent < int(number) <= session.page:
             return None
         return session
 
     def visit(self, token: str, person_id: str, address: str) -> Session | None:
-        """The session for a page, or None for a clean start: it is unknown, over, or this is the
-        address that was asked for last, which makes it a reload."""
+        """The session for a page, or None for a clean start: it is unknown, over, spent, or this is
+        the address that was asked for last, which makes it a reload and spends the token."""
         session = self._find(token, person_id)
         asked = (token, address)
-        if session is None or session.last_seen == asked:
+        if session is None:
+            return None
+        if session.last_seen == asked:
+            session.spent = max(session.spent, int(token.partition(".")[2]))
             return None
         session.last_seen = asked
         return session

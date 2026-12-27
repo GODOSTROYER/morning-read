@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import AbstractContextManager, asynccontextmanager, nullcontext
 from dataclasses import replace
 from http import HTTPStatus
 from pathlib import Path
@@ -142,6 +142,9 @@ def create_app(
             response = await call_next(request)
         for name, value in HEADERS.items():
             response.headers[name] = value
+        if request.method == "POST":
+            # What answers a visitor's words, refusals included, is kept by no cache.
+            response.headers["Cache-Control"] = "no-store"
         return response
 
     @app.exception_handler(HTTPException)
@@ -196,7 +199,7 @@ def create_app(
             raise HTTPException(404, "There is no such job in this copy.")
         number = trace.usual_morning(week, o) if day is None else _morning(demo, day)
         session = session_of(visit, person or "", request)
-        with quiet_errors(NOT_WORKED, 500):
+        with quiet_errors(NOT_WORKED, 500), held(session):
             if session is not None:
                 week, new = editing.current(demo, session), NEW
             ranked = week.ruled[OLD].run is not None
@@ -234,7 +237,7 @@ def create_app(
     ) -> HTMLResponse:
         week, number = _week(demo, person_id, _rule(rule)), _morning(demo, day)
         session = session_of(visit, person_id, request)
-        with quiet_errors(NOT_WORKED, 500):
+        with quiet_errors(NOT_WORKED, 500), held(session):
             reply = None
             if session is not None:
                 week, reply, session.reply = editing.current(demo, session), session.reply, None
@@ -319,7 +322,7 @@ def create_app(
         return page(
             "limits.html", nav="limits", has_report=demo.report is not None,
             missed=[f for f in figures if f.row.status == "missed"],
-            cards=limits.cards(demo), simulated=limits.simulated(demo.evidence),
+            conflict=changes.conflict(demo.report), cards=limits.cards(demo), simulated=limits.simulated(demo.evidence),
             sections=limits.SECTIONS, stress=limits.stress(demo.report),
         )  # fmt: skip
 
@@ -377,11 +380,14 @@ def create_app(
         rule = first(body, "rule") if first(body, "rule") in (OLD, NEW) else OLD
         number = _morning(demo, first(body, "day") or "1")
         visit = first(body, "visit")
+        # The shared lock only finds the session. Its own lock is held while it is worked on, so
+        # that other visitors, and every other request, are not held up.
         with sessions.lock:
             session, twice = sessions.change(visit, person_id)
             lost = bool(visit) and session is None
             if session is None:
                 session = sessions.start(person_id, demo.preferences.events(person_id))
+        with session.lock:
             status = 200
             if not twice:
                 try:
@@ -444,6 +450,11 @@ def create_app(
             return JSONResponse(paste.as_json(found))
 
     return app
+
+
+def held(session: Session | None) -> AbstractContextManager[object]:
+    """The session's own lock while its page is made. Nothing to hold for a clean start."""
+    return nullcontext() if session is None else session.lock
 
 
 def _of(found: Figure | None) -> str:

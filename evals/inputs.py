@@ -6,6 +6,12 @@ parts. A change to a listed file makes a committed result stale: `reports/wide.j
 `reports/selftest.json` and `reports/report.json` hold the hash of every input, and the scored run
 is also compared with the commit named in `evals/panel_use.jsonl`.
 
+`prompts/LOCK.json` is listed by its path, so every check by git sees it, but its hash is that of
+its entries without the judge's (`judge_fit@N`), which decide no number of the self-test. The one
+permitted revision, `judge_fit@2` (MILESTONES section 5), comes after the self-test and must not
+make it stale. The judge's entries have their own hash, `JUDGE_PROMPTS`, in every list that also
+holds the judge's answers, so a scored report still records them and is stale when they change.
+
 There is one exception, the owner's decision on audit 2 finding 116. When a posting is removed
 after a scored run, the risk model, the self-test and every threshold that a result has used stay as
 they were, because choosing them again would move a threshold after results were seen.
@@ -35,6 +41,11 @@ SELFTEST: Final = "reports/selftest.json"
 REPORT: Final = "reports/report.json"
 SAMPLE: Final = "evals/label_sample.json"
 REMOVALS: Final = "data/removals.jsonl"
+PROMPT_LOCK: Final = "prompts/LOCK.json"
+JUDGE_TASK: Final = "judge_fit"
+JUDGE_PROMPTS: Final = f"{PROMPT_LOCK}#{JUDGE_TASK}"
+"""Not a file: the hash of the judge's entries of `prompts/LOCK.json`, beside the files' hashes."""
+_JUDGE_ANSWERS: Final = "fixtures/judge_fit"
 
 CORE: Final = (
     "data/boards.yaml",
@@ -54,7 +65,7 @@ CORE: Final = (
     "evals/verdict_rule.yaml",
     "fixtures/read_person",
     "policies",
-    "prompts/LOCK.json",
+    PROMPT_LOCK,  # hashed without the judge's entries: see `hashes`
     "src/morning_read/fields",
     "src/morning_read/prefs",
     *(
@@ -154,8 +165,36 @@ def files(root: Path, paths: Sequence[str]) -> Iterator[tuple[str, Path]]:
 
 
 def hashes(root: Path, paths: Sequence[str]) -> dict[str, str]:
-    """The hash of every file in a list, which a result keeps to say what it was made from."""
-    return {name: file_hash(path) for name, path in files(root, paths)}
+    """The hash of every file in a list, which a result keeps to say what it was made from.
+
+    `prompts/LOCK.json` counts without the judge's entries. They are `JUDGE_PROMPTS`, only in a
+    list that also holds the judge's answers."""
+    found = {
+        name: _lock_hash(path, judge=False) if name == PROMPT_LOCK else file_hash(path)
+        for name, path in files(root, paths)
+    }
+    if _judged(paths) and (root / PROMPT_LOCK).is_file():
+        found[JUDGE_PROMPTS] = _lock_hash(root / PROMPT_LOCK, judge=True)
+    return found
+
+
+def _judged(paths: Sequence[str]) -> bool:
+    """Whether a list holds both the prompt lock and the judge's answers."""
+    return listed(PROMPT_LOCK, paths) and listed(_JUDGE_ANSWERS, paths)
+
+
+def _lock_hash(path: Path, *, judge: bool) -> str:
+    """Of the judge's entries of the prompt lock, or of all the others. A lock that is not a JSON
+    object counts as a whole on both sides, so that no edit to it goes unseen."""
+    content = path.read_bytes()
+    try:
+        lock = json.loads(content)
+    except ValueError:
+        lock = None
+    if not isinstance(lock, dict):
+        return _hash(content)
+    chosen = {k: v for k, v in lock.items() if (k.partition("@")[0] == JUDGE_TASK) == judge}
+    return _hash(json.dumps(chosen, sort_keys=True, separators=(",", ":")).encode("utf-8"))
 
 
 def listed(name: str, paths: Sequence[str]) -> bool:
@@ -166,7 +205,11 @@ def listed(name: str, paths: Sequence[str]) -> bool:
 def differing(root: Path, stored: Mapping[str, str], paths: Sequence[str]) -> list[str]:
     """Files of a list that are not as `stored` has them: edited, added or gone."""
     now = hashes(root, paths)
-    then = {name: value for name, value in stored.items() if listed(name, paths)}
+    then = {
+        name: value
+        for name, value in stored.items()
+        if listed(name, paths) or (name == JUDGE_PROMPTS and _judged(paths))
+    }
     return sorted(name for name in now.keys() | then.keys() if now.get(name) != then.get(name))
 
 
@@ -199,9 +242,10 @@ def stale(root: Path) -> list[str]:
 # --------------------------------------------------------------------------------------
 
 
-def removed_after_scoring(root: Path) -> tuple[str, ...]:
+def removed_after_scoring(root: Path, *, removal_only: bool = True) -> tuple[str, ...]:
     """The openings removed since the evaluation people were scored, if nothing else that decides
-    the self-test has changed. Empty in every other case.
+    the self-test has changed. Use removal_only=False for write guards. An unrelated edit
+    must invalidate the result, but must never allow overwriting a scored fit.
 
     "Scored" means a line in `evals/panel_use.jsonl` with a policy. The state at scoring is what
     the self-test was made from, or without one, the committed report. A new round after a second
@@ -212,9 +256,13 @@ def removed_after_scoring(root: Path) -> tuple[str, ...]:
         return ()
     stored = _stored(root, SELFTEST)
     if stored is not None:
-        return _removed_since(root, stored, SELFTEST_INPUTS)
+        return _removed_since(root, stored, SELFTEST_INPUTS if removal_only else (REMOVALS,))
     scored = _scored_report(root)
-    return () if scored is None else _removed_since(root, scored["input_hashes"], CORE)
+    return (
+        ()
+        if scored is None
+        else _removed_since(root, scored["input_hashes"], CORE if removal_only else (REMOVALS,))
+    )
 
 
 @dataclass(frozen=True)
