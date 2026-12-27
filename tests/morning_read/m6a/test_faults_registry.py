@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -251,17 +252,57 @@ def test_no_change_is_planted_that_alters_the_stored_world(tmp_path: Path, how: 
 def test_check_says_nothing_about_another_module(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The author of the later changes may see nothing of the other files."""
+    """The author of the later changes may see nothing of the other files.
+
+    `registry` took its folders when it was defined, so they are replaced there too: the broken
+    files are where any look at the other modules would find them (self-test S11).
+    """
     monkeypatch.setattr("evals.faults.LATER", tmp_path)
+    monkeypatch.setattr(registry, "__defaults__", (FIRST, tmp_path))
     write(tmp_path, "SECRET(", "other.py")
+    write(tmp_path, "print('SECRET')\nraise SystemExit('LOUD')\n", "loud.py")
     good = write(tmp_path, GOOD.replace("return seen.risk", "return 1 - seen.risk"))
     code, out = check(good, capsys)
     assert code == 0 and out.startswith("loads: yes")
-    assert "other" not in out and "SECRET" not in out
+    assert "other" not in out and "SECRET" not in out and "loud" not in out and "LOUD" not in out
     taken = next(iter(FIRST.glob("[a-z]*.py")))
     text = GOOD.replace("my-change", taken.stem.replace("_", "-"))
     code, out = check(write(tmp_path, text, taken.name), capsys)
     assert code == 1 and "already taken" in out and str(FIRST) not in out
+
+
+@pytest.mark.parametrize("fast", [True, False])
+def test_the_wide_command_writes_the_table_of_a_fresh_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fast: bool
+) -> None:
+    """Self-test S2: the command and the m6b comparison make the table by one function."""
+    made: list[int | None] = []
+
+    class Table:
+        changes = ()
+
+        def row(self) -> dict[str, str]:
+            return {"made": "fresh"}
+
+    def fresh(settings: object, changes: object, *, draws: int | None = None) -> Table:
+        made.append(draws)
+        return Table()
+
+    def never(*args: object, **given: object) -> None:
+        raise AssertionError("the command loads nobody outside selftest.wide")
+
+    monkeypatch.setattr(selftest, "wide", fresh)
+    monkeypatch.setattr(selftest, "registry", lambda: ())
+    monkeypatch.setattr(pipeline, "load_world", never)
+    monkeypatch.setattr(pipeline, "load_wide", never)
+    if fast:
+        monkeypatch.setenv("MR_FAST", "1")
+    else:
+        monkeypatch.delenv("MR_FAST", raising=False)
+    out = tmp_path / "wide.json"
+    assert selftest.main(["wide", "--out", str(out)]) == 0
+    assert made == [selftest.FAST_DRAWS if fast else None]
+    assert json.loads(out.read_text("utf-8")) == {"made": "fresh"}
 
 
 def test_an_error_shows_only_the_module_and_the_package(

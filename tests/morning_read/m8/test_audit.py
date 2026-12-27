@@ -15,8 +15,10 @@ import pytest
 from evals import report as writer
 from morning_read.config import Settings
 from morning_read.web import changes, editing, evidence, limits, morning, names, visitors
+from morning_read.web.app import create_app
 from morning_read.web.demo import NEW, OLD, Demo
 from morning_read.web.report import Report
+from morning_read.web.words import day as day_in_words
 from tests.morning_read.r1 import _world as first
 from tests.morning_read.r1._page import look_up, read, says
 from tests.morning_read.r1.conftest import ROOT, Site
@@ -151,6 +153,18 @@ def test_a_judged_figure_never_leads_to_rows_scored_by_code() -> None:
     assert "/changes/mornings" not in main
 
 
+def test_each_way_of_grading_has_the_run_of_its_own_limit() -> None:
+    """107: a run kept for one label source must not serve another."""
+    world = judged_world(threshold=None)
+    assert world.report is not None
+    made = world.report.model_dump(mode="json", by_alias=True)
+    made["metrics"].append(first.row(f"{OLD}.threshold", 1.0, "risk", "human"))
+    world.report = Report.model_validate(made)
+    assert world.run_for(NEW, "full") is None, "no judged limit, so this copy cannot tell"
+    assert world.run_for(NEW, "human") is not None
+    assert world.run_for(NEW, "full") is None
+
+
 def test_the_ranges_without_one_company_or_morning_stand_beside_the_effect() -> None:
     html = app_client(judged_world()).get("/changes?source=full").text
     effect = html[html.index('class="effect"') :].split('<div class="effect"')[0]
@@ -241,6 +255,29 @@ def test_saying_the_same_maybe_again_does_not_ask_again(invented_demo: Demo) -> 
     raise AssertionError("nobody was asked")
 
 
+def test_a_question_asked_on_a_later_morning_is_not_said_to_be_past(invented_demo: Demo) -> None:
+    """113: a visitor asked on one morning who then looks at an earlier one."""
+    client = app_client(invented_demo, posts_a_minute=MANY)
+    found = 0
+    for person_id in sorted(invented_demo.people)[:30]:
+        if invented_demo.week(person_id).state.pending:
+            continue
+        for day in (2, 3, 4, 5):
+            path = f"/api/morning/{person_id}/edit"
+            page = form(client, path, {"message": MOVE, "day": str(day)}).text
+            if not any("Pune" in q for q in questions(page)):
+                continue
+            token = max(visits(page), key=lambda t: int(t.rpartition(".")[2]))
+            earlier = client.get(f"/morning/{person_id}?day={day - 1}&visit={token}").text
+            said = read(earlier).words
+            later = day_in_words(invented_demo.corpus.dates[day - 1])
+            assert f"I asked about this on {later}" not in said, (person_id, day)
+            if f"I asked about this when you looked at {later}" in said:
+                assert 'name="answer" value="yes"' in earlier
+                found += 1
+    assert found, "nobody was asked on a later morning"
+
+
 def test_the_question_that_waits_its_turn_is_said_to_wait(invented_demo: Demo) -> None:
     """A job that needs an answer of its own, on a morning with a question about a change."""
     found = 0
@@ -301,6 +338,32 @@ def test_it_is_forgotten_even_if_nobody_comes_back(monkeypatch: pytest.MonkeyPat
     assert not sessions.kept
 
 
+def test_the_timer_stops_once_nothing_is_kept() -> None:
+    """Under a test's clock the timer would otherwise sleep a real hour."""
+    clock = Clock()
+    sessions = visitors.Sessions(clock)
+    sessions.start("p0001", ())
+    alarm = sessions._alarm
+    assert alarm is not None and alarm.is_alive()
+    clock.now += visitors.HOUR
+    sessions.forget()
+    alarm.join(timeout=5)
+    assert not alarm.is_alive() and sessions._alarm is None
+
+
+def test_the_timer_ends_with_the_app(invented_demo: Demo) -> None:
+    from fastapi.testclient import TestClient
+
+    app = create_app(invented_demo, posts_a_minute=MANY)
+    with TestClient(app) as client:
+        form(client, "/api/morning/p0001/edit", {"message": "remote only"})
+        alarm = app.state.sessions._alarm
+        assert alarm is not None and alarm.is_alive()
+    alarm.join(timeout=5)
+    assert not alarm.is_alive()
+    assert not app.state.sessions.kept, "what was typed is dropped when the app stops"
+
+
 # --- 141, 142, 143, 148, 150, 151: what /limits says ---
 
 
@@ -334,6 +397,14 @@ def test_both_shares_stand_beside_the_promise(committed: Site) -> None:
             assert label in beside and f'data-figure="{share}" data-file="{file}"' in beside, path
             value = json.loads((ROOT / "reports" / file).read_text("utf-8"))
             assert says(shown[file, share], look_up(value, share)), (path, file)
+
+
+def test_the_note_on_the_third_condition_claims_no_more_than_it_knows(invented: Site) -> None:
+    """148: shipping needs the third condition among others, so alone it is met at least as often."""
+    html = invented.get("/limits").text
+    row = html[html.index('<tr id="empty">') :].split("</tr>")[0]
+    said = read("<table>" + row + "</tr></table>").words
+    assert "at least as high" in said and "would be higher" not in said
 
 
 def test_number_two_says_it_assumes_correct_grades(invented: Site) -> None:
@@ -385,14 +456,37 @@ def test_a_target_that_could_not_be_tested_never_reads_as_met(invented_demo: Dem
 # --- 164: a failure on a system without the wrapper's tools is still a failure ---
 
 
-def test_the_offline_wrapper_passes_on_the_exit_code_on_windows(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def wrapper() -> Any:
     path = ROOT / "tests" / "morning_read" / "r1" / "offline.py"
     spec = importlib.util.spec_from_file_location("offline_under_test", path)
     assert spec and spec.loader
     offline = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(offline)
+    return offline
+
+
+def test_the_offline_wrapper_on_windows_never_reaches_for_linux_tools(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A leftover `MR_OFFLINE=1` must not lead to `fcntl` or to `exec`, which Windows lacks."""
+    offline = wrapper()
+
+    def linux_only(*_: object) -> None:
+        raise AssertionError("reached a step that works on Linux alone")
+
+    monkeypatch.setattr(offline, "WINDOWS", True)
+    monkeypatch.setattr(offline, "raise_loopback", linux_only)
+    monkeypatch.setattr(offline.os, "execvp", linux_only)
+    monkeypatch.setattr(offline.shutil, "which", lambda _: None)
+    monkeypatch.setenv("MR_OFFLINE", "1")
+    monkeypatch.delenv("MR_R1_URL", raising=False)
+    assert offline.main([sys.executable, "-c", "raise SystemExit(4)"]) == 4
+
+
+def test_the_offline_wrapper_passes_on_the_exit_code_on_windows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    offline = wrapper()
 
     def ends_at_once(*_: object) -> None:
         raise SystemExit(0)

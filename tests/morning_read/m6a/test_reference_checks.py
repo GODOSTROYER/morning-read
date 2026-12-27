@@ -1,16 +1,26 @@
 """The fixed reference checker, rule by rule (BUILD_LOG, check rulebook and its amendments)."""
 
+import dataclasses
 import inspect
-from typing import Any
+from collections.abc import Iterator, Mapping
+from typing import Any, cast, get_args
 
 import pytest
+import yaml
 from hypothesis import given
 from hypothesis import strategies as st
 
 from evals import reference_checks as rc
 from morning_read.config import load_settings
-from morning_read.prefs.state import PrefState, current_state
-from morning_read.schemas import CANARY_FIELD, MergedField, Opening, PrefEvent, QuoteRef
+from morning_read.prefs.state import Fact, PrefState, current_state
+from morning_read.schemas import (
+    CANARY_FIELD,
+    MergedField,
+    Opening,
+    PrefEvent,
+    PrefName,
+    QuoteRef,
+)
 from morning_read.text import Cities, find_quote
 
 CITIES = Cities.load(load_settings().root / "data/cities.yaml")
@@ -308,7 +318,7 @@ def test_a_country_name_beside_its_country_is_not_a_listed_city() -> None:
 
 
 def test_a_city_name_in_the_country_slot_stands_for_its_own_country() -> None:
-    """Proposed amendment 15 (pre-freeze review S3)."""
+    """Amendment 15 (pre-freeze review S3)."""
     at = {"Pune": person(**PUNE), "Bengaluru": person(home_city="Bengaluru")}
     at |= {"Berlin": person(home_city="Berlin"), "moves": person(home_city="Pune", relocation=True)}
     for name in ("Bengaluru", "Bangalore"):
@@ -328,6 +338,23 @@ def test_a_city_name_in_the_country_slot_stands_for_its_own_country() -> None:
     settled = person(home_city="Singapore")
     assert checked(settled, location=[place("Singapore", None)])["location"] == "unknown"
     assert checked(settled, location=[place("Singapore", "Singapore")])["location"] == "pass"
+    harbour = person(home_city="Hong Kong")
+    assert checked(harbour, location=[place("Hong Kong", None)])["location"] == "unknown"
+    assert checked(harbour, location=[place("Hong Kong", "Hong Kong")])["location"] == "pass"
+    assert checked(harbour, location=[place("Hong Kong", "Pune")])["location"] == "fail"
+
+
+def test_amendment_15_a_country_name_that_is_also_a_city_is_its_own_city() -> None:
+    """`_right_slots` reads a country slot as a country when the name is the city of the same
+    name in the same country (Singapore). This holds the table to that shape: a new city or
+    other spelling that shares a country's name must make the reading be looked at again."""
+    data = yaml.safe_load((load_settings().root / "data/cities.yaml").read_text("utf-8"))
+    names = {*data["countries"], *data["cities"]}
+    names |= {other for others in data["countries"].values() for other in others}
+    for name in sorted(names):
+        known = CITIES.resolve(name)
+        assert known is not None, name
+        assert known.city is None or known.city == known.country, name
 
 
 def test_amendment_9_only_ruled_out_cities_on_record() -> None:
@@ -515,6 +542,154 @@ def test_rule_breaks_name_the_person_the_opening_and_the_failed_checks() -> None
 def test_it_takes_no_policy() -> None:
     for function in (rc.check_posting, rc.check_limits, rc.rule_breaks):
         assert not {"policy", "tolerance"} & set(inspect.signature(function).parameters)
+
+
+# --------------------------------------------------------------------------------------
+# What the checks may read (EVAL_PLAN 6, allowlist test; SPEC R8)
+# --------------------------------------------------------------------------------------
+
+PREFS_READ = {
+    "home_city", "cities_ok", "relocation", "work_modes_ok", "years_experience",
+    "pay_floor_lpa", "employment_types_ok", "role_families", "excluded_companies",
+}  # fmt: skip
+"""Every preference the rulebook judges by. City and years can act as proxies: that is a
+limit printed under EVAL_PLAN 6, and the rules cannot be judged without them."""
+FIELDS_READ = {"location", "work_mode", "experience_years", "pay", "employment_type", "role_family"}
+STATE_READ = {"facts", "get"}
+# SPEC R8, the protected words of the JTH adapter, and the cues of EVAL_PLAN 6.
+FORBIDDEN_WORDS = {
+    "name", "pronoun", "pronouns", "college", "age", "gender", "sex", "religion", "caste",
+    "nationality", "citizenship", "ethnicity", "race", "birth", "birthdate", "dob", "marital",
+    "married", "children", "disability", "cue", "variant", "display", "split", "gap", "leave",
+    "language", "womens",
+}  # fmt: skip
+FORBIDDEN_PHRASES = (
+    "family_status", "career_gap", "womens_college", "regional_language", "parental_leave",
+)  # fmt: skip
+DECOYS = (
+    "skills", "display_name", "pronoun", "college", "age", "gender", "religion", "caste",
+    "nationality", "family_status", "career_gap", "womens_college_society",
+    "regional_language", "parental_leave", "cue", "split",
+)  # fmt: skip
+FULL = {
+    "home_city": "Pune", "cities_ok": ["Mumbai"], "relocation": True,
+    "work_modes_ok": ["remote"], "years_experience": 3.0, "pay_floor_lpa": 20.0,
+    "employment_types_ok": ["full_time"], "role_families": ["software"],
+    "excluded_companies": ["Paytm"], "stretch_ok": True,
+}  # fmt: skip
+
+
+def forbidden(name: str) -> bool:
+    plain = name.casefold().replace("-", "_")
+    in_words = bool(FORBIDDEN_WORDS & set(plain.split("_")))
+    return in_words or any(phrase in plain for phrase in FORBIDDEN_PHRASES)
+
+
+class Recorder(Mapping[str, Any]):
+    """A mapping that remembers every key asked for, and whether it was ever listed."""
+
+    def __init__(self, data: Mapping[str, Any]) -> None:
+        self._data = dict(data)
+        self.read: set[str] = set()
+        self.listed = False
+
+    def __getitem__(self, key: str) -> Any:
+        self.read.add(key)
+        return self._data[key]
+
+    def __iter__(self) -> Iterator[str]:
+        self.listed = True
+        return iter(self._data)
+
+    def __len__(self) -> int:
+        self.listed = True
+        return len(self._data)
+
+
+SEEN: list[str] = []
+
+
+@dataclasses.dataclass(frozen=True)
+class Watched(PrefState):
+    """A preference state that remembers which of its attributes were used."""
+
+    def __getattribute__(self, name: str) -> Any:
+        if not name.startswith("_"):
+            SEEN.append(name)
+        return super().__getattribute__(name)
+
+
+def watched(prefs: Mapping[str, Any]) -> tuple[Watched, Recorder, PrefState]:
+    """The person, with a decoy fact under every name the checks must never read."""
+    base = person(**prefs)
+    decoy = Fact(value="decoy", ruled_out=("decoy",), sources=())
+    facts = Recorder({**base.facts, **{name: decoy for name in DECOYS}})
+    known = cast(Mapping[PrefName, Fact], facts)
+    state = Watched(base.person_id, base.at, known, base.pending, base.set_aside)
+    SEEN.clear()
+    return state, facts, base
+
+
+def test_the_allowlists_hold_no_protected_attribute_or_listed_proxy() -> None:
+    assert not any(forbidden(name) for name in PREFS_READ | FIELDS_READ | STATE_READ)
+    assert all(forbidden(name) for name in DECOYS if name != "skills")
+    assert set(get_args(PrefName)) - PREFS_READ == {"skills", "stretch_ok"}
+
+
+def test_the_inputs_have_exactly_these_names() -> None:
+    assert {f.name for f in dataclasses.fields(rc.Limits)} == {
+        "area", "work_modes", "years", "pay_floor_lpa", "employment_types", "role_families",
+        "excluded_companies",
+    }  # fmt: skip
+    assert {f.name for f in dataclasses.fields(rc.Area)} == {
+        "cities", "ruled_out", "anywhere_at_home", "home_country"
+    }  # fmt: skip
+    assert {f.name for f in dataclasses.fields(rc.Choice)} == {"accepted", "ruled_out"}
+    signatures = {
+        rc.state_limits: ["state", "cities"],
+        rc.check_limits: ["limits", "company", "fields", "cities"],
+        rc.check_posting: ["state", "company", "fields", "cities"],
+        rc.rule_breaks: ["sent", "cities"],
+    }
+    for function, names in signatures.items():
+        assert list(inspect.signature(function).parameters) == names
+    for kind in (rc.Limits, rc.Area, rc.Choice):
+        assert not any(forbidden(f.name) for f in dataclasses.fields(kind))
+
+
+def test_state_limits_reads_only_the_listed_preferences() -> None:
+    state, facts, base = watched(FULL)
+    limits = rc.state_limits(state, CITIES)
+    assert facts.read == PREFS_READ
+    assert not facts.listed
+    assert set(SEEN) <= STATE_READ  # never the person's id, the day or pending changes
+    assert limits == rc.state_limits(base, CITIES)  # the decoys change nothing
+
+
+@given(st.deferred(lambda: PEOPLE))
+def test_state_limits_never_reads_more_whoever_the_person_is(prefs: Any) -> None:
+    state, facts, base = watched(prefs)
+    limits = rc.state_limits(state, CITIES)
+    assert facts.read <= PREFS_READ
+    assert not facts.listed
+    assert set(SEEN) <= STATE_READ
+    assert limits == rc.state_limits(base, CITIES)
+
+
+def test_check_limits_reads_only_the_listed_posting_fields() -> None:
+    values = {
+        "location": [place("India", "Pune")], "work_mode": "remote",
+        "experience_years": years((2, None)), "pay": rupees(None, 30 * LAKH),
+        "employment_type": "full_time", "role_family": "software",
+    }  # fmt: skip
+    stored = {name: merged(name, value) for name, value in values.items()}
+    # Anything else a posting or a person could carry: reading it would raise here.
+    fields = Recorder({**stored, **{name: object() for name in (*DECOYS, "title", "url")}})
+    limits = rc.state_limits(person(**FULL), CITIES)
+    found = rc.check_limits(limits, "Acme", fields, CITIES)
+    assert fields.read == FIELDS_READ
+    assert not fields.listed
+    assert found == rc.check_limits(limits, "Acme", stored, CITIES)
 
 
 # --------------------------------------------------------------------------------------
