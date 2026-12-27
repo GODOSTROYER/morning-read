@@ -13,12 +13,10 @@ from pathlib import Path
 import httpx
 import pytest
 
-from morning_read import build_db
-from morning_read.config import Settings
+from ._page import assert_ranked
+from .conftest import ROOT, build_demo_database, free_port, wait_for
 
-from .conftest import ROOT, free_port, wait_for
-
-PAGES = ("/", "/morning/p0001", "/changes", "/limits", "/healthz")
+PAGES = ("/", "/morning/p0001", "/changes", "/changes/mornings", "/limits", "/healthz")
 DOCKERFILE = (ROOT / "Dockerfile").read_text("utf-8")
 
 
@@ -31,7 +29,9 @@ def given(stage: str) -> list[str]:
 
 def assert_all_pages(url: str) -> None:
     for path in PAGES:
-        assert httpx.get(url + path, trust_env=False, timeout=30).status_code == 200, path
+        response = httpx.get(url + path, trust_env=False, timeout=30)
+        assert response.status_code == 200, path
+        assert_ranked(path, response.text)
 
 
 def stop_all(process: subprocess.Popen[str]) -> None:
@@ -73,7 +73,7 @@ def test_the_files_of_the_image_are_enough_and_hold_no_answers(tmp_path: Path) -
         source, target = ROOT / name, tmp_path / name
         target.parent.mkdir(parents=True, exist_ok=True)
         if name == built:
-            build_db.build(Settings(ROOT), target)
+            build_demo_database(target)
         elif source.is_dir():
             shutil.copytree(source, target, ignore=shutil.ignore_patterns("private", "__pycache__"))
         else:

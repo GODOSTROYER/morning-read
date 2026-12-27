@@ -2,7 +2,9 @@
 {% macro number(shown, href) %}<a class="num" data-figure="{{ shown.pointer }}"{% if shown.file != "report.json" %} data-file="{{ shown.file }}"{% endif %} href="{{ href }}">{{ shown.text }}</a>{% endmacro %}
 
 {% macro value(figure) %}
-{% if figure.value %}{{ number(figure.value, figure.href) }}
+{% if figure.row.n == 0 and figure.row.status == "not_run" and figure.row.id.partition(":")[0].endswith("bad_share_sent") %}No jobs sent
+{% elif figure.row.n == 0 and figure.value and figure.row.id.startswith("label_coverage:") %}No changed jobs
+{% elif figure.value %}{{ number(figure.value, figure.href) }}
 {% if figure.low %}<span class="range">[{{ number(figure.low, figure.href) }} to {{ number(figure.high, figure.href) }}]</span>{% endif %}
 {% else %}<span class="none">{{ figure.missing }}</span>{% endif %}
 {% endmacro %}
@@ -102,8 +104,8 @@
       </dl>
       {% else %}
       <p class="none">{{ not_yet }}</p>
-      <p class="quiet">{{ item.reason }}</p>
       {% endif %}
+      {% if item.reason %}<p class="quiet">{{ item.reason }}</p>{% endif %}
       {% if item.conflict %}<p class="check" data-fact>{{ item.conflict }}</p>{% endif %}
       <p class="quiet" data-fact>{{ item.target }}</p>
       {% if item.number == 2 %}<p class="quiet"><a href="/limits#measured">What the check does not control</a></p>{% endif %}

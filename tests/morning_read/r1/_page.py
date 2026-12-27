@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from typing import Any
 
+from morning_read.web.demo import NO_MODEL
+
 VOID = {"meta", "link", "input", "br", "img", "line", "circle", "hr"}
 
 
@@ -76,6 +78,13 @@ def read(html: str) -> Page:
     page.close()
     assert not page._open, f"never closed: {[tag for tag, _ in page._open]}"
     return page
+
+
+def assert_ranked(path: str, html: str) -> None:
+    """Without the label build, all routes still return 200 but the morning table is absent."""
+    assert NO_MODEL not in html, path
+    if path == "/changes/mornings":
+        assert re.search(r'<tbody>\s*<tr><th scope="row"><a href="/morning/', html)
 
 
 def look_up(report: Any, pointer: str) -> Any:

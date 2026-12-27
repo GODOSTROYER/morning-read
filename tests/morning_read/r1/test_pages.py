@@ -6,6 +6,7 @@ import os
 import re
 import socket
 from pathlib import Path
+from typing import Any
 from urllib.parse import quote
 
 import httpx
@@ -19,20 +20,32 @@ from morning_read.web.names import metric_title
 from morning_read.web.report import BY_CODE, load_report, show
 
 from . import _world
-from ._page import look_up, read, says, strings
+from ._page import assert_ranked, look_up, read, says, strings
 from .conftest import ROOT, Site, serve
 
 PAGES = ("/", "/morning/p0001", "/changes", "/changes/mornings", "/limits", "/limits/figures")
 ALWAYS = "Synthetic people."
+BY_MODEL = "Judged by a model, not by a person"
 
 
-def test_all_pages_answer_and_always_say_what_they_are(site: Site) -> None:
+def primary_comparisons(site: Site) -> dict[str, int]:
+    return {
+        row["label_source"]: i
+        for i, row in enumerate((site.report or {}).get("comparisons", []))
+        if (row["new"], row["old"]) == (NEW, OLD)
+    }
+
+
+def test_all_pages_answer_and_always_say_what_they_are(result_site: Site) -> None:
+    site = result_site
+    scorer = "Judged by a model" if "full" in primary_comparisons(site) else "Fit scored by code"
     for path in PAGES:
         answer = site.get(path)
         assert answer.status_code == 200, path
+        assert_ranked(path, answer.text)
         page = read(answer.text)
         assert ALWAYS in page.words and "human labels 0 of 240 planned" in page.words
-        assert "Fit scored by code" in page.words
+        assert f"{scorer}; human labels 0 of 240 planned" in page.words
         assert "MRCANARY" not in answer.text
     assert site.get("/healthz").json()["status"] == "ok"
 
@@ -57,7 +70,8 @@ def test_outbound_network_is_blocked() -> None:
     assert "lo" in names and not Path("/proc/net/route").read_text().splitlines()[1:]
 
 
-def test_every_number_is_the_reports_number(site: Site) -> None:
+def test_every_number_is_the_reports_number(result_site: Site) -> None:
+    site = result_site
     seen = 0
     for path in PAGES:
         page = read(site.get(path).text)
@@ -95,26 +109,75 @@ def test_shown_numbers() -> None:
     assert show(12000, "jobs") == "12,000"
 
 
-def test_results_say_who_scored_them_and_two_numbers_are_not_run(site: Site) -> None:
+def assert_comparison(html: str, index: int, row: dict[str, Any]) -> None:
+    source = BY_MODEL if row["label_source"] == "full" else BY_CODE
+    label = f'<p class="source">{source}</p>'
+    result = html[html.index('class="outcome"') : html.index('id="effects"')]
+    assert f'<span class="verdict">{row["result"]}</span>' in result
+    assert label in result
+    effects = html.split('<div class="effect">')[1:]
+    assert len(effects) == 2
+    for block, name in zip(effects, ("d_bad", "d_good"), strict=True):
+        effect = block.split("</div>")[0]
+        assert label in effect
+        assert f'data-figure="/comparisons/{index}/fixed/{name}/value"' in effect
+    people = html.split('<li class="person">')[1:]
+    assert len(people) == len(row["people"])
+    for person in people:
+        assert label in person.split("</ul>")[1].split("</li>")[0]
+    rows = html[html.index('id="others"') :].split("</table>")[0].split("<tr>")[2:]
+    assert rows and all(f'<td data-label="How it was scored">{source}</td>' in r for r in rows)
+
+
+def test_results_say_who_scored_them_and_two_numbers_are_not_run(result_site: Site) -> None:
+    """Numbers three and four wait in R1. Once judged, each follows its own publication rule."""
+    site = result_site
+    comparisons = primary_comparisons(site)
+    selected = "full" if "full" in comparisons else "code"
+    metrics = {
+        row["id"]: (i, row)
+        for i, row in enumerate((site.report or {}).get("metrics", []))
+        if row["label_source"] == "full"
+    }
     first, changes = site.get("/").text, site.get("/changes").text
     for text in (first, changes):
-        for number in (3, 4):
+        for number, name in ((3, "bad_morning_rate"), (4, f"d_bad:{NEW}")):
             item = text[text.index(f'id="number-{number}"') :].split("</li>")[0]
-            assert ">not yet run<" in item
-            assert "report.json" not in read(f"<li {item}</li>").files
+            page = read(f"<li {item}</li>")
+            i, metric = metrics.get(name, (-1, {}))
+            withheld = metric.get("status") == "withheld"
+            if withheld or (
+                number == 3 and metric.get("value") is not None and metric.get("reason")
+            ):
+                assert " ".join(metric["reason"].split()) in page.words
+            if number == 3 and metric.get("value") is not None:
+                assert BY_MODEL in page.words and ">not yet run<" not in item
+                assert f'data-figure="/metrics/{i}/value"' in item
+            elif number == 4 and ("full" in comparisons or withheld):
+                assert (BY_MODEL if selected == "full" else BY_CODE) in page.words
+                assert ">not yet run<" not in item
+                for effect in ("d_bad", "d_good"):
+                    at = f"/comparisons/{comparisons[selected]}/fixed/{effect}/value"
+                    assert f'data-figure="{at}"' in item
+            else:
+                if withheld:
+                    assert ">withheld<" in item and BY_MODEL in page.words
+                else:
+                    assert ">not yet run<" in item
+                assert "report.json" not in page.files
         for number in (1, 2):
             item = text[text.index(f'id="number-{number}"') :].split("\n    </li>")[0]
             assert BY_CODE.lower() in item.lower()
     if site.report is None or not site.report["comparisons"]:  # nothing scored yet
         assert "No result yet" in changes and "never filled in by hand" in changes
         return
-    blocks = re.split(r'<div class="effect">', changes)[1:]
-    assert len(blocks) == 2 and all(BY_CODE in block for block in blocks)
-    result = changes[changes.index('class="outcome"') : changes.index('id="effects"')]
-    people = changes.split('<li class="person">')[1:]
-    assert all(BY_CODE in block for block in [result, *people])
-    rows = changes[changes.index('id="others"') :].split("</table>")[0].split("<tr>")[2:]
-    assert rows and all(BY_CODE in row for row in rows)
+    index = comparisons[selected]
+    assert_comparison(changes, index, site.report["comparisons"][index])
+    if "full" in comparisons and "code" in comparisons:
+        index = comparisons["code"]
+        assert_comparison(
+            site.get("/changes?source=code").text, index, site.report["comparisons"][index]
+        )
 
 
 def test_the_promise_is_the_specs_and_how_often_one_draw_breaks_it_stands_beside(

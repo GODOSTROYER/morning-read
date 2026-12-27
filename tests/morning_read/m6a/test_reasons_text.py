@@ -103,6 +103,9 @@ def test_a_dropped_quote_is_said_to_be_missing() -> None:
 @pytest.mark.parametrize(
     ("name", "values", "expected"),
     [
+        ("experience", {"experience_years": years(1)}, "It asks for at least 1 year."),
+        ("experience", {"experience_years": years(None, 1)}, "It asks for at most 1 year."),
+        ("experience", {"experience_years": years(1, 1)}, "It asks for 1 year."),
         ("experience", {"experience_years": years(9, 12)}, "It asks for 9 to 12 years."),
         ("location", {"location": place("Kochi") + place(None, "India")}, "It is in Kochi or India."),
         ("work_mode", {"work_mode": "onsite"}, "It is on site."),

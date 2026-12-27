@@ -15,7 +15,7 @@ COPY policies ./policies
 COPY prompts ./prompts
 COPY reports ./reports
 RUN uv sync --frozen --no-dev
-RUN .venv/bin/mr build-db && .venv/bin/python -m evals.build_labels
+RUN .venv/bin/mr build-db && .venv/bin/python -m evals.build_labels && .venv/bin/python -m evals.build_judge_labels
 
 # What is served. The test code and the sealed descriptions of the people stay behind.
 FROM python:3.12-slim

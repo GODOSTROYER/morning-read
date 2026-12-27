@@ -6,6 +6,7 @@ THE NUMBERS IN THE REPORT ARE MADE UP. They are not results of anything.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from copy import deepcopy
 from functools import cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -71,7 +72,7 @@ def info(ids: Mapping[str, Any]) -> dict[str, PersonInfo]:
     }
 
 
-def demo(*, with_model: bool = True, with_report: bool = True) -> Demo:
+def demo(*, with_model: bool = True, with_report: bool = True, with_messages: bool = True) -> Demo:
     corpus = made.build_corpus(made.random_rows(3, 160, companies=20))
     stored = people()
     draw = np.random.default_rng(4)
@@ -83,7 +84,7 @@ def demo(*, with_model: bool = True, with_report: bool = True) -> Demo:
     world = Demo(
         corpus, stored, info(stored), made.CAPTURE, "invented", made.POLICIES,
         made.model() if with_model else None, None, labels if with_model else {},
-        reader=READER, messages=recorded(),
+        reader=READER, messages=recorded() if with_messages else {},
     )  # fmt: skip
     if with_report:
         world.report = Report.model_validate(report(world))
@@ -190,6 +191,47 @@ def report(world: Demo, **changes: Any) -> dict[str, Any]:
             "scored": {"input_hashes": {}, "thresholds": {}},
         },
     } | changes  # fmt: skip
+
+
+def judged_report(world: Demo, state: str) -> dict[str, Any]:
+    """Invent the three publication states of EVAL_PLAN 2.3. Code comes first in the file."""
+    assert state in ("full", "judge_error", "withheld")
+    data = report(world)
+    rate, bad = (r for r in data["metrics"] if r["label_source"] == "full")
+    if state != "withheld":
+        reason = "Dominated by judge error." if state == "judge_error" else "Invented rate."
+        rate.update(
+            value=0.15,
+            low=0.08,
+            high=0.19,
+            n=24,
+            interval_method="bootstrap_person",
+            status="ok",
+            reason=reason,
+        )
+    if state != "full":
+        why = f"Invented: model effects withheld ({state.replace('_', ' ')})."
+        bad.update(status="withheld", reason=why)
+        if state == "withheld":
+            rate.update(status="withheld", reason=why)
+        return data
+
+    # Distinct verdict, effects and people make a silent fallback to code visible.
+    full = deepcopy(data["comparisons"][0])
+    full.update(label_source="full", result="BLOCK", rule_fired="B2", result_reason=None)
+    full["versions"] = [
+        {"cannot_tell": way, "unlabelled": None, "result": "BLOCK"} for way in ("good", "bad")
+    ]
+    full["people"] = full["people"][:4]
+    full["fixed"]["d_bad"] = effect("d_bad", 0.58, 0.35, 0.86)
+    full["fixed"]["d_good"] = effect("d_good", 0.07, -0.12, 0.16)
+    for group in ("fixed", "recalibrated"):
+        for metric in full[group].values():
+            metric["label_source"] = "full"
+    bad.update(full["fixed"]["d_bad"], id="d_bad:stretch-1y")
+    data["metrics"].append(full["fixed"]["d_good"] | {"id": "d_good:stretch-1y"})
+    data["comparisons"].append(full)
+    return data
 
 
 def years_of(world: Demo, person_id: str) -> float | None:

@@ -323,12 +323,12 @@ def _value_words(name: CheckName, value: Any) -> str:
 def _years(low: float | None, high: float | None, condition: str | None) -> str:
     if low is None and high is None:
         words = "no set number of years"
-    elif high is None:
-        words = f"at least {low:g} years"
-    elif low is None:
-        words = f"at most {high:g} years"
+    elif low is not None and high is not None and low != high:
+        words = f"{low:g} to {high:g} years"
     else:
-        words = f"{low:g} years" if low == high else f"{low:g} to {high:g} years"
+        value = low if low is not None else high
+        prefix = "at least " if high is None else "at most " if low is None else ""
+        words = f"{prefix}{value:g} year{'' if value == 1 else 's'}"
     return f"{words} ({condition})" if condition else words
 
 

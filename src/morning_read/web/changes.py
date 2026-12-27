@@ -99,7 +99,9 @@ class ChangeView:
     source: str
     margin_bad: Number | None
     margin_good: Number | None
-    coverage: Number
+    margin_bad_href: str
+    margin_good_href: str
+    coverage: Number | None
     effects: tuple[Interval, ...]
     recalibrated: tuple[tuple[str, Figure], ...]
     risk: tuple[tuple[str, Figure], ...]
@@ -115,6 +117,25 @@ JUDGED_FIRST: Final[tuple[LabelSource, ...]] = ("full", "code")
 def judged(report: Report | None) -> bool:
     """Whether the model judge's result on the rule change is in the report."""
     return find_comparison(report, NEW, "full") is not None
+
+
+def _comparison_href(report: Report | None, row: Comparison, metric: str, href: str) -> str:
+    """When nobody changed jobs, link to the writer's metric instead of an empty list."""
+    if row.people:
+        return href
+    found = find_metric(report, metric, row.label_source)
+    return line_of(found[0].rpartition("/")[2]) if found else "/limits/figures"
+
+
+def _fixed_effects(
+    report: Report | None, at: str, row: Comparison, href: str
+) -> tuple[tuple[str, Figure], ...]:
+    effects = []
+    for name, title in (("d_bad", "Bad jobs sent"), ("d_good", "Good jobs sent")):
+        metric = getattr(row.fixed, name)
+        target = _comparison_href(report, row, metric.id, href)
+        effects.append((title, figure(f"{at}/fixed/{name}", metric, target, signed=True)))
+    return tuple(effects)
 
 
 def result(
@@ -133,7 +154,9 @@ def result(
     at, row = found
 
     def fig(name: str, group: str = "fixed", href: str = ROWS, signed: bool = True) -> Figure:
-        return figure(f"{at}/{group}/{name}", getattr(getattr(row, group), name), href, signed=signed)  # fmt: skip
+        metric = getattr(getattr(row, group), name)
+        target = _comparison_href(demo.report, row, metric.id, href)
+        return figure(f"{at}/{group}/{name}", metric, target, signed=signed)
 
     def table(rule: str) -> str:
         """The rows of the mornings are counted as scored by code."""
@@ -184,7 +207,9 @@ def result(
         source=SOURCES[row.label_source],
         margin_bad=None if bad is None else share(f"{at}/margin_share_of_base/bad", bad),
         margin_good=None if good is None else share(f"{at}/margin_share_of_base/good", good),
-        coverage=share(f"{at}/label_coverage", row.label_coverage),
+        margin_bad_href=_comparison_href(demo.report, row, f"{OLD}.bad_sends_per_week", table(OLD)),
+        margin_good_href=_comparison_href(demo.report, row, f"{OLD}.good_sends_per_week", table(OLD)),
+        coverage=share(f"{at}/label_coverage", row.label_coverage) if row.people else None,
         effects=(
             _interval(fig("d_bad"), "Bad jobs sent", "left", words.MARGIN_BAD, without("d_bad")),
             _interval(fig("d_good"), "Good jobs sent", "right", words.MARGIN_GOOD, without("d_good")),
@@ -219,11 +244,7 @@ def secondary(demo: Demo) -> tuple[Listed, ...]:
         effects: tuple[tuple[str, Figure], ...] = ()
         if found:
             at, row = found
-            effects = tuple(
-                (title, figure(f"{at}/fixed/{name}", getattr(row.fixed, name),
-                               f"/changes/{policy}{ROWS}", signed=True))
-                for name, title in (("d_bad", "Bad jobs sent"), ("d_good", "Good jobs sent"))
-            )  # fmt: skip
+            effects = _fixed_effects(demo.report, at, row, f"/changes/{policy}{ROWS}")
         rows.append(
             Listed(
                 policy, words.RULES[policy], words.RULE_MEANS[policy],
@@ -427,8 +448,14 @@ def conflict(report: Report | None) -> str | None:
     if low is not None and low > words.STATED_LIMIT:
         return words.NOT_SUPPORTED
     judged = find_metric(report, "bad_morning_rate", "full")
-    low = judged[1].low if judged else None
-    if low is not None and low > words.STATED_LIMIT:
+    if judged is None:
+        return None
+    rate = judged[1]
+    # The writer supplies the risk wording with its scope and coverage. Number 3
+    # prints it directly, and /limits lists misses. Only a bare interval needs a note.
+    if words.SCOPE in (rate.reason or "") or find_metric(report, "coverage", "full"):
+        return None
+    if rate.low is not None and rate.low > words.STATED_LIMIT:
         return words.JUDGE_NOT_SUPPORTED
     return None
 
@@ -440,22 +467,32 @@ def four_numbers(report: Report | None) -> tuple[Measured, ...]:
         for name in ("false_block", "false_ship_bad", "false_ship_good")
         if (found := own_line(report, name, "simulation"))
     )
-    judged = find_comparison(report, NEW, "full")
+    comparison = find_comparison(report, NEW, "full")
+    full = find_metric(report, f"d_bad:{NEW}", "full")
+    withheld = comparison is None and full is not None and full[1].status == "withheld"
+    if withheld:
+        comparison = find_comparison(report, NEW, "code")
     effects: tuple[tuple[str, Figure], ...] = ()
-    if judged is not None:
-        at, row = judged
-        effects = tuple(
-            (title, figure(f"{at}/fixed/{name}", getattr(row.fixed, name), f"/changes?source=full{ROWS}", signed=True))
-            for name, title in (("d_bad", "Bad jobs sent"), ("d_good", "Good jobs sent"))
-        )  # fmt: skip
+    if comparison is not None:
+        at, row = comparison
+        effects = _fixed_effects(report, at, row, f"/changes?source={row.label_source}{ROWS}")
     risk = own_line(report, "bad_morning_rate", "full")
+    corrected = own_line(report, "bad_morning_rate.if_judge_errs", "full")
+    observed = tuple(
+        (title, found)
+        for title, found in (
+            ("Mornings with a bad job", risk),
+            ("Allowing for the judge's mistakes", corrected),
+        )
+        if found and (found.value or (found is risk and found.row.status == "withheld"))
+    )
     planted = selftest(report)
     third: dict[LabelSource, tuple[tuple[str, Figure], ...]] = {
-        "full": (("Mornings with a bad job", risk),) if risk and risk.value else (),
+        "full": observed,
         **_graded(report, (("bad_morning_rate", "Mornings with a bad job"),)),
     }
     fourth: dict[LabelSource, tuple[tuple[str, Figure], ...]] = {
-        "full": effects,
+        "code" if withheld else "full": effects,
         **_graded(
             report, ((f"d_bad:{NEW}", "Bad jobs sent"), (f"d_good:{NEW}", "Good jobs sent")),
             signed=True,
@@ -480,12 +517,13 @@ def four_numbers(report: Report | None) -> tuple[Measured, ...]:
         ),
         Measured(
             3, "How many mornings contain a bad job?", _sources(third), risk_rows, None,
-            _why_not(report, "bad_morning_rate"), words.STATED_RISK, conflict(report),
+            None if risk_rows else _why_not(report, "bad_morning_rate"), words.STATED_RISK, conflict(report),
         ),
         Measured(
-            4, "Does the looser rule help or hurt, when fit is judged and not scored by code?",
+            4, "Does the looser rule help or hurt?",
             _sources(fourth), effect_rows, None,
-            None if effect_rows else _why_not(report, f"d_bad:{NEW}"), "No target: which way it goes is not known in advance.",
+            _why_not(report, f"d_bad:{NEW}") if withheld or not effect_rows else None,
+            "No target: which way it goes is not known in advance.",
         ),
     )  # fmt: skip
 

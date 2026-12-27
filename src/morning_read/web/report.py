@@ -14,7 +14,7 @@ from typing import Any, Final
 
 from pydantic import BaseModel, ConfigDict
 
-from morning_read.schemas import Comparison, LabelSource, MetricRow, SelfTest
+from morning_read.schemas import Comparison, LabelSource, MetricRow, Scored, SelfTest
 
 BY_CODE: Final = "Scored by code, not by a person or a model judge"
 SOURCES: Final[Mapping[str, str]] = {
@@ -55,6 +55,7 @@ class Report(BaseModel):
 
     metrics: list[MetricRow] = []
     comparisons: list[Comparison] = []
+    scored: Scored | None = None
     selftest: SelfTest | None = None
     opening_example: OpeningExample | None = None
 

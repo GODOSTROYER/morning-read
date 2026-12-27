@@ -99,6 +99,7 @@ PORT ?= 8000
 demo:
 	$(RUN) mr build-db
 	$(RUN) python -m evals.build_labels
+	$(RUN) python -m evals.build_judge_labels
 	$(RUN) python -m morning_read.web --port $(PORT)
 
 # Everything, for a fresh clone after `make setup`: no key, no network, one line a step at the end.

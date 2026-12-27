@@ -63,7 +63,7 @@
   {% endfor %}
   </div>
   <p class="quiet">The dashed mark is the allowed margin: <span data-fact>{{ "%.2f" | format(words.MARGIN_BAD) }} more bad jobs or {{ "%.2f" | format(-words.MARGIN_GOOD) }} fewer good jobs per person each week.</span>
-  {% if view.margin_bad and view.margin_good %}That is {{ m.number(view.margin_bad, "/changes/mornings?rule=" ~ old if view.label_source == "code" else "#gains-and-losses") }} of the bad jobs and {{ m.number(view.margin_good, "/changes/mornings?rule=" ~ old if view.label_source == "code" else "#gains-and-losses") }} of the good jobs that today's rule sends.{% endif %}</p>
+  {% if view.margin_bad and view.margin_good %}That is {{ m.number(view.margin_bad, view.margin_bad_href) }} of the bad jobs and {{ m.number(view.margin_good, view.margin_good_href) }} of the good jobs that today's rule sends.{% endif %}</p>
 </section>
 
 {% if view.risk %}
@@ -72,7 +72,8 @@
   <p data-fact>{{ words.STATED_RISK }} {{ words.SCOPE }}</p>
   <dl class="figures">
   {% for title, figure in view.risk %}
-    <div><dt>{{ title }}</dt><dd>{{ m.value(figure) }}</dd></div>
+    <div><dt>{{ title }}</dt><dd>{{ m.value(figure) }}</dd>
+    {% if figure.row.id == "bad_morning_rate" and figure.row.reason %}<dd>{{ figure.row.reason }}</dd>{% endif %}</div>
   {% endfor %}
   </dl>
   <p class="source">{{ view.source }}</p>
@@ -109,7 +110,7 @@
     {% for title, figure in view.others %}
     <tr><th scope="row" data-fact>{{ title }}</th><td data-label="Result">{{ m.value(figure) }}</td><td data-label="How it was scored">{{ figure.source }}</td></tr>
     {% endfor %}
-    <tr><th scope="row">Changed jobs that carry a score</th><td data-label="Result">{{ m.number(view.coverage, "#gains-and-losses") }}</td><td data-label="How it was scored">{{ view.source }}</td></tr>
+    <tr><th scope="row">Changed jobs that carry a score</th><td data-label="Result">{% if view.coverage %}{{ m.number(view.coverage, "#gains-and-losses") }}{% else %}No changed jobs{% endif %}</td><td data-label="How it was scored">{{ view.source }}</td></tr>
     </tbody>
   </table>
   {% if not primary %}<p class="quiet">Three rules were tested side by side, and each p-value is corrected for that. A low one means that chance alone would rarely give such a result.</p>{% endif %}

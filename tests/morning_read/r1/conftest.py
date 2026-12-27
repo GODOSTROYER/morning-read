@@ -1,4 +1,4 @@
-"""Three ways to look at the same pages.
+"""The release pages, including invented reports for all three judge-quality outcomes.
 
 `invented` is an invented corpus, invented people and an invented report, served from this process.
 `committed` is what a visitor gets: the database from committed files, served by the same command
@@ -25,11 +25,13 @@ import httpx
 import pytest
 import uvicorn
 
+from evals import build_judge_labels, build_labels
 from morning_read import build_db
 from morning_read.config import Settings
 from morning_read.web import evidence
 from morning_read.web.app import create_app
 from morning_read.web.demo import Demo
+from morning_read.web.report import Report
 
 from . import _world
 
@@ -100,6 +102,14 @@ def invented(invented_demo: Demo) -> Iterator[Site]:
         yield Site("invented", url, _world.report(invented_demo), _world.EVIDENCE)
 
 
+def build_demo_database(database: Path) -> None:
+    """Run the steps of `make demo` and the image build on the same temporary database."""
+    settings = Settings(ROOT)
+    build_db.build(settings, database)
+    build_labels.build(settings, database)
+    build_judge_labels.build(settings, database)
+
+
 @pytest.fixture(scope="session")
 def committed(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Site]:
     report = json.loads(REPORT.read_text("utf-8")) if REPORT.is_file() else None
@@ -108,7 +118,7 @@ def committed(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Site]:
         yield Site("committed", given.rstrip("/"), report, others)
         return
     database = tmp_path_factory.mktemp("web") / "morning.sqlite"
-    build_db.build(Settings(ROOT), database)
+    build_demo_database(database)
     port = free_port()
     command = [sys.executable, "-m", "morning_read.web", "--port", str(port)]
     process = subprocess.Popen(
@@ -128,6 +138,22 @@ def committed(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Site]:
 def site(request: pytest.FixtureRequest) -> Site:
     found: Site = request.getfixturevalue(request.param)
     return found
+
+
+@pytest.fixture(
+    scope="session", params=["invented", "committed", "full", "judge_error", "withheld"]
+)
+def result_site(request: pytest.FixtureRequest) -> Iterator[Site]:
+    """The release sites, plus each invented model outcome whether or not one is committed."""
+    if request.param in ("invented", "committed"):
+        yield request.getfixturevalue(request.param)
+        return
+    demo = _world.demo(with_report=False, with_messages=False)
+    data = _world.judged_report(demo, request.param)
+    demo.report = Report.model_validate(data)
+    demo.evidence = _world.EVIDENCE
+    with serve(demo) as url:
+        yield Site(request.param, url, data, demo.evidence)
 
 
 @pytest.fixture(scope="session")

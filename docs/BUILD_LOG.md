@@ -1928,6 +1928,39 @@ finding 171). What git shows:
   Leave the full demonstration pending. The warning comes from Starlette's test
   client using httpx. It did not fail an assertion.
 
+### Release tests with judge answers
+
+- A review found that R1 required code-only text even for a judged report.
+  The invented reports first gave `3 failed, 9 passed`. Retain all the checks
+  for a pending report and run them alongside all three judge outcomes. Check
+  the source, verdict and pointers of the primary comparison. Local test
+  servers now load the same labels as the image. An empty database before
+  the fix had returned 200 and a no-model message instead of job rows.
+- Seven display checks failed before the fix. A judge error or insufficient
+  coverage does not support a risk claim. Show the corrected interval and the
+  count of skipped draws when available. Keep the code comparison visible
+  when the judge's verdict is withheld. No change to scoring.
+- Four more tests failed. Controls used missing code labels to count unjudged
+  jobs, giving zero even with no model answers. Store judge rows in the demo
+  database and count that coverage separately. The demo also recalibrated a
+  stored null limit after a removal. Read the retained limits, including null,
+  from the report. A null limit sends nothing.
+- The follow-up review reproduced five failures on empty comparisons. Point
+  the evidence links to populated rows, explain a run with no sends, and
+  distinguish an empty change set from a missing measurement. Check both
+  branches of the walkthrough. When neither action changes, the fallback
+  must say so and show which individual check differed. Retain the original
+  question when the action changes.
+- Three invented trace examples displayed a singular year in the plural.
+  The minimum, maximum and exact value now agree with the count. All 17
+  reason-text checks passed. These words appear only after a decision.
+- Before scoring, the offline clone based on 188490b with these changes gave
+  `120 passed, 4 skipped` for R1, `233 passed, 1 skipped, 1 warning` for M8,
+  and `160 passed` for M9. The skips need the scored comparison. Starlette
+  warned about the older test client. With the follow-up examples, M8
+  gave `239 passed, 1 skipped, 1 warning in 176.96s`. Repeat the browser
+  tests after scoring.
+
 ## M9
 
 - **2026-12-25. `mr jth` was built without the JTH files, and tested on invented rows only.** The

@@ -132,8 +132,9 @@ def test_the_losses_are_not_below_the_gains(browser: Any, site: Site) -> None:
 
 
 @pytest.mark.parametrize("path", ["/", "/changes", "/limits"])
-def test_any_number_leads_to_its_rows(browser: Any, site: Site, path: str) -> None:
+def test_any_number_leads_to_its_rows(browser: Any, result_site: Site, path: str) -> None:
     """Row 3: each published number is a link, and rows are on screen where it leads."""
+    site = result_site
     needs_report(site)
     with opened(browser, DESKTOP, site.url + path) as page:
         numbers = page.locator("[data-figure]")

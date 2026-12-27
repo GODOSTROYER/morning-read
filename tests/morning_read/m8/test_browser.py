@@ -19,7 +19,8 @@ from morning_read import build_db
 from morning_read.config import Settings
 from morning_read.web import words
 from morning_read.web.demo import SECONDARY, Demo
-from tests.morning_read.r1.conftest import ROOT, Site, free_port, wait_for
+from morning_read.web.report import Report
+from tests.morning_read.r1.conftest import ROOT, Site, free_port, serve, wait_for
 from tests.morning_read.r1.test_browser import (
     DESKTOP,
     PHONE,
@@ -78,12 +79,50 @@ def fits(page: Any) -> None:
 # --- the walkthrough ---
 
 
+def test_walkthrough_when_only_the_experience_check_changes(browser: Any) -> None:
+    """DEMO section 1: the looser check passes but neither rule sends the opening."""
+    demo = _world.demo(with_report=False)
+    demo.labels = {pair: "bad" for pair in demo.labels}
+    example = demo.opening_example
+    assert example is not None and not example.decision_changed
+    report = _world.report(demo) | {"opening_example": example.model_dump()}
+    assert report["comparisons"]
+    demo.report = Report.model_validate(report)
+    with serve(demo) as url:
+        with opened(browser, DESKTOP, url) as page:
+            assert page.locator("h1").inner_text().endswith("Either rule stops it.")
+            assert page.locator(".side .action").all_inner_texts() == ["Hold back", "Hold back"]
+            assert page.get_by_text("The decision did not change.").is_visible()
+        test_the_walkthrough(browser, Site("unchanged", url, report, demo.evidence))
+
+
 def test_the_walkthrough(browser: Any, site: Site) -> None:
     """DEMO section 2 from 0:20 to 2:00, with both optional swaps."""
     scored = bool((site.report or {}).get("comparisons"))
     with opened(browser, DESKTOP, site.url) as page:
         assert page.locator(".steps > li").count() == 4
-        assert page.locator("h1").inner_text().endswith("Which rule is right?") or not scored
+        if scored:
+            experience = page.locator(".checks tr.focus")
+            assert experience.locator("th").inner_text() == "Years of experience"
+            assert experience.locator(".result").all_inner_texts() == ["Rules it out", "Fits"]
+            today, looser = page.locator(".side .action").all_inner_texts()
+            assert today == "Hold back" and looser in ("Hold back", "Ask first", "Send")
+            headline = page.locator("h1").inner_text()
+            note = page.get_by_text("The decision did not change.")
+            if looser == "Send":
+                assert note.count() == 0
+            else:
+                assert note.is_visible()
+            if today != looser:
+                assert headline.endswith("Which rule is right?")
+            else:
+                # Both rules may hold the job for different reasons, such as a later limit.
+                assert headline.endswith(
+                    (
+                        "Either rule stops it.",
+                        "Today's rule stops it. A looser rule holds it back. Which rule is right?",
+                    )
+                )
         page.get_by_role("link", name="Rule change").click()
         if scored:
             assert page.locator(".verdict").inner_text() in words.VERDICT

@@ -90,6 +90,8 @@ class Demo:
     report: Report | None = None
     labels: Labels = field(default_factory=dict)
     """`good`, `bad` or `cannot_tell` as scored by code, by person and opening."""
+    judged: frozenset[tuple[str, str]] = field(default_factory=frozenset, kw_only=True)
+    """Pairs with a recorded answer from the judge, including `cannot_tell`."""
     evidence: evidence.Files = field(default_factory=dict)
     """Published measurements that are not in the report."""
     sightings: Mapping[str, str] = field(default_factory=dict)
@@ -157,6 +159,14 @@ class Demo:
         """The limit that today's rule would get for another stated risk."""
         if self.model is None or not self.labels:
             raise ValueError("a risk limit needs the ranking model and labels")
+        if self.report:
+            # A removal must not change a scored threshold. A stored null holds every job.
+            level = f"{stated_risk:.2f}"
+            earlier = self.report.selftest.scored if self.report.selftest else None
+            for scored in (self.report.scored, earlier):
+                used = scored.thresholds.get("code") if scored else None
+                if used and level in used.risk:
+                    return used.risk[level]
         if stated_risk not in self._limits:
             offered, bad = self._offered
             self._limits[stated_risk] = choose_lambda(offered, bad, stated_risk)
@@ -197,7 +207,7 @@ class Demo:
             self.limit if self.model and self.labels else None,
             {name: policy_hash(policy) for name, policy in sorted(self.policies.items())},
             self.report.model_dump(mode="json") if self.report else None, self.evidence,
-            dict(self.sightings),
+            dict(self.sightings), sorted(self.judged),
         ]  # fmt: skip
         return hash_json(parts).removeprefix("sha256:")[:16]
 
@@ -267,6 +277,7 @@ def load(settings: Settings, database: Path | None = None) -> Demo:
         corpus = db.load_corpus(connection, settings.data)
         stored = db.load_people(connection)
         labels = db.load_labels(connection, "code")
+        judged = frozenset(db.load_labels(connection, "judge"))
         recorded = [db.find_message(connection, text) for text in db.example_messages(connection)]
     finally:
         connection.dispose()
@@ -277,6 +288,6 @@ def load(settings: Settings, database: Path | None = None) -> Demo:
         RiskModel.from_json(model_file.read_text("utf-8")) if model_file.is_file() else None,
         load_report(settings.reports / "report.json"),
         labels, evidence.load(settings.reports), refetch_status(settings.data),
-        reader=RulesReader.load(settings.data),
+        reader=RulesReader.load(settings.data), judged=judged,
         messages={db.message_key(found.text): found for found in recorded if found},
     )  # fmt: skip

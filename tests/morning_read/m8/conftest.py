@@ -11,7 +11,7 @@ from typing import Any
 import httpx
 import pytest
 
-from evals import build_labels
+from evals import build_judge_labels, build_labels
 from morning_read import build_db
 from morning_read.config import Settings
 from morning_read.web import evidence
@@ -51,10 +51,11 @@ def invented(invented_demo: Demo) -> Iterator[Site]:
 
 @pytest.fixture(scope="session")
 def committed_demo(tmp_path_factory: pytest.TempPathFactory) -> Demo:
-    """What `make demo` serves: the database from committed files, with the labels by code."""
+    """What `make demo` serves: the database with code scores and recorded judge answers."""
     database = tmp_path_factory.mktemp("web") / "morning.sqlite"
     build_db.build(Settings(ROOT), database)
     build_labels.build(Settings(ROOT), database)
+    build_judge_labels.build(Settings(ROOT), database)
     return load(Settings(ROOT), database)
 
 

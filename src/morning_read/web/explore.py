@@ -139,7 +139,8 @@ def explore(demo: Demo, chosen: Mapping[str, str]) -> Explored:
         same_as=next((n for n in SHIPPED if not differences(demo.policies[n], policy)), None),
         covered={**chosen, "risk": TODAY["risk"]} == TODAY,
         sent_today=int(today.sent[who].sum()), sent=int(run.sent[who].sum()),
-        changed=len(found.changes), not_judged=found.unlabelled_changes,
+        changed=len(found.changes),
+        not_judged=sum((c.person_id, c.opening_id) not in demo.judged for c in found.changes),
         bad=Shown.of(effects.d_bad) if published else None,
         good=Shown.of(effects.d_good) if published else None,
         moved=tuple(
