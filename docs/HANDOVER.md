@@ -20,7 +20,7 @@ The one place that says how far the build is. Other passages here and in the [RE
 
 | Step | State | What shows it is done |
 |---|---|---|
-| Freeze of the check | Not yet | `evals/GATE_FROZEN.json` |
+| Freeze of the check | Done | `evals/GATE_FROZEN.json` |
 | Self-test on planted changes | Not yet | `reports/selftest.json` |
 | Judging of fit by a model | Not yet | Recorded grades in `fixtures/judge_fit/` |
 | Scored run on the 120 evaluation people | Not yet | `docs/RESULTS.md` |
@@ -31,7 +31,7 @@ Until the scored run is done, no result about the rule change is published. The 
 
 ## Before you start
 
-**Set up.** The commands are written for a POSIX shell, as on Linux and macOS. On Windows use Git Bash or WSL; PowerShell does not accept all of them. The build did not try them on Windows. You also need `make`, git, [uv](https://docs.astral.sh/uv/) and a full clone, not a shallow one, because tests read the history. Run `make setup` once, with network. Commands are run from the top folder.
+**Set up.** The commands are written for a POSIX shell, as on Linux and macOS. On Windows use Git Bash or WSL; PowerShell does not accept all of them. The full build uses Linux. The Windows checks cover selected commands and the browser launcher. You also need `make`, git, [uv](https://docs.astral.sh/uv/) and a full clone, not a shallow one, because tests read the history. Run `make setup` once, with network. Commands are run from the top folder.
 
 **Get the posting texts soon.** Posting text is never in git, so your clone has none. Action 3 needs it, and so does a new export in action 2. There are two ways to get it:
 

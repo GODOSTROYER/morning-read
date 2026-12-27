@@ -23,13 +23,13 @@ The tables track both audits through the resumed build. The notes below them pre
 
 The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-up tests and fixes are recorded under each milestone in the build log.
 
-**Build stage.** The refit and single simulation are committed. No scored verdict yet. The owner holds finding 102.
+**Build stage.** The seven files were frozen at a064b22. The later changes are in 3882808 and the wide panel is in 9879f30. Finding 102 remains with the owner.
 
 ## First audit (commit e1f2dca), findings 1 to 53
 
 | No. | What it is about | Status | Commits | What is left |
 |---|---|---|---|---|
-| 1 | A missing number gave SHIP instead of an error | already fixed | f0c0854, 3dede41 | nothing here; a related gap, a NaN standard error, is in review item S5 of `stats.py` below |
+| 1 | A missing number gave SHIP instead of an error | already fixed | f0c0854, 3dede41, 8147ec0, 9933fd1, de711dc | Separate NaN standard-error gap fixed and verified under review S5 |
 | 2 | Drawn grades that never came back counted as good | fixed | 99a542c, 2363389, 7979ee5, 41e9742 | nothing |
 | 3 | The promise sentence claimed more than the method gives | fixed | 99a542c, d6bb2c3, 7979ee5, 0df7e51 | threshold promise recomputed in both simulations |
 | 4 | A quote could cut or join words and numbers | fixed | 107620d | nothing; departs from the audit's wording, see the decisions below |
@@ -45,7 +45,7 @@ The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-
 | 14 | All-good human grades gave an interval of zero width | fixed | 7979ee5 | nothing |
 | 15 | One risk-control test accepts a simpler wrong rule | fixed | 1d4e855 | nothing |
 | 16 | The third harm limit has no control on false SHIP | fixed | 99a542c, d6bb2c3, 7979ee5 | nothing here; the caveat on the quoted rate is 142 |
-| 17 | The plan quoted an early simulation that is not committed | fixed | ee31880, 09c4478 | print the EVAL_PLAN 5.3 sentence again after `make sim` |
+| 17 | The plan quoted an early simulation that is not committed | fixed | ee31880, 09c4478, 0df7e51 | After the refit the generated sentence still matched EVAL_PLAN 5.3 |
 | 18 | The simulation assumed a perfect judge | fixed | 7979ee5 | nothing here; the page line is 143 |
 | 19 | Harm from one to three employers cannot block | fixed | 1d4e855, 7979ee5 | nothing; the printed count is 144 |
 | 20 | The secondary harm test was slightly too eager | fixed | 99a542c, d6bb2c3, 7979ee5 | nothing |
@@ -69,7 +69,7 @@ The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-
 | 38 | `.env.example` described a step that does nothing | fixed | 83a33a2 | nothing; see also 168 |
 | 39 | Failed live calls lost their token count | fixed | 4bb3d02 | nothing |
 | 40 | A finished but broken answer file was never closed | fixed | 4bb3d02 | nothing |
-| 41 | A single letter counted as a supporting quote | fixed | 99a542c, 4bb3d02 | nothing; `mr packs short-quotes` counted 0 stored answers below the minimum |
+| 41 | A single letter counted as a supporting quote | fixed | 99a542c, 4bb3d02, aeae741 | Import checks the minimum. The required pack answer schema states three words for the judge |
 | 42 | Result rows accepted NaN, and withheld results showed ranges | fixed | fb12dcb | nothing |
 | 43 | Merged field records accepted contradictions | fixed | e8916be | nothing |
 | 44 | Posting text could slip into answers through `skills` | fixed | 4bb3d02 | nothing |
@@ -87,11 +87,11 @@ The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-
 
 | No. | What it is about | Status | Commits | What is left |
 |---|---|---|---|---|
-| 101 | A finished page and two menu links gave errors | fixed | cabd1e2, 41ab0ce | log text is in f9b27c5, unreviewed; run `make r1` and `make m8` |
+| 101 | A finished page and two menu links gave errors | fixed | cabd1e2, 41ab0ce, 780a6ab | Container CI passed at 75a6cce. Full report acceptance pending |
 | 102 | `make check` fails on the repository itself | partly done | cabd1e2 | lint, format and types done; the scan's allow-list is the owner's, see below |
 | 103 | `/limits` said no target had been checked | code committed and waiting for a run | 056edd2, 1042874, 2c0d4ef, b9a2762, b75ec34, 780a6ab | awaiting the full browser run on the final report |
 | 104 | Two missed H2 coverage targets showed as "ok" | fixed | 4da6ad5, 8fd7c3c | nothing |
-| 105 | Report hid cases that measured variances could not build | fixed | 4da6ad5, 8fd7c3c, b814296 | nothing in the report; a page table is in 2c0d4ef, unreviewed |
+| 105 | Report hid cases that measured variances could not build | fixed | 4da6ad5, 8fd7c3c, b814296, 2c0d4ef, 0df7e51 | Both measured gates remain unreachable. Full report page check pending |
 | 106 | Number 4 misread uncertain labels on removed jobs | fixed | 4da6ad5, 3baf4ee | nothing |
 | 107 | Judged comparison shown beside runs with another threshold | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34 | awaiting the full browser run on the final report |
 | 108 | RESULTS.md dropped drawn, returned and lost counts | fixed | 4da6ad5, b814296 | nothing |
@@ -100,36 +100,36 @@ The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-
 | 111 | A "preferred" minimum became the job's minimum | fixed | 70fefd5, a9a0dfb, 456a990, 06f8d41, 3b9083e | rebuild and count logged, make m4 passed, replacement sheet exported |
 | 112 | A skill minimum could set the overall minimum | fixed | 70fefd5, a9a0dfb, 456a990, 06f8d41, 3b9083e | rebuild and count logged, make m4 passed, replacement sheet exported |
 | 113 | The same preference question could come every morning | code committed and waiting for a run | 30621e5, 71e2e5a, 96f5a55, 3dee485, 2c0d4ef, b9a2762, b75ec34 | awaiting the full browser run on the final report |
-| 114 | A stale self-test could be published as number 1 | fixed | 66f7500, 2395693, 25a9d9a, bdaba46 | nothing; the related review test is in 9c8300d |
-| 115 | The self-test's input list left out deciding code | fixed | 66f7500, 2395693 | nothing |
-| 116 | Documented steps after a removal ended in failure | code committed and waiting for a run | 7db915a, 2395693, 4c46e6b, 931e245, 59e209e, 6cfc157, 2c0d4ef, 06f8d41, b9a2762, b75ec34, 780a6ab | awaiting the full browser run on the final report |
+| 114 | A stale self-test could be published as number 1 | fixed | 66f7500, 2395693, 25a9d9a, bdaba46, a4379b9, 7e910c9, 780a6ab | Shared-input, computation and history protections passed M6a |
+| 115 | The self-test's input list left out deciding code | fixed | 66f7500, 2395693, 7e910c9, 780a6ab | nothing |
+| 116 | Documented steps after a removal ended in failure | code committed and waiting for a run | 7db915a, 2395693, 4c46e6b, 931e245, 59e209e, 6cfc157, 2c0d4ef, 06f8d41, b9a2762, b75ec34, 780a6ab, 16d6b5c, 28aa309, 7e910c9, 5c01100 | awaiting the full browser run on the final report |
 | 117 | Human check of number 4 could be wrong unnoticed | fixed | fcdaf94, c76e3af | nothing |
 | 118 | A test of uncertain grades compared 0 with 0 | fixed | a816271 | nothing |
 | 119 | The broken-rules gate could look at the wrong run | fixed | fdd5523 | nothing |
 | 120 | Three build gates were never shown to fail | fixed | fdd5523 | nothing |
 | 121 | Human grade 2 and "cannot tell" were untested | fixed | fcdaf94 | nothing |
 | 122 | The page could ask two questions on one morning | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34 | awaiting the full browser run on the final report |
-| 123 | Jobs were asked about with no free place | fixed | 4637a8f, 69a3ed4, e8726d2, 7470e78 | rerun after the rebuild, see M6 log |
-| 124 | Rule checkers disagreed when a city is a country's name | fixed | a1ebaf9, 147bb02, 2c6becb | nothing |
-| 125 | Nothing compared the two rule checkers | fixed | a1ebaf9, fe10be1 | nothing; it covers `checks.evaluate`, not the vectorised `checks.tables` |
+| 123 | Jobs were asked about with no free place | fixed | 4637a8f, 69a3ed4, e8726d2, 7470e78, de711dc | rerun after the rebuild, see M6 log |
+| 124 | Rule checkers disagreed when a city is a country's name | fixed | a1ebaf9, 147bb02, 2c6becb, 16d6b5c, 28aa309 | nothing |
+| 125 | Nothing compared the two rule checkers | fixed | a1ebaf9, fe10be1, 16d6b5c, 28aa309 | nothing; it covers `checks.evaluate`, not the vectorised `checks.tables` |
 | 126 | The ledger left out the sentence behind some decisions | fixed | 30621e5, 71e2e5a, b9e953b | nothing |
 | 127 | Double negatives were read as the opposite limit | fixed | 083ee8e, 8754e9b | nothing |
-| 128 | Some private reasons were kept or shown back | fixed | 083ee8e, 8754e9b, 3dee485, 2c0d4ef | typed messages only; the `/limits` sentence is in 2c0d4ef, unreviewed |
+| 128 | Some private reasons were kept or shown back | fixed | 083ee8e, 8754e9b, 3dee485, 2c0d4ef, 5e026b9, d0e5434 | Also drops private reasons between dated jobs, with broader reason openers limited to typed text |
 | 129 | A recorded message never showed "reason not kept" | fixed | 083ee8e, 8754e9b | nothing |
 | 130 | Typed answers could stay in memory over an hour | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34, 780a6ab | awaiting the full browser run on the final report |
 | 131 | One missed poll marked a job as closed | fixed | 92686ef, 66ff3c6, d094a41 | make m2 passed |
-| 132 | `mr remove` did not search the documents | fixed | 92686ef, 66ff3c6, d094a41 | make m2 passed |
+| 132 | `mr remove` did not search the documents | fixed | 92686ef, 66ff3c6, d094a41, 7e910c9, 780a6ab | make m2 passed |
 | 133 | "+ ESOPs" removed the top of a pay range | fixed | 70fefd5, a9a0dfb, 456a990, 06f8d41, 3b9083e | rebuild and count logged, make m4 passed, replacement sheet exported |
 | 134 | A sales target could be read as pay | fixed | 70fefd5, a9a0dfb, 456a990, 06f8d41, 3b9083e | rebuild and count logged, make m4 passed, replacement sheet exported |
 | 135 | Denied or occasional arrangements were taken as the job's | fixed | 70fefd5, a9a0dfb, 456a990, 06f8d41, 3b9083e | rebuild and count logged, make m4 passed, replacement sheet exported |
 | 136 | A hidden character between digits joined two numbers | fixed | 70fefd5, abdf487, 456a990, 06f8d41, 3b9083e | rebuild and count logged, make m4 passed, replacement sheet exported |
 | 137 | Some names, colleges and handles were not hidden | fixed | 083ee8e, 941f537 | nothing; initials, nicknames and misspellings are not caught |
 | 138 | A scored run started although a closed file had changed | fixed | 66f7500, 2395693, 25a9d9a | nothing |
-| 139 | Lists of scored inputs missed deciding files | fixed | 66f7500, 2395693 | nothing |
+| 139 | Lists of scored inputs missed deciding files | fixed | 66f7500, 2395693, 7e910c9, 780a6ab | nothing |
 | 140 | Never-judged jobs were treated as judged bad | fixed | 4da6ad5, 6a9fb32 | nothing |
-| 141 | Pages did not say that variances are assumed | code committed and waiting for a run | 30a5016, 1d1380e, 4c30caf, 96f5a55, 2c0d4ef, 0df7e51 | completed simulations and generated log, awaiting page checks |
-| 142 | The third limit's false-SHIP rate includes another harm | code committed and waiting for a run | 4c30caf, cc07fe1, 96f5a55, 2c0d4ef, 0df7e51 | completed simulations and generated log, awaiting page checks |
-| 143 | Number 2 did not say it assumes correct grades | code committed and waiting for a run | cc07fe1, 96f5a55, 2c0d4ef, 0df7e51 | completed simulations and generated log, awaiting page checks |
+| 141 | Pages did not say that variances are assumed | code committed and waiting for a run | 30a5016, 1d1380e, 4c30caf, 96f5a55, 2c0d4ef, 0df7e51, b75ec34, 780a6ab | completed simulations and generated log, awaiting page checks |
+| 142 | The third limit's false-SHIP rate includes another harm | code committed and waiting for a run | 4c30caf, cc07fe1, 96f5a55, 2c0d4ef, 0df7e51, b75ec34 | completed simulations and generated log, awaiting page checks |
+| 143 | Number 2 did not say it assumes correct grades | code committed and waiting for a run | cc07fe1, 96f5a55, 2c0d4ef, 0df7e51, b75ec34 | completed simulations and generated log, awaiting page checks |
 | 144 | The number of employers behind a change was not printed | fixed | 4da6ad5, 3baf4ee, b814296 | nothing |
 | 145 | Judged figures linked to rows scored by code | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34, 780a6ab | awaiting the full browser run on the final report |
 | 146 | The count of scored runs could never appear | fixed | 9fc1aed, 6aa78b0, 41ab0ce | confirm with `make m8` |
@@ -141,17 +141,17 @@ The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-
 | 152 | Three exact verdict limits were still untested | fixed | f71ca05 | nothing |
 | 153 | The git-order test broke after a second freeze | fixed | 66f7500, 2395693 | nothing |
 | 154 | Hand-edited simulation figures could pass | fixed | 4c30caf, cc07fe1, 0df7e51 | test_simulation and test_plan_quotes passed |
-| 155 | "Cannot tell" could count as good when choosing the threshold | fixed | 9a9dfa3 | confirm with `make m6a` after the refit |
+| 155 | "Cannot tell" could count as good when choosing the threshold | fixed | 9a9dfa3, a064b22 | Post-refit acceptance passed in the fresh M6a clone |
 | 156 | Baselines, stress test and curve were barely checked | fixed | fcdaf94, c76e3af | nothing |
 | 157 | Judge-error rows were not checked in the report | fixed | fcdaf94 | nothing |
 | 158 | Fairness row and scored run's loader were untested | fixed | f312962 | nothing |
 | 159 | Rows about groups could carry another row's numbers | fixed | fcdaf94 | nothing |
 | 160 | The ledger's stored values were not compared | fixed | 25ac1df | nothing |
-| 161 | Nothing checked which question the engine asks | fixed | 30621e5, 71e2e5a | the deliberate mutation failed and the intact test passed |
+| 161 | Nothing checked which question the engine asks | fixed | 30621e5, 71e2e5a, de711dc | the deliberate mutation failed and the intact test passed |
 | 162 | The morning of a changed job could be off by one | fixed | 25ac1df, fcdaf94 | nothing |
 | 163 | `make m7a` passed with nothing judged | fixed | bda06dc, d5f2a0b | nothing; it now fails on purpose until the judging exists |
-| 164 | `make r1` on Windows reported success after failures | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34, 780a6ab | awaiting the full browser run on the final report |
-| 165 | Six tests failed on Windows although the product is right | code committed and waiting for a run | 70ffaa7, 7a2ad9b, 2eb99a9, 2c0d4ef, b9a2762, b75ec34, 780a6ab | awaiting the full browser run on the final report |
+| 164 | `make r1` on Windows reported success after failures | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34, 780a6ab | Verified child failure exit codes on Windows. Full run tracked separately |
+| 165 | Six tests failed on Windows although the product is right | code committed and waiting for a run | 70ffaa7, 7a2ad9b, 2eb99a9, 2c0d4ef, b9a2762, b75ec34, 780a6ab | Reproduced missing SYSTEMROOT on Windows. Full run tracked separately |
 | 166 | An unrelated "no" still excused a claim | fixed | 01d0745, f6096d1 | nothing |
 | 167 | The claims check missed the `.ai` address | fixed | 01d0745, f6096d1 | nothing |
 | 168 | `.env.example` offered a dead setting | fixed | 82dec7e, f98077f, 09c4478 | nothing |
@@ -239,6 +239,17 @@ Repeat this list in the final report.
 - One builder ran a path-limited `git reset` on the index against the rule. Two builders deleted others' temporary folders. Neither changed the repository.
 - One command that would have drawn the judge plan and started a scored run before the freeze was blocked. Nothing ran.
 - Commits made with `git commit-tree` carry no signature. History must not be rewritten to add them. Use `git commit-tree -S`, or `git commit`, from now on.
+
+**Choices on resuming**
+
+- Amendment 15 treats a known city in the country slot as evidence of its country. A stated city takes precedence. A name that is a country as well as a city denotes the country in that slot.
+- Keep the locked judge prompt. The mandatory answer schema is part of the pack and states the minimum quote length. Only the scored report depends on the judge entries in the prompt lock. An allowed revision of the judge alone cannot invalidate the independent self-test.
+- Export a new hand-check sheet if a formal removal changes the draw. A merely unavailable posting in an unchanged population keeps its place. Never fill the sheet automatically.
+- Recheck power by change after a removal before scoring if it exists. Keep it as scored after a scored use, even if another edit also makes the input set stale.
+- The same ids alone are insufficient for replay. Require the same histories, posting records, dates and live windows while allowing deliberate reader-field transformations.
+- The interrupted rehearsal now varies risk at one threshold. The removal help tests cover both scoring states. The neighbour-module test exercises a syntactically valid module beside one that fails. Added assertions cover interrupted rebuilds and row-level checks of later removals.
+- Use isolated Linux clones for acceptance and a dedicated local SSH signing key. The kernel comparison uses two instruction sets on one physical host. The Windows interpreter is selected from the active path.
+- The later author saw only the approved materials. SCHEMAS includes the example identifier `gate-off`. No existing change implementation or result was shared. Independently chosen changes can have similar themes.
 
 ## Handoff at the pause, preserved for context
 

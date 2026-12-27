@@ -49,7 +49,10 @@ def main(command: list[str]) -> int:
     else:
         print("offline: NO network namespace here; outbound network is not blocked", flush=True)
     if WINDOWS:
-        return subprocess.run(command).returncode
+        # Windows searches the parent application's folder before PATH. Resolve the executable
+        # first so a virtual environment's Python stays active in the child process.
+        executable = shutil.which(command[0]) or command[0]
+        return subprocess.run([executable, *command[1:]]).returncode
     os.execvp(command[0], command)
 
 

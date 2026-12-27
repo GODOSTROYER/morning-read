@@ -1,5 +1,19 @@
 # Findings of the pre-freeze review and their state
 
+## Closure at the first freeze
+
+The detailed entries below describe the pause. Review and test evidence for the resumed
+build is in [the build log](../BUILD_LOG.md). The seven gate files were frozen at a064b22.
+
+| Area | Disposition |
+|---|---|
+| Statistics | Kept the S5 and S7 fixes in 9933fd1 after the non-finite checks and two kernel runs. Other confirmed test gaps are covered by 8147ec0. Simulation and quoted sentence verified at 0df7e51. |
+| Gate and replay | Verified S1–S5. Added checks for same-id input substitutions and for legitimate threshold overrides at 16d6b5c, 28aa309, f0c0d7f and 5e026b9. |
+| Score and reference | The independent reference author verified the rule and restricted inputs. Amendment 15 and the matcher fix are in 16d6b5c and 28aa309. The extra-read mutation failed the test from b9a2762. S5 remains refuted. |
+| Self-test | The history, shared-state, fast-mode, isolation and reproducibility checks are in a4379b9 and 780a6ab, with regressions in b9a2762 and 7e910c9. The existing freeze and input checks remain. S8 was recorded as optional. |
+
+## Original review
+
 This file carries every finding of the adversarial review of the files that the freeze closes, and of the self-test path.
 It describes commit f9b27c5 on branch `claude/clever-euler-03n21n`. The builders were stopped in the middle of the fixes.
 

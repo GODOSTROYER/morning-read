@@ -1418,6 +1418,25 @@ finding 171). What git shows:
 - **Statuses are computed, not written:** grades from people from the report, the hand check from
   `reports/fields.json`, the day of the capture from the database.
 
+- **2026-12-27. Fresh clones before freeze.** Installed from the offline package cache.
+  The M3 run used 75a6cce. The next commit changed only the guide resources and log.
+  M1 failed only on the pinned licence check. The skipped cases require the full private
+  posting text or the later self-test. Output from the fresh clones follows.
+
+- `make m1` printed `1 failed, 826 passed in 27.70s` at `5c01100`.
+- `make m2` printed `240 passed, 1 skipped in 42.65s` at `5c01100`.
+- `make m3` printed `208 passed in 162.46s (0:02:42)` at `75a6cce`.
+- `make m4` printed `637 passed, 3 skipped in 13.79s` at `5c01100`.
+- `make m5` printed `433 passed, 2 skipped in 18.42s` at `5c01100`.
+- `make m6a` printed `720 passed in 126.69s (0:02:06)` at `5c01100`.
+
+- Froze the committed files in a064b22. An independent Opus author received a new directory
+  with only the permitted contract, specification, architecture, schemas and five modules.
+  The example identifier in SCHEMAS was visible. No previous change implementation, data,
+  test or result was available. Each of the new modules printed `loads: yes`, `runs: yes`
+  and `changes at least one decision: yes` on the invented world. Committed them untouched
+  in 3882808. The wide panel was committed separately at 9879f30.
+
 ## M7
 
 ### Planted pairs, judge prompt and judge quality
@@ -1695,6 +1714,13 @@ finding 171). What git shows:
   replies and the stated-risk warnings. Check people-graded rows with invented aggregate
   inputs only. A valid report already has a metric for every simulation miss. No fallback
   totals are computed on the page.
+
+- **2026-12-27. Windows R1 follow-up.** Native `make r1` could start the system Python
+  from outside the virtual environment and stopped at collection with
+  `ModuleNotFoundError: No module named 'morning_read'`. Both new tests failed on
+  Windows before the fix. Resolve the executable from the active PATH before spawning the
+  child. A Linux test double also reproduced the wrong executable. After the change
+  the focused Linux run printed `4 passed, 28 deselected in 0.14s`.
 
 ## M9
 
