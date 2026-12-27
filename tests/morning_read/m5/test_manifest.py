@@ -34,7 +34,7 @@ def test_every_pack_held_only_what_its_task_allows() -> None:
     rows = [ManifestRow.model_validate(row) for row in read_jsonl(SETTINGS.manifest)]
     assert manifest_problems(rows) == []
     named = {row.pack_id for row in rows}
-    for path in sorted(SETTINGS.fixtures.glob("*/*.jsonl")):
+    for path in sorted(SETTINGS.fixtures.glob("*/**/*.jsonl")):
         for fixture in read_jsonl(path):
             assert fixture["pack_id"] in named, f"{path}: pack not in the manifest"
 
@@ -63,7 +63,7 @@ def test_each_planted_breach_is_found(change: dict[str, object], expected: str) 
 def test_the_manifest_lists_exactly_what_was_recorded() -> None:
     """The hashes in a manifest row are those of the answers that name its pack."""
     seen: dict[str, set[str]] = {}
-    for path in sorted(SETTINGS.fixtures.glob("*/*.jsonl")):
+    for path in sorted(SETTINGS.fixtures.glob("*/**/*.jsonl")):
         for fixture in read_jsonl(path):
             seen.setdefault(fixture["pack_id"], set()).update(fixture["input_refs"].values())
     for row in (ManifestRow.model_validate(row) for row in read_jsonl(SETTINGS.manifest)):
@@ -92,3 +92,16 @@ def test_people_packs_carry_the_group_of_their_items() -> None:
                 packs.setdefault(fixture["pack_id"], set()).add(groups[fixture["key"]])
     rows = {row["pack_id"]: row["group"] for row in read_jsonl(SETTINGS.manifest)}
     assert packs and all(held == {rows[pack]} for pack, held in packs.items())
+
+
+def test_nested_shards_are_not_exempt_from_manifest_checks(tmp_path, monkeypatch) -> None:
+    import sys
+
+    settings = load_settings({"MR_ROOT": str(tmp_path)})
+    folder = settings.fixtures / "judge_fit" / "astra"
+    folder.mkdir(parents=True)
+    settings.manifest.write_text("")
+    (folder / "5.jsonl").write_text('{"pack_id":"missing","input_refs":{}}\n')
+    monkeypatch.setattr(sys.modules[__name__], "SETTINGS", settings)
+    with pytest.raises(AssertionError, match="pack not in the manifest"):
+        test_every_pack_held_only_what_its_task_allows()

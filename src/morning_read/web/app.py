@@ -321,6 +321,7 @@ def create_app(
         figures = changes.all_figures(demo.report)
         return page(
             "limits.html", nav="limits", has_report=demo.report is not None,
+            recordings=[f for f in figures if f.row.id.startswith("judge.recordings.")],
             missed=[f for f in figures if f.row.status == "missed"],
             conflict=changes.conflict(demo.report), cards=limits.cards(demo), simulated=limits.simulated(demo.evidence),
             sections=limits.SECTIONS, stress=limits.stress(demo.report),

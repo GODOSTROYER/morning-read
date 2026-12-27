@@ -93,6 +93,7 @@ def render(report: Row, simulation: Row | None) -> str | None:
         *_assumed(simulation),
         "## 3. How many mornings contain a bad job?",
         "",
+        *recordings(rows),
         "Stated beforehand: no more than 1 morning in 10 should contain a bad job. "
         f"{judge_quality.PROMISE} {judge_quality.ONE_DRAW}",
         "",
@@ -123,6 +124,19 @@ def render(report: Row, simulation: Row | None) -> str | None:
     lines += [f"- `{r['id']}` ({r['label_source']}): {shown(r)}. {r['reason']}" for r in missed]
     lines += [] if missed else ["None among the rows that were run."]
     return document([*lines, "", "## Not run or withheld", "", *_absent(rows)])
+
+
+def recordings(rows: Sequence[Row]) -> list[str]:
+    """Counts and limits of the recording run, where the report supplies them."""
+    repeat = _find(rows, "judge.recordings.cross_recorder", "none")
+    if repeat is None:
+        return []
+    counts = [
+        f"- {r['unit']}: {r['value']:.0f} of {r['n']}"
+        for r in rows
+        if r["id"].startswith("judge.recordings.")
+    ]
+    return ["**Who judged the jobs**", "", repeat["reason"], "", *counts, ""]
 
 
 def document(lines: Sequence[str]) -> str:

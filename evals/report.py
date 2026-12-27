@@ -123,6 +123,7 @@ def markdown(data: Mapping[str, Any]) -> str:
         "not real users. `ok` means measured. A target that was not reached is MISSED.",
         "",
     ]
+    lines += results.recordings(rows)
     for source in ("full", "code"):
         stated = _find(rows, "bad_morning_rate", source)
         if stated is not None and stated["reason"]:

@@ -23,6 +23,21 @@
   </dl>
 </section>
 
+{% if recordings %}
+<section aria-labelledby="recordings-title">
+  <h2 id="recordings-title">Who judged the jobs</h2>
+  {% for figure in recordings if figure.row.id == "judge.recordings.cross_recorder" %}
+  <p>{{ figure.row.reason }}</p>
+  {% endfor %}
+  <dl class="figures">
+  {% for figure in recordings %}
+    <div><dt data-fact>{{ figure.row.unit }}</dt>
+      <dd>{{ m.value(figure) }} of {{ m.number(figure.n, figure.href) }}</dd></div>
+  {% endfor %}
+  </dl>
+</section>
+{% endif %}
+
 <section aria-labelledby="promise-title">
   <h2 id="promise-title">What the stated risk promises</h2>
   {{ m.promise() }}

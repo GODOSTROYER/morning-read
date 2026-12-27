@@ -916,3 +916,30 @@ def test_astra_judges_replay_alongside_claude_without_reassigning_answers(config
         RecordingStore(config.fixtures).find(task, row.key)
     with pytest.raises(ValueError, match="both"):
         RecordingStore(config.fixtures).rows(task)
+
+
+def test_resumed_judge_import_cannot_silently_switch_back_to_claude(config: Settings) -> None:
+    task, version = "judge_fit", "judge_fit@1"
+    first, later = pair("person0", "job0"), pair("person1", "job1")
+    [one] = packs.export(config, task, [first], version)
+    answer(config, one)
+    packs.import_answers(config, task, "2026-12-27", astra=True)
+    [two] = packs.export(config, task, [later], version)
+    answer(config, two)
+    before = config.pack_state.read_bytes()
+    with pytest.raises(ValueError, match="--astra"):
+        packs.import_answers(config, task, "2026-12-27")
+    assert config.pack_state.read_bytes() == before
+    assert not FixtureStore(config.fixtures).rows(task)
+    assert packs.import_answers(config, task, "2026-12-27", astra=True).accepted == 1
+
+
+def test_judge_status_and_presence_ignore_unrelated_files(config: Settings) -> None:
+    from evals import judge_plan
+
+    task = "judge_fit"
+    extra = config.fixtures / task / "other"
+    extra.mkdir(parents=True)
+    (extra / "9.jsonl").write_text('{"key":"not an answer"}\n')
+    assert packs.status(config, task) == [packs.TaskStatus(task, 0, 0, 0, 0)]
+    assert not judge_plan.answered(config)

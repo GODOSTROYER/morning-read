@@ -25,11 +25,11 @@ from typing import Any, Final, cast
 
 import numpy as np
 
-from evals import inputs, judge_quality, labels_sample, pipeline, secondary
+from evals import inputs, judge_plan, judge_quality, labels_sample, pipeline, secondary
 from evals import metrics as m
 from evals.effects import DESCRIPTIVE, comparison_record, effect_rows, empty
 from evals.freeze import FROZEN
-from evals.judge_labels import Judge, SyntheticRefused, judged_world
+from evals.judge_labels import PLANTED_GROUP, Judge, SyntheticRefused, judged_world
 from evals.judge_labels import NotReady as NotReady
 from evals.judge_plan import load_judge
 from evals.judged import (
@@ -61,6 +61,8 @@ from morning_read.labels.packet import (
     sample_path,
     write_sample,
 )
+from morning_read.model_client import fixture_key
+from morning_read.recordings import RecordingStore
 from morning_read.schemas import (
     Comparison,
     HumanGrade,
@@ -594,6 +596,80 @@ def load_variants(settings: Settings) -> Variants:
     return found
 
 
+def recording_rows(settings: Settings) -> Rows:
+    """Count the current plan's answers, including retries under their actual recorder."""
+    from morning_read.cli import newest_prompt
+
+    if not judge_plan.answered(settings):
+        return []
+    plan = judge_plan.load(settings)
+    prompt = newest_prompt(settings, "judge_fit")
+    store = RecordingStore(settings.fixtures)
+    total: Counter[str] = Counter()
+    planted: Counter[str] = Counter()
+    graded: dict[tuple[str, str, int], str] = {}
+    for one in plan.asked:
+        key = fixture_key("judge_fit", prompt, plan.refs(one), one.replicate)
+        found = store.find("judge_fit", key)
+        who = "missing" if found is None else found.recorded_by
+        total[who] += 1
+        if one.group == PLANTED_GROUP:
+            planted[who] += 1
+        # As in repeat_agreement, "cannot tell" is an answer but has no numeric grade.
+        if found is not None and found.response["grade"] is not None:
+            graded[one.person_id, one.opening_id, one.replicate] = who
+
+    if not total["codex-subagent"]:
+        return []  # unchanged for earlier reports
+    # Run history identifies the subagents. The legacy fixture's target_model is a target.
+    labels = {
+        "claude-code-subagent": ("opus", "Claude Opus 5.5 (medium)"),
+        "codex-subagent": ("astra", "GPT-6.3 Astra (high)"),
+        "missing": ("missing", "missing"),
+    }
+    if total.keys() - labels.keys():
+        raise NotReady("the judge plan has an unrecognised recorder")
+    rows = [
+        m.count(
+            f"judge.recordings.{scope}.{name}",
+            counts[who],
+            n=counts.total(),
+            source="none",
+            unit=f"{unit}, {label}",
+            why="Every planned question counts once, including repeats.",
+        )
+        for scope, unit, counts in (
+            ("all_questions", "All questions", total),
+            ("planted_pairs", "Planted pairs", planted),
+        )
+        for who, (name, label) in labels.items()
+    ]
+    crossed = [
+        who != graded[p, job, 0]
+        for (p, job, repeat), who in graded.items()
+        if repeat and (p, job, 0) in graded
+    ]
+    note = "Repeat agreement counts only pairs with two numeric grades."
+    if total["claude-code-subagent"]:
+        note += (
+            " The shuffled run was interrupted. Astra subagents took over from Opus for remaining "
+            "packs and retries. Pooling their answers does not show they are interchangeable. "
+            "The correction assumes errors on planted pairs carry over to job slates with a "
+            "different mix of recorders."
+        )
+    rows.append(
+        m.count(
+            "judge.recordings.cross_recorder",
+            sum(crossed),
+            n=len(crossed),
+            source="none",
+            unit="Graded repeats with different recorders",
+            why=note,
+        )
+    )
+    return rows
+
+
 def evaluation(settings: Settings) -> Contents:
     """The report on the 120 evaluation people, from committed files. Whoever calls this for a
     new result owes a line in `evals/panel_use.jsonl`."""
@@ -613,7 +689,7 @@ def evaluation(settings: Settings) -> Contents:
         human=human,
         drawn=drawn,
         variants=load_variants(settings),
-        others=components.rows(settings),
+        others=[*components.rows(settings), *recording_rows(settings)],
         selftest=components.selftest(settings),
     )
     made = replace(made, input_hashes=inputs.hashes(settings.root, SCORED))

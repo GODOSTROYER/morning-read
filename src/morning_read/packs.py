@@ -491,6 +491,16 @@ def _import(
         if pack_id in state.imported:
             raise ValueError(f"{pack_id} is closed already")
     paths = {*settings.answers.glob("*.json"), *(settings.answers / f"{x}.json" for x in close)}
+    if (
+        task == "judge_fit"
+        and not astra
+        and any((settings.fixtures / task / "astra").glob("*.jsonl"))
+        and any(
+            p.stem not in state.imported and known.get(p.stem, {}).get("task") == task
+            for p in paths
+        )
+    ):
+        raise ValueError("new judge answers after the recorder change require --astra")
     for path in sorted(paths):
         mapping = known.get(path.stem)
         if mapping is None:
@@ -789,11 +799,7 @@ def status(settings: Settings, task: str | None = None) -> list[TaskStatus]:
     all_maps = _maps(settings)
     rows = []
     for name in sorted(TASKS) if task is None else [_spec_name(task)]:
-        done = {
-            row["key"]
-            for path in sorted((settings.fixtures / name).rglob("*.jsonl"))
-            for row in read_jsonl(path)
-        }
+        done = {row.key for row in RecordingStore(settings.fixtures).rows(name)}
         mine = [m for m in all_maps if m["task"] == name]
         out = {
             row["key"]

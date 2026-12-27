@@ -352,7 +352,7 @@ def answers(
 
 
 def answered(settings: Settings) -> bool:
-    return any((settings.fixtures / "judge_fit").rglob("*.jsonl"))
+    return bool(RecordingStore(settings.fixtures).rows("judge_fit"))
 
 
 def load(settings: Settings) -> JudgePlan:

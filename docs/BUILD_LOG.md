@@ -1807,6 +1807,20 @@ finding 171). What git shows:
   procedure. They cannot establish agreement or comparable accuracy for either
   model on its own. The test and the thresholds remain as specified.
 
+- The independent recorder review found that a later plain import could still
+  stamp an Astra answer as Claude. It also found that the manifest checks only
+  covered direct shards. Both regression tests failed with `DID NOT RAISE`.
+  After the first Astra shard, a new judge answer requires the `--astra` option.
+  Apply the manifest tests at all depths. Count recorded answers from the same
+  two validated stores used for scoring. An unrelated file counted as an answer
+  before this change. The revised checks passed in the disposable offline clone.
+- Make the mix visible in the generated report, results and limits. Count
+  questions and planted pairs separately by actual recorder. Also count repeats
+  with two numeric answers that crossed recorders. Attribute the early answers
+  by run history, since the Claude fixture's target differs from the model used.
+  Include missing answers and explain the transfer assumption behind the
+  corrected interval. Keep the original scoring and error rules.
+
 ## M8
 
 - **The container was not run.** No Docker daemon here, as under R1. `make m8` runs in the same

@@ -27,7 +27,7 @@ The one place that says how far the build is. Other passages here and in the [RE
 | Full demo (M8) | Not yet | `m8` stands under `IN_CHECK` in the `Makefile` |
 | `make verify` passes | Not yet | It ends with "all steps passed". It runs already, and it fails while a step above is not done |
 
-Judging paused at the weekly Opus limit. The first 110 packs have been imported.
+The first 110 judge packs used Claude Opus 5.5 medium. After an interruption, the owner chose GPT-6.3 Astra High for unanswered packs and retries.
 The remaining packs and retries need fresh judges before the first scored run.
 See [the M7 log](BUILD_LOG.md#m7). The pending report includes the planted self-test.
 Only a scored report can supply the rule comparison and generate `docs/RESULTS.md`.
