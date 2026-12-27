@@ -66,11 +66,18 @@ def clear_set_quality(
             raise ValueError(f"{len(made)} clear {answer} pairs, expected {PER_ANSWER}")
     specificity = calls["good"].count("good")
     sensitivity = calls["bad"].count("bad")
+    result = consequence(specificity, sensitivity)
+    good, bad = (calls[answer].count("missing") for answer in ("good", "bad"))
+    if good or bad:
+        result["text"] += (
+            f" {good} of the {PER_ANSWER} good and {bad} of the {PER_ANSWER} bad planted pairs"
+            " have no answer from the judge and count as mistakes."
+        )
     return {
         "specificity": _rate(specificity, PER_ANSWER),
         "sensitivity": _rate(sensitivity, PER_ANSWER),
         "calls": {answer: {c: made.count(c) for c in CALLS} for answer, made in calls.items()},
-        **consequence(specificity, sensitivity),
+        **result,
     }
 
 

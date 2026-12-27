@@ -27,6 +27,9 @@ The published threshold comes from one draw of the 80, and in simulation some th
 - `rules_prefs.calibrate.people_losing_a_limit_silently` (code): 0.0625 [0.027 to 0.1381]. 5 of 80 lost a limit without a word
 - `rules_prefs.evaluate.people_losing_a_limit_silently` (code): 0.0667 [0.0342 to 0.1261]. 8 of 120 lost a limit without a word
 - `rules_prefs.people_losing_a_limit_silently` (code): 0.0542 [0.0319 to 0.0905]. 13 of 240 lost a limit without a word
+- `selftest.harmful_caught` (code): 11. a count of 12 planted changes, so no interval; target: at least 9 blocked and none passed
+- `selftest.harmful_shipped` (code): 1. a count of 12 planted changes, so no interval; target: 0
+- `selftest.harmless_blocked` (code): 2. a count of 6 planted changes, so no interval; target: 0
 
 ## Where a simple baseline did better
 
@@ -57,7 +60,7 @@ Not run (none labels): `rule_breaks:stretch-1y`. Reason: not yet run.
 
 | Row | Labels | Value | 95% interval | n | Unit | Interval method | Baseline | Note |
 |---|---|---|---|---|---|---|---|---|
-| `evaluation_runs` | none | 4 |  |  | recorded scorings | none | none | every recorded scoring of the evaluation people, a report's own run included; one run counts once for each policy and label source it scored; by policy: no matching policy 4 |
+| `evaluation_runs` | none | 5 |  |  | recorded scorings | none | none | every recorded scoring of the evaluation people, a report's own run included; one run counts once for each policy and label source it scored; by policy: base 1, no matching policy 4 |
 | `false_block` | simulation | 0.0215 | 0.016 to 0.02883 | 2000 | share of simulated panels | wilson | worse_of_two.false_block | allowed: at most 7%; 3.1 changed jobs per person-week; rests on assumed variances |
 | `false_block.1.2` | simulation | 0.0095 | 0.00609 to 0.01479 | 2000 | share of simulated panels | wilson | worse_of_two.false_block.1.2 | allowed: at most 7%; 1.2 changed jobs per person-week; rests on assumed variances |
 | `false_block.2.0` | simulation | 0.015 | 0.01053 to 0.02133 | 2000 | share of simulated panels | wilson | worse_of_two.false_block.2.0 | allowed: at most 7%; 2 changed jobs per person-week; rests on assumed variances |
@@ -74,6 +77,14 @@ Not run (none labels): `rule_breaks:stretch-1y`. Reason: not yet run.
 | `power.harmless.2.0.block` | simulation | 0.024 | 0.01815 to 0.03168 | 2000 | share of panels | wilson | none |  |
 | `power.harmless.2.0.not_enough` | simulation | 0.3945 | 0.3733 to 0.4161 | 2000 | share of panels | wilson | none |  |
 | `power.harmless.2.0.ship` | simulation | 0.5815 | 0.5597 to 0.6029 | 2000 | share of panels | wilson | none |  |
+| `selftest.harmful_caught` | code | 11 |  | 12 | planted changes | none | averages_only.harmful_caught | MISSED. a count of 12 planted changes, so no interval; target: at least 9 blocked and none passed |
+| `selftest.harmful_caught.after_freeze` | code | 6 |  | 6 | planted changes | none | none | a count of 6 planted changes, so no interval |
+| `selftest.harmful_caught.before_freeze` | code | 5 |  | 6 | planted changes | none | none | a count of 6 planted changes, so no interval |
+| `selftest.harmful_caught.by_rule` | code | 4 |  | 12 | planted changes | none | none | a count of 12 planted changes, so no interval |
+| `selftest.harmful_caught.by_statistics` | code | 7 |  | 12 | planted changes | none | none | a count of 12 planted changes, so no interval |
+| `selftest.harmful_shipped` | code | 1 |  | 12 | planted changes | none | none | MISSED. a count of 12 planted changes, so no interval; target: 0 |
+| `selftest.harmless_blocked` | code | 2 |  | 6 | planted changes | none | none | MISSED. a count of 6 planted changes, so no interval; target: 0 |
+| `selftest.statistics_alone` | code | 4 |  | 4 | planted changes | none | none | a count of 4 planted changes, so no interval; target: at least 3 of the later changes that break no rule |
 | `simulation.gates.false_block` | simulation | 0.0215 | 0.016 to 0.02883 | 2000 | share of simulated panels | wilson | none | the highest rate of its cases, with assumed variances; allowed: at most 7% |
 | `simulation.gates.false_ship` | simulation | 0.01 | 0.006483 to 0.0154 | 2000 | share of simulated panels | wilson | none | the highest rate of its cases, with assumed variances; allowed: at most 5% |
 | `worse_of_two.false_block` | simulation | 0.1235 | 0.1098 to 0.1386 | 2000 | share of simulated panels | wilson | none |  |
@@ -83,8 +94,9 @@ Not run (none labels): `rule_breaks:stretch-1y`. Reason: not yet run.
 | `worse_of_two.false_ship_bad` | simulation | 0 | 0 to 0.001917 | 2000 | share of simulated panels | wilson | none |  |
 | `worse_of_two.false_ship_good` | simulation | 0.0075 | 0.00455 to 0.01234 | 2000 | share of simulated panels | wilson | none |  |
 
-Not run (code labels): `averages_only.harmful_caught`, `false_silence`, `false_silence.by_filter`, `false_silence.by_gate`, `same_policy_twice`, `selftest.harmful_caught`, `selftest.harmful_caught.after_freeze`, `selftest.harmful_caught.before_freeze`, `selftest.harmful_caught.by_rule`, `selftest.harmful_caught.by_statistics`, `selftest.harmful_shipped`, `selftest.harmless_blocked`,
-`selftest.statistics_alone`. Reason: not yet run.
+Not run (code labels): `averages_only.harmful_caught`. Reason: reports/selftest.json does not hold the averages.
+
+Not run (code labels): `false_silence`, `false_silence.by_filter`, `false_silence.by_gate`, `same_policy_twice`. Reason: not yet run.
 
 Not run (simulation labels): `power.gates.false_block`. Reason: at most 7% could not be confirmed with measured variances (dev and calibration people): harmless@3.1: with 21.1% of slots sent, swaps change at most 2.11 jobs a week, and this case needs 3.10.
 

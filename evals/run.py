@@ -281,10 +281,18 @@ def _group_rows(
 
 
 def code_rows(
-    world: World, scored: Scored, draws: Draws, variants: Variants | None
+    world: World,
+    scored: Scored,
+    draws: Draws,
+    variants: Variants | None,
+    *,
+    by_code: Scored | None = None,
 ) -> tuple[Rows, list[str]]:
     """The rows that rest on code labels or on none, whatever chose the threshold. Returns the
-    engineering gates that failed as well."""
+    engineering gates that failed as well.
+
+    `by_code` is the run at the threshold chosen with code labels, when `scored` used another.
+    Rule breaks must then be 0 at both thresholds, and their rows say which count is which."""
     who = world.scene.panel.indices(scored.ids)
     weights = m.resamples(len(who), draws.rates, draws.seed)
     good, plain = world.labels["code"][who] == replay.GOOD, world.plainly_bad[who]
@@ -299,12 +307,34 @@ def code_rows(
         f":{NEW}": len(pipeline.breaks(world, scored.new, scored.ids)),
         "search_only.": len(_search_breaks(world, who, search)),
     }
+    at_code = (
+        {}
+        if by_code is None
+        else {
+            "": len(pipeline.breaks(world, by_code.old, by_code.ids)),
+            f":{NEW}": len(pipeline.breaks(world, by_code.new, by_code.ids)),
+        }
+    )
     for system, sends in (("", base), (f":{NEW}", new), ("search_only.", search)):
         own = system == "search_only."
 
         def named(name: str, system: str = system) -> str:
             return name + system if system.startswith(":") else system + name
 
+        told: dict[str, Any] = {}
+        if not own and broken[system]:
+            told = {"status": "missed", "reason": "must be 0"}
+        if system in at_code:
+            counts = (
+                f"at the threshold chosen with {scored.source} labels: {broken[system]}; "
+                f"at the threshold chosen with code labels: {at_code[system]}"
+            )
+            either = broken[system] or at_code[system]
+            told = (
+                {"status": "missed", "reason": f"must be 0 at both thresholds; {counts}"}
+                if either
+                else {"reason": counts}
+            )
         rows.append(
             m.ratio(
                 named("violations_sent"),
@@ -317,11 +347,11 @@ def code_rows(
         rows.append(
             m.share(
                 named("rule_breaks"), wrong, int(sends.sent.sum()), unit=m.SENDS, source="none",
-                baseline=None if own else "search_only.rule_breaks",
-                **({} if own or not wrong else {"status": "missed", "reason": "must be 0"}),
+                baseline=None if own else "search_only.rule_breaks", **told,
             )
         )  # fmt: skip
     failed = [f"rule_breaks{p}" for p in ("", f":{NEW}") if broken[p]]
+    failed += [f"rule_breaks{p} (code threshold)" for p, n in at_code.items() if n]
 
     twice = pipeline.compare_policies(
         world, OLD, OLD, people=scored.ids, lam=scored.old.lam, verdict=False, draws=1,
@@ -469,6 +499,11 @@ def build(
     used = {"code": thresholds(world, by_code)}
 
     row = None if judge is None else judge_quality.quality_row(*judge.quality)
+    explanation = (
+        NOT_YET
+        if judge is None
+        else str(judge_quality.clear_set_quality(judge.planted, judge.planted_answers)["text"])
+    )
     if judge is None or corpus_kind == "invented":
         why = INVENTED if corpus_kind == "invented" else NOT_YET
         rows += m.blank([*quality, *effects], "full", "not_run", why)
@@ -476,7 +511,7 @@ def build(
         rows += blanks(HUMAN_ROWS, ("human", "combined"), "not_run",
                         why if why == INVENTED else f"{why}; human labels 0 of {PLANNED} planned")  # fmt: skip
     elif row == "withheld":
-        why = str(judge_quality.consequence(*judge.quality)["text"])
+        why = explanation
         rows += [*judge_rows(judge), *m.blank([*quality, *effects], "full", "withheld", why)]
         rows += blanks(JUDGED_BLANKS, ("full",), "withheld", why)
         rows += blanks(HUMAN_ROWS, ("human", "combined"), "withheld", why)
@@ -496,12 +531,14 @@ def build(
             if main.found.verdict:
                 comparisons.append(comparison_record(judged, main, full_effects))
         else:
-            why = str(judge_quality.consequence(*judge.quality)["text"])
+            why = explanation
             rows += m.blank(full_effects, "full", "withheld", why)
     labelled = collected(human)
     rows.append(m.count("human_labels", labelled, n=PLANNED, unit="labels", source="none",
                         why=f"human labels {labelled} of {PLANNED} planned"))  # fmt: skip
-    more, failed = code_rows(world, main, draws, variants)
+    more, failed = code_rows(
+        world, main, draws, variants, by_code=None if main is by_code else by_code
+    )
     judged_too = judged if judged is not world and row == "allowed" else None
     others_found = secondary.build(world, judged_too, ids, draws)
     more += others_found.rows
@@ -509,8 +546,7 @@ def build(
     comparisons += others_found.comparisons
     if judged_too is None:
         status: Any = "not_run" if judge is None or corpus_kind == "invented" else "withheld"
-        why = NOT_YET if judge is None else str(judge_quality.consequence(*judge.quality)["text"])
-        why = INVENTED if corpus_kind == "invented" else why
+        why = INVENTED if corpus_kind == "invented" else explanation
         more += m.blank(others_found.judgeable, "full", status, why)
     synthetic = world.name == "invented" or any(r.synthetic for r in human)
     synthetic = synthetic or (judge is not None and judge.synthetic)
@@ -642,6 +678,20 @@ def keep_sample(settings: Settings, made: Contents) -> str:
     return f"sample for human grades: {write_sample(settings, made.sample)}"
 
 
+def uses(made: Contents) -> set[tuple[str, str]]:
+    """Every published policy and label source, even when no Holm label was possible."""
+    used = {(found.label_source, found.new) for found in made.comparisons}
+    for row in made.metrics:
+        if row.value is None or row.label_source in ("none", "simulation"):
+            continue
+        _, split, policy = row.id.rpartition(":")
+        if row.id == "bad_morning_rate":
+            used.add((row.label_source, NEW))
+        elif split and policy in (NEW, *secondary.SECONDARY):
+            used.add((row.label_source, policy))
+    return used
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     from evals import report
 
@@ -661,14 +711,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"not ready: {error}")
         return 1
     date = asked.date or dt.datetime.now(dt.UTC).date().isoformat()
-    scored = {
-        found.label_source
-        for found in made.metrics
-        if found.id == "bad_morning_rate" and found.value is not None
-    }
-    used = {(source, NEW) for source in scored}
-    used |= {(found.label_source, found.new) for found in made.comparisons}
-    for source, policy in sorted(used):
+    for source, policy in sorted(uses(made)):
         add_line(
             settings.root,
             PanelUse(date=date, commit=commit, policy=policy, label_source=source,
