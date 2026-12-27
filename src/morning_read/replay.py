@@ -202,7 +202,15 @@ def compare(
 
 def _same_world(old: engine.Slates, new: engine.Slates, labels: Labels) -> None:
     worlds = [(s.scene.panel.person_ids, s.scene.corpus.opening_ids) for s in (old, new)]
-    if worlds[0] != worlds[1]:
+    left, right = old.scene.corpus, new.scene.corpus
+    # A fields hook can change readers' interpretations, but not the underlying postings.
+    if (
+        worlds[0] != worlds[1]
+        or old.scene.panel.input_hash != new.scene.panel.input_hash
+        or left.openings != right.openings
+        or left.dates != right.dates
+        or not np.array_equal(left.live, right.live)
+    ):
         raise ValueError("both runs need the same people and openings")
     if labels.shape != tuple(map(len, worlds[0])):
         raise ValueError("labels must be [people, openings] of the whole panel")

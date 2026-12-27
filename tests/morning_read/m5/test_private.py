@@ -205,3 +205,13 @@ def test_what_was_read_from_a_conversation_keeps_the_earlier_rule() -> None:
     assert spoken.reason_dropped is False
     known = parse_message("Remote only as I use crutches", "p0001", "2026-12-25", CITIES, turn=2)
     assert known.reason_dropped and "crutches" not in repr(known)
+
+
+@pytest.mark.parametrize("reason", ["due to drevenia", "since I have drevenia"])
+def test_a_reason_between_two_dated_jobs_is_not_quoted(reason: str) -> None:
+    text = f"I worked 2018-2020, paused {reason}, then worked 2021-2023."
+    reading = parse_message(text, "p0001", "2026-12-25", CITIES)
+    event = next(e for e in reading.events if e.field == "years_experience")
+    assert event.reason_dropped
+    assert event.source_quote and "drevenia" not in event.source_quote
+    assert "drevenia" not in repr(reading)
