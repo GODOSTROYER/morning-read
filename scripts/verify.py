@@ -141,6 +141,18 @@ def check_simulations(root: Path, wanted: Mapping[str, str]) -> str:
     return f"{len(wanted)} file{'s' if len(wanted) != 1 else ''} made from the inputs as they stand"
 
 
+def check_release(root: Path) -> str:
+    """A reproducible pending report still lacks the scored release and its generated page."""
+    for name in REPORTS:
+        path = root / name
+        if not path.is_file() or not path.read_bytes().strip():
+            raise Failed(f"missing or empty release file: {name}")
+    data = json.loads((root / "reports/report.json").read_text("utf-8"))
+    if data.get("synthetic") or not (data.get("scored") or {}).get("input_hashes"):
+        raise Failed("the report has no scored run on committed inputs")
+    return "scored report and generated results present"
+
+
 def check_report(root: Path) -> str:
     """`make report` gives the committed bytes, twice. The committed files are put back."""
 
@@ -218,6 +230,7 @@ def steps(root: Path) -> list[Step]:
         *(Step(f"make {name}", partial(make, root, name)) for name in SCANS),
         Step("simulation files", lambda: check_simulations(root, simulation_hashes(root))),
         *(Step(f"make {name}", partial(make, root, name)) for name in folders(root)),
+        Step("scored release", partial(check_release, root)),
         Step("make report, twice", partial(check_report, root)),
         Step("make demo", partial(check_demo, root)),
         Step("nothing left behind", partial(clean, "changed by the steps above")),

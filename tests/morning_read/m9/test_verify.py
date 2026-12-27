@@ -236,3 +236,20 @@ def test_the_target_runs_the_script_with_the_network_closed() -> None:
         ["make", "-n", "verify"], cwd=ROOT, capture_output=True, text=True, check=True
     )
     assert "tests/morning_read/r1/offline.py python scripts/verify.py" in done.stdout
+
+
+def test_repeatable_pending_report_is_not_a_scored_release(tmp_path: Path) -> None:
+    root = report_project(tmp_path, "echo one > reports/report.json")
+    assert verify.run(steps(root, "make report, twice")) == 0
+    report = root / "reports" / "report.json"
+    report.write_text(json.dumps({"scored": None}), "utf-8")
+    (root / "reports" / "report.md").write_text("pending", "utf-8")
+    (root / "docs").mkdir()
+    results = root / "docs" / "RESULTS.md"
+    assert verify.run(steps(root, "scored release")) == 1
+    results.write_text("an old page", "utf-8")
+    assert verify.run(steps(root, "scored release")) == 1
+    report.write_text(json.dumps({"scored": {"input_hashes": {"a": "b"}}}), "utf-8")
+    assert verify.run(steps(root, "scored release")) == 0
+    results.write_text("", "utf-8")
+    assert verify.run(steps(root, "scored release")) == 1

@@ -417,7 +417,7 @@ Keep the earlier result in view beside the new one. Never change a margin, a thr
 From the build log and the status table. Each is a gap in what was done or tested, not a known fault.
 
 - **Every step marked "Not yet" under [Status](#status).** That can include the freeze, the self-test, the judging, the scored run, the full demo and `make verify`. What rests on such a step has not been shown.
-- **Live model mode.** It was never run against the real service. Its request was checked by hand with a stand-in and no network. Model names and prices were not checked again online. Recheck `prices.yaml` before any live run, and keep the key in `.env` only.
+- **Live model mode.** It was never run against the real service. Its request was checked by hand with a stand-in and no network. The model IDs and standard and batch prices matched the official pages on 2026-12-27. Recheck `prices.yaml` before any live run, and keep the key in `.env` only.
 - **The container.** It was not run in the build session (action 6).
 - **The JTH command on real data.** Its column names are assumed (action 5).
 - **Any grade or check by a person.** Tests use invented files, which the real import refuses (actions 2 and 3).

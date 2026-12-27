@@ -648,6 +648,12 @@ mornings. Its simulation includes another harm, so it cannot isolate that limit.
   typed versus recorded distinction as the rest of the reader (d0e5434).
   `test_private.py` printed `123 passed in 0.33s`.
 
+- **2026-12-27. Live price table recheck.** Checked the model IDs and list
+  prices, including batch and the short-prompt condition, on the official
+  overview and pricing pages listed in `prices.yaml`. They still match the
+  original table. Preserve the original read date and record today's recheck
+  separately. No change to the client. No live model requests.
+
 ## M2
 - **2026-12-25. Choices in the people tables,** which until now stood only in the sealed tables:
   - Everyone takes full-time work. Internships are added for 35% of people with 0 to 2 years.
@@ -2082,3 +2088,11 @@ finding 171). What git shows:
   The repeat at 8894870 exposed the path conflict above. The verification command
   reports the licence issue twice, directly and in the M1 repository test.
   No waiver or xfail was added.
+
+- **2026-12-27. Release verification.** A pending report reproduced twice
+  on an invented project, which previously satisfied the report step even
+  without a results page. The added test failed first. Keep the exact-byte
+  check and separately require a scored report with input hashes and all
+  three nonempty release files. The check makes no demand on the outcome.
+  `test_repeatable_pending_report_is_not_a_scored_release` and the price
+  registry and rebuild tests gave `6 passed` in the isolated clone.

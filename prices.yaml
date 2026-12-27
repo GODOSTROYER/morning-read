@@ -2,7 +2,7 @@
 # Answers recorded by build subagents are not answers from these models, so nothing here
 # says anything about their quality, speed or cost.
 read_on: "2026-12-25"
-rechecked: "not rechecked online in the build session: host not allowed; recheck before any live run"
+rechecked: "2026-12-27: model IDs, standard and batch list prices confirmed at both sources below. Recheck before a live run."
 sources:
   - https://platform.claude.com/docs/en/models/overview
   - https://platform.claude.com/docs/en/about-claude/pricing
