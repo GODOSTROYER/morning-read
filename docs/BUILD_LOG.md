@@ -308,6 +308,13 @@ threshold, target or person.
 - **2026-12-25. The claims check reads clauses.** A denial counts only in the same clause and at most
   five words before the claim. It still knows phrases and no meaning, so a person must read too.
 
+- **2026-12-27. Package boundary in the fresh clone at 75a6cce.** Besides the three
+  licence findings, M1 reported `morning_read/cli_capture.py runs evals`. That was the
+  printed instruction for regenerating power by change. Ship both removal guides as
+  plain text resources. The command prints the same text and runs no evaluation.
+  The boundary and guide checks printed `54 passed, 2 deselected in 4.54s`.
+  Both resources were present byte for byte in the offline wheel.
+
 ## M3
 
 - **2026-12-25. The simulation's generative model was written down before any verdict was

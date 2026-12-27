@@ -7,6 +7,7 @@ import time
 from collections import Counter
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from importlib.resources import files
 from typing import Annotated, Final
 
 import httpx
@@ -145,32 +146,13 @@ def near_duplicates_command() -> None:
     typer.echo(f"groups: {len(groups)}  repeats: {sum(len(group) - 1 for group in groups)}")
 
 
-BEFORE_SCORING: Final = """\
-No scored run exists, so the risk model is fitted and the threshold chosen again, also after the freeze.
-1. Correct by hand what is marked so above. Then commit every edited file outside data/raw/ and work/.
-2. make after-removal
-   makes reports/fields.json, reports/label_rates_dev.json, policies/risk@1.json and
-   evals/measured_variances.json again, the database, and reports/wide.json if it exists.
-3. make sim
-   makes reports/power.json again from the new variances. It takes long: run it in the background.
-   python -m evals.selftest power
-   makes reports/power_by_change.json again, if it exists. About 40 minutes, in the background too.
-4. make report
-   if reports/report.json exists.
-5. Commit the files that steps 2 to 4 changed. Then run make check, push and deploy a new image."""
+BEFORE_SCORING: Final = (
+    files("morning_read").joinpath("removal_before.txt").read_text("utf-8").strip()
+)
 
-AFTER_SCORING: Final = """\
-A scored run exists, so nothing is fitted again and no threshold moves.
-1. Correct by hand what is marked so above. Then commit every edited file outside data/raw/ and work/.
-2. make after-removal
-   makes reports/fields.json and reports/label_rates_dev.json again, and the database.
-   Commit the two reports.
-3. Make a new scored run: 'How a new input reaches the page' in docs/HANDOVER.md.
-   It takes the thresholds as scored and says that a posting was removed. Commit what it writes.
-4. Run make check, push and deploy a new image.
-Keep as scored, and never build again for this: policies/risk@1.json, evals/measured_variances.json,
-reports/power.json, reports/power_by_change.json, reports/wide.json, reports/selftest.json
-and every threshold."""
+AFTER_SCORING: Final = (
+    files("morning_read").joinpath("removal_after.txt").read_text("utf-8").strip()
+)
 
 
 def _remedy(path: str) -> str:
