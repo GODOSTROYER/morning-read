@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Dataset results{% endblock %}
+{% block main %}
+<div class="lab">
+  <p class="kicker"><a href="/discover">Back to the job search</a> &nbsp; / &nbsp; Dataset results</p>
+  <h1>What carries over to other jobs?</h1>
+  {% if not report %}
+  <p>No discovery report is included in this copy. The invented examples still work offline.</p>
+  {% else %}
+  {% set r = report.remote %}
+  <p class="deck">Three synthetic Kaggle datasets let us check whether filtering leaves good search slots empty and whether job duties lead back to a title. Neither test tells us whether a human found the job useful.</p>
+  <section class="study">
+    <h2>Filter by remote work before choosing five</h2>
+    <p>Search once per distinct job title across {{ "{:,}".format(r.rows) }} postings.
+    Only jobs marked Yes for remote work qualify. In the unrestricted lists,
+    {{ r.raw_violations }} of {{ r.raw_slots }} results lacked that permission.</p>
+    <div class="scroll">
+      <table aria-label="Effect of the order of filtering">
+        <thead><tr><th scope="col">When to check</th><th scope="col">Slots filled</th><th scope="col">Violations</th></tr></thead>
+        <tbody>
+        <tr><th scope="row">Before ranking</th><td data-remote="before_slots">{{ "{:,}".format(r.before_slots) }}</td><td data-remote="before_violations">{{ "{:,}".format(r.before_violations) }}</td></tr>
+        <tr><th scope="row">After picking five</th><td data-remote="after_slots">{{ "{:,}".format(r.after_slots) }}</td><td>{{ "{:,}".format(r.after_violations) }}</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Earlier filtering filled more slots in {{ r.more }} of {{ r.queries }} searches.
+    It rescued <strong data-remote="recovered">{{ "{:,}".format(r.recovered) }}</strong> entirely empty lists.</p>
+    <p class="quiet">The second approach leaves rejected slots empty. A system that kept searching could recover them. The dataset omits country restrictions and working hours.</p>
+  </section>
+  <section class="study">
+    <h2>Can the search recover a hidden title?</h2>
+    <p>Search with a duty from one source. Hide the titles in the other and check if any of the first five results has the same title. A different title could still describe suitable work.</p>
+    <p>Tech and Roles are separate collections of synthetic postings. The O*NET® task check uses a shared occupation code instead of a title. In every comparison, a higher percentage means more recovered labels.</p>
+    <details>
+      <summary>What the four methods and columns mean</summary>
+      <p>Fixed first five ignores the query. BM25 rewards distinctive shared words. Local word vectors compare words by similarity. Rank fusion combines the last two lists.</p>
+      <p>All queries count in the first two percentages. The last percentage only counts queries whose label is available. A dash means that none were available. Each shared-title study draws its own sample before applying the query cap.</p>
+    </details>
+  </section>
+  {% for key, title in studies.items() %}
+    {% set item = report.retrieval[key] %}
+    {% set score = item.metrics %}
+    <section class="study" id="study-{{ key }}">
+      <h2>{{ title }}</h2>
+      {% if score %}
+        <p>{{ "{:,}".format(score.queries) }} queries · {{ "{:,}".format(item.counts.gallery_selected) }} candidate duties</p>
+        {% if not score.supported_queries %}
+        <p class="hint">No matching label was present for any query in this sample. All methods must score zero here. See the separate shared-title check.</p>
+        {% else %}
+        <p>A matching label was available for {{ "{:,}".format(score.supported_queries) }} queries.</p>
+        {% endif %}
+        <div class="scroll">
+          <table aria-label="{{ title }}">
+            <thead><tr>
+              <th scope="col">Method</th><th scope="col">First result</th><th scope="col">First five</th><th scope="col">First five if available</th>
+            </tr></thead>
+            <tbody>
+            {% for method, label in methods.items() %}
+            {% set m = score.methods[method] %}
+              <tr><th scope="row">{{ label }}</th><td>{{ pct(m.hit_at_1) }}</td><td data-rate="{{ key }}-{{ method }}">{{ pct(m.hit_at_5) }}</td><td>{{ pct(m.supported_hit_at_5) }}</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if score.supported_queries %}
+        <p class="quiet">Against BM25 at five, fusion gained {{ score.methods.hybrid.wins }} matches and lost {{ score.methods.hybrid.losses }}. The other {{ score.methods.hybrid.ties }} queries tied.</p>
+        {% endif %}
+      {% else %}
+        <p>No usable pairs remained after checking overlap.</p>
+      {% endif %}
+    </section>
+  {% endfor %}
+  {% set y = report.experience %}
+  <section class="study">
+    <h2>Does the minimum number of years count?</h2>
+    <p>The parser and an independent reader disagreed on <strong data-years="minimum_mismatches">{{ "{:,}".format(y.minimum_mismatches) }}</strong> of {{ "{:,}".format(y.rows) }} structured years fields. There were {{ y.missing }} blank and {{ y.ambiguous }} ambiguous entries.</p>
+    <p>At the stated minimum, <strong data-years="at_mismatches">{{ "{:,}".format(y.at_mismatches) }}</strong> of {{ "{:,}".format(y.at_checks) }} checks failed. One month below it, <strong data-years="below_mismatches">{{ "{:,}".format(y.below_mismatches) }}</strong> of {{ "{:,}".format(y.below_checks) }} failed.</p>
+    <p class="quiet">This checks simple bounds. It does not show that the system understands free text, alternatives, city exceptions or mixed languages.</p>
+  </section>
+  <section class="study">
+    <h2>What still needs a person</h2>
+    <p>Have people choose a duty before seeing the candidates. Hide which search returned each job. Compare the new leads they would pursue with the ones that disappeared, counting every empty list.</p>
+    <p><a href="https://github.com/GODOSTROYER/morning-read/tree/claude/clever-euler-03n21n/experiments/discovery" rel="noreferrer">Read the protocol, data credits and full results</a></p>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

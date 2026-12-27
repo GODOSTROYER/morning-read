@@ -11,6 +11,7 @@
 !policies
 !prompts
 !reports
+!experiments/discovery/reports/report.json
 data/raw
 data/cache
 data/build

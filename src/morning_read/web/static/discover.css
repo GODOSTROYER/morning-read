@@ -1,0 +1,60 @@
+.lab { --gap: clamp(1.2rem, 4vw, 3.4rem); }
+.lab h1 { font-family: Georgia, "Times New Roman", serif; font-size: clamp(2rem, 4.5vw, 3rem);
+  max-width: 23ch; font-weight: 500; letter-spacing: -.025em; line-height: 1.08; }
+.lab .deck { font-size: 1.06rem; margin: 1rem 0 1.8rem; }
+.lab .kicker { color: var(--accent); font-size: .9rem; font-weight: 600; margin-bottom: .8rem; }
+.experiment { display: grid; grid-template-columns: minmax(19rem, 2fr) minmax(0, 3fr);
+  align-items: start; gap: var(--gap); }
+.experiment form { background: var(--panel); padding: clamp(1rem, 2vw, 1.5rem); min-width: 0;
+  border: 1px solid var(--rule); border-radius: .6rem; }
+.experiment .control { min-width: 0; margin-bottom: .85rem; }
+.experiment label { display: block; margin-bottom: .3rem; font-weight: 600; font-size: .94rem; }
+.experiment select, .experiment textarea { display: block; width: 100%; }
+.experiment textarea { line-height: 1.4; }
+.experiment .inline-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 .8rem; }
+.experiment .control p, .experiment form > .quiet { margin: .4rem 0 0; }
+.experiment details { border-top: 1px solid var(--rule); }
+.experiment details[open] summary { margin-bottom: .35rem; }
+.experiment details + .control { margin-top: .65rem; }
+.lab .submit-row { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin: .8rem 0; }
+.lab .samples { margin-top: 1rem; }
+.lab .samples legend { color: var(--soft); font-size: .92rem; }
+.lab .samples button { color: var(--accent); background: transparent; padding: .45rem .65rem .45rem 0;
+  font-size: .9rem; text-decoration: underline; text-underline-offset: .2em; }
+.lab .hint { color: var(--open); background: var(--open-soft); padding: .55rem .8rem;
+  margin: 0 0 1rem; border-radius: .35rem; font-size: .93rem; }
+.lab #outcome, .lab #examples { scroll-margin-top: 1rem; }
+.lab #outcome:focus { outline: none; }
+.lab #outcome h2 { font-size: clamp(1.27rem, 2.5vw, 1.57rem); }
+.lab #verdict { padding: 1rem 1.25rem; border-left: .28rem solid var(--open);
+  background: var(--panel); margin-bottom: 1.65rem; }
+.lab #verdict[data-status="pass"] { border-color: var(--good); }
+.lab #verdict[data-status="fail"] { border-color: var(--bad); }
+.lab #verdict h2 { margin-top: .55rem; }
+.lab #verdict p:last-child { margin-bottom: 0; }
+.lab .fact-line { font-size: .96rem; margin-bottom: .55rem; }
+.lab .fact-line strong { margin-right: .25rem; }
+.matches li { display: flex; align-items: flex-start; gap: 1rem; padding: 1rem 0; border-top: 1px solid var(--rule); }
+.matches .place { font: 1.6rem/1 Georgia, serif; color: var(--accent); min-width: 1.25rem; }
+.matches h3, .matches p { margin-bottom: .35rem; }
+.matches .source { margin-top: .2rem; }
+.matches .hint { margin: .6rem 0 0; }
+.lab #examples, .lab .next-case { margin-top: 2rem; border-top: 2px solid var(--ink); padding-top: 1.5rem; }
+.lab .next-case { display: grid; gap: .65rem; }
+.case-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--gap); }
+.case-list li { padding: 1rem 0; border-top: 1px solid var(--rule); }
+.case-list a { font-size: 1.1rem; font-weight: 600; }
+.case-list p { margin: .35rem 0 0; }
+.lab table { font-variant-numeric: tabular-nums; overflow-wrap: normal; }
+.lab .case-nav { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-bottom: .8rem; font-size: .9rem; font-weight: 600; }
+.lab .study { border-top: 1px solid var(--rule); padding-top: 1.3rem; }
+.lab .study .scroll { max-width: 52rem; }
+.lab .study td { text-align: right; }
+.lab .study th[scope="col"]:not(:first-child) { text-align: right; }
+.lab .study td[data-rate] { font-weight: bold; color: var(--accent); background: var(--accent-soft); }
+@media (max-width: 47rem) {
+  .experiment, .case-list { grid-template-columns: minmax(0, 1fr); }
+  .lab td, .lab th { padding: .45rem .35rem; font-size: .9rem; }
+  .lab .scroll th, .lab .scroll td { min-width: 4.6rem; }
+}
+@media (max-width: 23rem) { .experiment .inline-fields { grid-template-columns: minmax(0, 1fr); } }

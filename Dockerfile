@@ -14,6 +14,7 @@ COPY fixtures ./fixtures
 COPY policies ./policies
 COPY prompts ./prompts
 COPY reports ./reports
+COPY experiments ./experiments
 RUN uv sync --frozen --no-dev
 RUN .venv/bin/mr build-db && .venv/bin/python -m evals.build_labels && .venv/bin/python -m evals.build_judge_labels
 
@@ -27,6 +28,7 @@ COPY --from=build /app/data/cities.yaml /app/data/skills.yaml /app/data/title_fa
 COPY --from=build /app/data/build/morning.sqlite ./data/build/morning.sqlite
 COPY --from=build /app/policies ./policies
 COPY --from=build /app/reports ./reports
+COPY --from=build /app/experiments/discovery/reports/report.json ./experiments/discovery/reports/report.json
 ARG MR_COMMIT=""
 ENV MR_COMMIT=$MR_COMMIT PYTHONDONTWRITEBYTECODE=1
 USER nobody

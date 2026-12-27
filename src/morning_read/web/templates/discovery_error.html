@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Check the example{% endblock %}
+{% block main %}
+<div role="alert">
+  <h1>One of the fields needs a second look</h1>
+  {% if lab %}
+  <p>Choose one option per field. Fill in any empty text and stay within its character limit.</p>
+  {% else %}
+  <p>{{ reason }}</p>
+  {% endif %}
+</div>
+<p>Go back to edit your answers or <a href="/discover{% if lab %}/{{ slug }}{% endif %}">start the example again</a>.</p>
+{% endblock %}

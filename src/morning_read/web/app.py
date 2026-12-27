@@ -26,6 +26,7 @@ from starlette.exceptions import HTTPException
 from morning_read.mornings import KNOWN_BIAS
 from morning_read.web import (
     changes,
+    discover,
     editing,
     evidence,
     explore,
@@ -171,6 +172,48 @@ def create_app(
         return JSONResponse(
             {"status": "ok", "build": demo.build_hash, "commit": os.environ.get("MR_COMMIT")}
         )
+
+    @app.get("/discover/evidence", response_class=HTMLResponse)
+    def discovery_evidence() -> HTMLResponse:
+        return page("transfer.html", nav="discover", external_evidence=True, **discover.evidence())
+
+    @app.api_route("/discover", methods=["GET", "POST"], response_class=HTMLResponse)
+    @app.api_route("/discover/{slug}", methods=["GET", "POST"], response_class=HTMLResponse)
+    async def discovery_page(request: Request) -> HTMLResponse:
+        # Resolve the choice from the URL path alone. A query string never supplies form facts.
+        slug = str(request.path_params.get("slug", ""))
+        lab = discover.LABS.get(slug)
+        if slug and lab is None:
+            raise HTTPException(404)
+        body: Body | None = None
+        if request.method == "POST":
+            kind = request.headers.get("content-type", "").partition(";")[0].strip().lower()
+            body = await read_body(request) if kind == "application/x-www-form-urlencoded" else {}
+        with quiet_errors(NOT_WORKED, 500):
+            try:
+                state = discover.exercise(lab, body) if lab else discover.search(body)
+            except ValueError as exc:
+                reason = (
+                    str(exc)
+                    if isinstance(exc, discover.FormError)
+                    else (
+                        "Check both shifts. Use 24-hour times and end each shift after its start on the same day."
+                    )
+                )
+                response = page(
+                    "discovery_error.html", 422, nav="discover", slug=slug, lab=lab, reason=reason
+                )
+            else:
+                response = page(
+                    "lab.html" if lab else "discover.html",
+                    nav="discover",
+                    labs=discover.LABS,
+                    lab=lab,
+                    slug=slug,
+                    **state,
+                )
+            response.headers["Cache-Control"] = "no-store"
+            return response
 
     def session_of(visit: str, person_id: str, request: Request) -> Session | None:
         """The visitor's session for this address. None for a clean start."""

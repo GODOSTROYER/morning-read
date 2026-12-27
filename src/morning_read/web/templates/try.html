@@ -4,6 +4,7 @@
 {% block main %}
 <div class="facts">
 <h1>{% if found %}{{ found.trace.headline }}{% else %}Paste a job posting and see what each rule makes of it{% endif %}</h1>
+<p>Like the work but can’t take the job? <a href="/discover">Search by the task you want to keep</a>.</p>
 {% if problem %}<p id="told" class="note" role="status">{{ problem }}</p>{% endif %}
 {% if found %}
 <div id="told">
