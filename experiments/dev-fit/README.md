@@ -70,3 +70,36 @@ probability. All trained alternatives use the original logistic solver
 and feature list. Their order, never their numerical risk, goes to the
 allocator. No model sees a name, protected trait, card or grade at
 ranking time.
+
+## Reproduce the comparison
+
+From a clone with the locked dependencies installed use
+
+```sh
+uv run --offline python -m evals.dev_study select
+uv run --offline python -m evals.dev_study report
+```
+
+The first command refits the alternatives with the recorded fitting
+judgements. The second checks the predictions against the committed
+lock before joining the reserved grades. It writes the study's own
+`reports/report.json` here. No raw text, API key or network is needed.
+The original study used `lock`, a signed commit, then `prepare` to
+draw the questions. Neither operation is part of replay.
+
+The lock covers the code, protocol, inputs, fitting records and both
+ordered slates. On the recording machine the public rows must also
+match the private plan and imported answers. On a clean clone the
+source of the numeric grades is the committed record. It contains
+request hashes and recorder IDs but no quotes. An answer still
+awaiting import blocks the report. An exhausted retry, an unavailable
+text and an uncertain answer count against the filled slot.
+
+For error analysis report the numbers of mornings gained and lost,
+explicit contradictions with the sealed limits, checks marked unknown,
+and agreement between code and numeric judgements on the same questions.
+A missing field can be flagged without failing a check. The guard tests
+what the system knew. A sealed contradiction tests the independent label.
+Search frequencies and skill weights use a single reconstructed corpus,
+including jobs only available later in that week. The original exposure
+rules still restrict the openings available on each morning.

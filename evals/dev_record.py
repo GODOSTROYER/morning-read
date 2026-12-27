@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from evals import judge_items as judge
-from evals.dev_rank import Pair, Study, fitting_pool, labels
+from evals.dev_rank import Pair, fitting_pool, labels
 from morning_read import packs
 from morning_read.capture import raw_text, removed_ids, stored_hash
 from morning_read.config import SEED, Settings
@@ -59,11 +61,17 @@ def setup(settings: Settings) -> Settings:
     return isolated
 
 
-def prepare(
-    settings: Settings, phase: str, study: Study, pairs: list[Pair]
-) -> list[packs.WorkItem]:
+def prepare(settings: Settings, phase: str) -> tuple[list[Pair], list[packs.WorkItem]]:
     from evals.dev_rank import dev_rows, partition
+    from evals.dev_study import locked, questions
 
+    if phase == "fit":
+        study, pairs = fitting_pool(settings)
+    elif phase == "audit":
+        study, _, old, new = locked(settings)
+        pairs = questions(study, old, new)
+    else:
+        raise ValueError("unknown phase")
     original = list(dev_rows(read_jsonl(settings.frozen / "people.jsonl")))
     expected = partition(r["person_id"] for r in original)[int(phase == "audit")]
     check_plan(pairs, expected, used=_budget(settings, phase))
@@ -104,20 +112,14 @@ def prepare(
     if path.exists() and path.read_text("utf-8") != encoded:
         raise ValueError("development draw changed")
     write_file(path, encoded)
-    return [requests[k] for k in sorted(requests, key=lambda k: judge.rank(SEED, "dev-fit", k))]
+    return pairs, [
+        requests[k] for k in sorted(requests, key=lambda k: judge.rank(SEED, "dev-fit", k))
+    ]
 
 
-def export(
-    settings: Settings, phase: str = "fit", *, reserved: tuple[Study, list[Pair]] | None = None
-) -> list[str]:
+def export(settings: Settings, phase: str = "fit") -> list[str]:
     isolated = side(settings)
-    if phase == "fit" and reserved is None:
-        study, pairs = fitting_pool(settings)
-    elif phase == "audit" and reserved is not None:
-        study, pairs = reserved
-    else:
-        raise ValueError("wrong phase or absent predictions")
-    items = prepare(settings, phase, study, pairs)
+    pairs, items = prepare(settings, phase)
     packs.write_items(isolated, TASK, items)
     plan = packs.plan(isolated, TASK, items, judge.JUDGE_FIT)
     if plan.items != len(items) or plan.within_cap != len(items):
@@ -128,12 +130,38 @@ def export(
     return ids
 
 
-def snapshot(settings: Settings, phase: str) -> None:
+def committed_text(settings: Settings, relative: Path) -> str:
+    return subprocess.check_output(
+        ["git", "show", f"HEAD:{relative.as_posix()}"], cwd=settings.root
+    ).decode()
+
+
+def verify_snapshot(settings: Settings, phase: str) -> None:
+    relative = STUDY / f"{phase}.jsonl"
+    path = settings.root / relative
+    if not path.is_file() or path.read_text("utf-8") != committed_text(settings, relative):
+        raise ValueError("development records must match the committed copy")
+    if (side(settings).work / f"{phase}.jsonl").is_file() and read_jsonl(path) != snapshot_rows(
+        settings, phase
+    ):
+        raise ValueError(
+            "development records differ from the original assignments or imported answers"
+        )
+
+
+def unanswered(state: packs._State, key: str) -> dict[str, Any]:
+    if state.tries(key) < packs.MAX_TRIES:
+        return {}
+    return {"exhausted": state.rejected[key]}
+
+
+def snapshot_rows(settings: Settings, phase: str) -> list[dict[str, Any]]:
     """Save grades, hashes and provenance only. Missing keys are never replaced."""
     if phase not in ("fit", "audit"):
         raise ValueError("unknown phase")
     isolated = side(settings)
     store = RecordingStore(isolated.fixtures)
+    state = packs._State.load(isolated)
     plan = read_jsonl(isolated.work / (phase + ".jsonl"))
     manifest = {r["pack_id"]: r for r in read_jsonl(isolated.manifest)}
     rows = []
@@ -142,7 +170,9 @@ def snapshot(settings: Settings, phase: str) -> None:
         key = row["key"]
         if key is not None:
             fixture = store.find(TASK, key)
-            if fixture is not None:
+            if fixture is None:
+                detail = unanswered(state, key)
+            else:
                 record = manifest[fixture.pack_id]
                 grade = JudgeGradeStored.model_validate(fixture.response)
                 if not (
@@ -151,6 +181,7 @@ def snapshot(settings: Settings, phase: str) -> None:
                     and fixture.input_refs["posting"] == row["content"]
                     and fixture.input_refs["fit_policy"] == hash_text(judge.load_policy(settings))
                     and fixture.recorded_by == "codex-subagent"
+                    and fixture_key(TASK, judge.JUDGE_FIT, fixture.input_refs) == key
                 ):
                     raise ValueError("recording does not match study")
                 detail = dict(
@@ -161,12 +192,17 @@ def snapshot(settings: Settings, phase: str) -> None:
                     effort=fixture.row()["effort"],
                     refs=fixture.input_refs,
                 )
-        rows.append(canonical_json(row | detail) + "\n")
+        rows.append(row | detail)
+    return rows
+
+
+def snapshot(settings: Settings, phase: str) -> None:
+    rows = snapshot_rows(settings, phase)
     dest = settings.root / STUDY / (phase + ".jsonl")
     if dest.exists():
         before = read_jsonl(dest)
         if len(before) != len(rows) or any(
-            not a.items() <= json.loads(b).items() for a, b in zip(before, rows, strict=True)
+            not a.items() <= b.items() for a, b in zip(before, rows, strict=True)
         ):
             raise ValueError("would replace a previous assignment or grade")
-    write_file(dest, "".join(rows))
+    write_file(dest, "".join(canonical_json(row) + "\n" for row in rows))

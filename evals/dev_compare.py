@@ -12,17 +12,20 @@ import numpy as np
 from evals import dev_rank as trial
 from evals import dev_skill, judge_items
 from evals.dev_guard import audit_slates
-from evals.dev_record import STUDY, TASK
+from evals.dev_record import STUDY, TASK, verify_snapshot
 from morning_read import engine, risk
 from morning_read.config import SEED, Settings
 from morning_read.hashing import number
 from morning_read.model_client import fixture_key, hash_text, read_jsonl
+from morning_read.packs import MAX_TRIES
 from morning_read.world import Scene
 
 Grades = dict[tuple[int, int], int | None]
 
 
-def counts(jobs: np.ndarray, grades: Grades, depth: int) -> dict[str, np.ndarray]:
+def counts(
+    jobs: np.ndarray, grades: Grades | np.ndarray, depth: int, *, plain: np.ndarray | None = None
+) -> dict[str, np.ndarray]:
     """Empty positions give zero good jobs. A lost or indeterminate grade is bad."""
     if not 1 <= depth <= jobs.shape[2]:
         raise ValueError("invalid slate depth")
@@ -30,8 +33,16 @@ def counts(jobs: np.ndarray, grades: Grades, depth: int) -> dict[str, np.ndarray
     selected = positions >= 0
     good = np.zeros_like(selected)
     unknown = np.zeros_like(selected)
+    contradictions = np.zeros_like(selected)
+    if isinstance(grades, np.ndarray) and (grades.dtype != np.bool_ or grades.ndim != 2):
+        raise ValueError("expected a boolean code-label table")
     for i, d, k in np.argwhere(selected).tolist():
         pair = i, int(positions[i, d, k])
+        if plain is not None:
+            contradictions[i, d, k] = plain[pair]
+        if isinstance(grades, np.ndarray):
+            good[i, d, k] = not grades[pair]
+            continue
         if pair not in grades:
             raise ValueError("pair missing from the planned comparison")
         value = grades[pair]
@@ -40,6 +51,7 @@ def counts(jobs: np.ndarray, grades: Grades, depth: int) -> dict[str, np.ndarray
     bad = selected & ~good
     return {
         "good": good.sum((1, 2)),
+        "plain": contradictions.sum((1, 2)),
         "bad": bad.sum((1, 2)),
         "empty": (~selected.any(2)).sum(1),
         "uncertain": unknown.sum((1, 2)),
@@ -47,7 +59,7 @@ def counts(jobs: np.ndarray, grades: Grades, depth: int) -> dict[str, np.ndarray
     }
 
 
-def paired(difference: np.ndarray, units: int) -> dict[str, Any]:
+def paired(difference: np.ndarray, units: int, *, lower_is_better: bool = False) -> dict[str, Any]:
     """Absolute share difference on fixed slots. Resample complete paired weeks."""
     if (
         difference.ndim != 1
@@ -59,13 +71,14 @@ def paired(difference: np.ndarray, units: int) -> dict[str, Any]:
     resampled = np.random.default_rng(SEED).choice(
         difference, (10000, len(difference)), replace=True
     )
+    improvement = -difference if lower_is_better else difference
     low, high = np.quantile(resampled.mean(axis=1) / units, [0.025, 0.975])
     return {
         "difference": float(difference.mean() / units),
         "lower": float(low),
         "upper": float(high),
-        "better": int((difference > 0).sum()),
-        "worse": int((difference < 0).sum()),
+        "better": int((improvement > 0).sum()),
+        "worse": int((improvement < 0).sum()),
         "tied": int((difference == 0).sum()),
     }
 
@@ -113,6 +126,8 @@ class Ranking:
     model: risk.RiskModel
 
     def week(self, study: trial.Study) -> engine.Slates:
+        if study.base.exposure.panel_cap_per_opening is not None:
+            raise ValueError("paired weeks require independent people")
         result = engine.run_slates(self.scene, study.base, self.model)
         if audit_slates(study.scene, study.base, result):
             raise ValueError("illegal admission or erased unknown")
@@ -144,11 +159,25 @@ def verify_grade(
         if (status == "plain") != is_plain or row["key"] is not None or "grade" in row:
             raise ValueError("invalid unjudged assignment")
         return 0 if is_plain else None
+    if "exhausted" in row:
+        attempts = row["exhausted"]
+        if (
+            status != "asked"
+            or is_plain
+            or not row["key"]
+            or "grade" in row
+            or not isinstance(attempts, list)
+            or len(attempts) != MAX_TRIES
+            or len(set(attempts)) != MAX_TRIES
+        ):
+            raise ValueError("invalid attempt history")
+        return None
     if status != "asked" or is_plain or "grade" not in row:
         raise ValueError("unfinished or inconsistent assignment")
     refs = row["refs"]
     valid = (
-        row["model"] == "gpt-6.3-astra"
+        set(refs) == {"person", "posting", "posting_text", "fit_policy"}
+        and row["model"] == "gpt-6.3-astra"
         and row["effort"] == "high"
         and refs["posting"] == content
         and refs["person"] == hash_text(text)
@@ -169,6 +198,7 @@ def grades_for(
     phase: str,
     expected: Sequence[trial.Pair],
 ) -> Grades:
+    verify_snapshot(settings, phase)
     rows = read_jsonl(settings.root / STUDY / f"{phase}.jsonl")
     if sorted((r["person"], r["opening"]) for r in rows) != sorted(expected):
         raise ValueError("not the exact pairs in the draw")

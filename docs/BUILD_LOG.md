@@ -2294,3 +2294,27 @@ finding 171). What git shows:
   First export exposed a missing directory. A regression test failed
   before the fix. The unchanged licence scanner and M1 test still
   require the owner's review of the historical versions.
+- **2026-12-27. Selection and independent review.** The fitting phase
+  used the original importer. All answers passed on the first attempt.
+  The second checkpoint's pre-push check caught a formatting error in
+  a new, unstaged test. Formatting the test restored the expected
+  licence-only failure. The candidate selection uses five fixed folds,
+  one appearance per held-out person. Predict both weeks and sign
+  their hashes before constructing the reserved questions.
+- The first study tests failed on a missing module. An independent
+  review then found that fewer bad jobs were counted as a loss in
+  the person summary. It also found a direct path to an arbitrary
+  audit draw, insufficient binding of grades and methods, no final
+  state for missing answers, and omitted admission counts. Seven
+  regression cases failed first. Fixed those before the draw. Require
+  committed sources and grades, and compare to the original imports
+  on the recording machine. Only exhausted questions can be final
+  without an answer. Keep flags from the system separate from sealed
+  contradictions. No thresholds or release measures changed.
+- Two additional diagnostic tests failed before implementation. The
+  three sets of tests plus the existing development tests gave
+  `37 passed`. Use the same independent person-weeks for the paired
+  uncertainty calculation. Keep the sign as challenger less baseline,
+  including on bad choices where lower is better. The search index
+  and rarity weights both use the full reconstructed corpus. This
+  comparison cannot establish future performance on a live stream.
