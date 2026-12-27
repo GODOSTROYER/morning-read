@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from typing import Any
 
 from evals.dev_record import STUDY
@@ -55,7 +56,68 @@ def shift(row: Row) -> str:
     )
 
 
-def render(report: Row, extra: Row, original: Row) -> str:
+def uncertainty_note(first: Row) -> str:
+    old, new = first["baseline"], first["challenger"]
+    n = first["slots"]
+    a = old["good"] + old["uncertain"]
+    b = new["good"] + new["uncertain"]
+    delta = f"{(b - a) * 100 / n:+.1f} pp".replace("-", "\N{MINUS SIGN}")
+    return (
+        f"**Missing evidence matters.** The original had {old['uncertain']} uncertain or missing first grades "
+        f"and the challenger had {new['uncertain']}. The signed rule counts them as bad. "
+        f"In a sensitivity scenario where they all turned out useful, first choices would be "
+        f"{a}/{n} versus {b}/{n} ({delta}). Sealed contradictions still count as bad."
+    )
+
+
+def sign_check(gained: int, lost: int) -> float:
+    """Exact two-sided sign test, omitting tied person-weeks. A diagnostic only."""
+    total = gained + lost
+    tail = sum(math.comb(total, k) for k in range(min(gained, lost) + 1))
+    return min(1.0, 2 * tail / 2**total)
+
+
+def replication(data: Row) -> str:
+    first = data["first"]
+    a, b = first["baseline"], first["challenger"]
+    n = first["slots"]
+    move = first["good_share_change"]
+    bounds = data["sensitivity"]
+    t = data["transitions"]
+    x = data["coverage"]
+    nonties = move["better"] + move["worse"]
+    prob = sign_check(move["better"], move["worse"])
+    switches = "switch" if bounds["unsupported"] == 1 else "switches"
+
+    low, high = (f"{bounds[k]:+d}".replace("-", "\N{MINUS SIGN}") for k in ("lower", "upper"))
+    return (
+        f"## Did reordering help on different jobs?\n\n"
+        f"**{interpret(move)}.** The same {data['people']} fitting profiles faced different jobs. "
+        "We removed every job previously drawn for that person. The original ranking was "
+        "trained on the other folds. Within each list, combining search and skill ranks "
+        "preserved every job and empty place. No reserved profiles entered this follow-up.\n\n"
+        f"Useful first choices went from **{a['good']}/{n}** to **{b['good']}/{n}** "
+        f"({shift(move)}). Both had {a['empty']} empty mornings. "
+        f"Of the {bounds['switched']} mornings with a different first job, {t['gained']} gained a useful job and "
+        f"{t['lost']} lost one. Over the week, {move['better']} people gained, "
+        f"{move['worse']} lost and {move['tied']} tied.\n\n"
+        f"**Small-sample check.** Only {nonties} profiles had a nonzero weekly change. "
+        f"An exploratory two-sided sign test on those profiles gives p = {prob:.4f}, "
+        "assuming independent and equally likely gains and losses. It ignores the size "
+        "of each change. The paired bootstrap can only resample the weeks observed here. "
+        "A fresh set of profiles is needed to test generalization.\n\n"
+        f"The draw included {x['drawn']} distinct pairs. {x['graded']} received numeric grades. "
+        f"Sealed contradictions numbered {x['plain']}, unavailable texts {x['unavailable']}, "
+        f"uncertain answers {x['cannot_tell']} and exhausted retries {x['exhausted']}. "
+        f"Unresolved grades affected {bounds['unsupported']} {switches}. Resolving them either way "
+        f"allows a net change of {low} to {high} useful first choices. This range covers "
+        "missing answers only. We did not pool this follow-up with the main comparison.\n\n"
+        "[New-pair plan](NEW_PAIRS.md) · [Signed predictions](extra-lock.json) · "
+        "[Follow-up report](extra/reports/report.json)"
+    )
+
+
+def render(report: Row, extra: Row, original: Row, followup: Row) -> str:
     check(report, extra)
     measurements = {m["id"]: m for m in original["metrics"] if m["label_source"] == "full"}
 
@@ -84,10 +146,17 @@ def render(report: Row, extra: Row, original: Row) -> str:
         f"**{a} of {n} mornings**. The challenger did so on **{b} of {n}**. "
         f"The paired change was **{shift(move)}**.",
         "",
+        uncertainty_note(first),
+        "",
         f"Both methods used the same {report['people']} reserved synthetic profiles, five reconstructed mornings "
-        "and the same base checks. This measures the order of jobs before the send decision. "
+        "and the same base checks. They can select different jobs as well as change their order before the send decision. "
         "A useful first job passes the sealed limits and earns a model grade of 2 or 3. "
         "An empty first slot earns no credit.",
+        "",
+        "**Practical choice.** Keep the release unchanged. The separate "
+        "[order-only experiment](#did-reordering-help-on-different-jobs) is worth trying on new people. "
+        "It cannot improve the number or quality of jobs sent by itself. The release uses a "
+        "risk gate and shuffles the jobs shown. Neither study measures the order a visitor sees.",
         "",
         f"The challenger gained {t['gained']} mornings and lost {t['lost']}. "
         f"Across whole weeks, {move['better']} people gained, {move['worse']} lost and {move['tied']} tied. "
@@ -133,7 +202,11 @@ def render(report: Row, extra: Row, original: Row) -> str:
     lines.extend(
         [
             "",
-            "Only the second count is recoverable by changing order alone. "
+            f"The original offered at least one useful job on "
+            f"{sum(extra['existing_slates']['baseline'][k] for k in ('good_first', 'good_later_only'))} mornings. "
+            f"The challenger did so on "
+            f"{sum(extra['existing_slates']['challenger'][k] for k in ('good_first', 'good_later_only'))}. "
+            "Only mornings with a useful job lower down could gain from reordering alone. "
             "Empty mornings and slates with no useful job require a change to which jobs are available or selected.",
             "",
             "| Checks on filled slots | System violations | Sealed contradictions | Uncertain or missing grades | Unknown checks |",
@@ -194,7 +267,9 @@ def render(report: Row, extra: Row, original: Row) -> str:
             f"This range covers {opt['unsupported']} switches with incomplete grades. "
             "It measures missing information, not sampling uncertainty. This alternative was never tried on the reserved people.",
             "",
-            "## Recording coverage",
+            replication(followup),
+            "",
+            "## Recording coverage for the main comparison",
             "",
             "| Pool | Distinct pairs | Judged numerically | Sealed contradictions | Unavailable text | Cannot tell | Exhausted retries |",
             "|---|---:|---:|---:|---:|---:|---:|",
@@ -215,11 +290,19 @@ def render(report: Row, extra: Row, original: Row) -> str:
             "[Study design](README.md) · [Order-only plan](HEADROOM.md) · [Ranking lock](lock.json) · "
             "[Study report](reports/report.json) · [Order analysis](headroom/reports/report.json)",
             "",
-            "Rebuild from the repository root with the installed dependencies.",
+            "## Try the ordering on invented jobs",
+            "",
+            "Run `uv run --offline python -m evals.dev_preview` to see the original and proposed positions, "
+            "the search rank and the skill rank. Lower sums go first, with the original order breaking ties. "
+            "The [implementation](../../evals/dev_preview.py) returns new opening indices without changing "
+            "the slate or reassigning its risk scores.",
+            "",
+            "Rebuild the reports from the repository root with the installed dependencies.",
             "",
             "```sh",
             "uv run --offline python -m evals.dev_study report",
             "uv run --offline python -m evals.dev_headroom",
+            "uv run --offline python -m evals.dev_extra report",
             "uv run --offline python -m evals.dev_results",
             "```",
             "",
@@ -235,7 +318,12 @@ def main() -> None:
     def read(folder):
         return json.loads((folder / "reports" / "report.json").read_text("utf-8"))
 
-    result = render(read(directory), read(directory / "headroom"), read(settings.root))
+    result = render(
+        read(directory),
+        read(directory / "headroom"),
+        read(settings.root),
+        read(directory / "extra"),
+    )
     write_file(directory / "RESULTS.md", result)
     print(result.splitlines()[2])
 

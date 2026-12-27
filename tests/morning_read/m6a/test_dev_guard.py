@@ -127,3 +127,29 @@ def test_rejects_uncomparable_proposals():
                 policy,
                 replace(candidate, openings=np.full_like(candidate.openings, invalid)),
             )
+
+
+def test_guard_exposes_a_real_unknown_location_override_without_touching_the_scored_panel():
+    from evals import faults
+    from morning_read.config import SEED
+
+    original, policy, week = example(first_only=True)
+    state = replace(
+        original.panel.views[0].readings[0], facts={"cities_ok": Fact(["Mumbai"], (), ())}
+    )
+    local = original.with_panel(make_panel({"test": [View("test", (state,), "local")]}))
+    base = run_slates(local, policy, week.model)
+    assert base.openings[0, 0, 0] == -1
+    assert base.codes["location"][0, 0] == UNKNOWN
+    assert audit_slates(local, policy, base) == ()
+    fault = faults.load(faults.FIRST / "unknown_is_anywhere.py", after_freeze=False)
+    mutant = fault.transforms(faults.Context(local, policy, SEED))
+    changed = run_slates(local, policy, week.model, mutant)
+    assert changed.openings[0, 0, 0] == 0
+    assert changed.codes["location"][0, 0] == PASS
+    assert audit_slates(local, policy, changed) == (
+        GuardFinding("test", 1, 1, JOB, "location", "unknown_hold"),
+        GuardFinding("test", 1, 1, JOB, "location", "unknown_to_pass"),
+    )
+    # A person who did not express a location limit requires no override.
+    assert audit_slates(original, policy, run_slates(original, policy, week.model, mutant)) == ()

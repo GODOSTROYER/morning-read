@@ -2355,3 +2355,56 @@ finding 171). What git shows:
   All development tests passed in Linux. Windows Python 3.12 lacked
   SQLAlchemy on one independent check, so the builder used 3.13
   there as well as the main Linux check on the pinned version.
+- **2026-12-27. New pairs and practical limits.** The follow-up ranking
+  and question hashes were committed at f3595d2. The assignment list
+  at e18c918 predates its first answer. Imports b1373a2 and e222c94
+  completed the fitting-only follow-up, with no rejected answer.
+  The same importer, prompt and Astra High setting were used throughout
+  development. No other model or live API was used. Stop at the
+  signed comparisons. No alternate was tried on the reserved profiles.
+- An independent reviewer pointed out that a local diff could miss
+  untracked method files and a stale copy could understate the question
+  count or omit earlier assignments. Before accepting the follow-up
+  answers, check all source hashes directly in the commits before
+  the draws, the identity of the original fit list and base report,
+  and the budget from the committed reports. These checks passed
+  and are now repeatable in test_dev_history. No lock was edited.
+- The first independent review of the blind result found that the
+  interpretation depended on differential missingness. Add a scenario
+  counting every uncertain first grade as useful, beside the unchanged
+  primary calculation. Report the number of people with a nonzero
+  change. A supplementary exact two-sided sign test shows how little
+  information about the direction is in that count. It assumes
+  independent fair directions after omitting ties. It sets no new
+  threshold. Neither the scenario nor the sign test selects a winner.
+  Two formatter tests failed before those changes. Ruff flagged
+  ambiguous minus signs, fixed with a Unicode escape.
+- The earlier release model learned code labels on permissive
+  survivors, including an experience gap and an overlap term that
+  awards a missing skill list a value of one half. The code's own
+  skills rule looks only at the card vocabulary and ignores short
+  lists. A judge reads the whole posting. They can disagree on work
+  fit even where both respect the same explicit limits. Comparing
+  them on identical jobs isolates this difference from the effect
+  of their distinct send thresholds. Changing the ranking cannot
+  by itself fix the lack of evidence or a restrictive send rule.
+- The planted change that treated an unknown location as acceptable
+  passed the old verdict. The rule check looks for a failure, and
+  erasing an unknown can let a job through without one. An invented
+  regression now runs the original change against the new guard
+  and catches both the held unknown and its false pass. The changes
+  intended to be harmless that tightened the gate and penalized age
+  were blocked for a measurable loss of good jobs under B3. Calling
+  them harmless describes their intended effect. The statistical
+  simulation of neutral swaps does not guarantee the same result
+  for a change that systematically suppresses some jobs.
+- The ordering example first failed on a missing module. It now
+  exposes the tested rule on invented data, with the two component
+  ranks and the original positions. It returns a separate array.
+  No release ledger, action, gate or shuffled display was changed.
+  Results and reproducible commands are in the
+  [development study](../experiments/dev-fit/RESULTS.md).
+  The milestone run before the final preview printed
+  `778 passed in 115.66s`. With the preview and location regression,
+  the development suite printed `59 passed`. See the draft PR for
+  verification of the delivered commit.

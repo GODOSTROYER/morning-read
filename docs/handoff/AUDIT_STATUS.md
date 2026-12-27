@@ -31,6 +31,8 @@ The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-
 
 **Release evidence.** The first scored commit was 719288d. The results-page checks and diagnostic note are in e212950 and 52ac04b. The release display and full-history browser workflow are in 611d7365 and ab009f7. Release verification now requires the generated pages and the inputs of the scored run (8a64ca38 and 279cda4). See [the test log](../BUILD_LOG.md#m8).
 
+**After the scored build.** The [development ranking study](../../experiments/dev-fit/RESULTS.md) compares another ordering on development profiles. It used separate questions and preserved the release, the original misses and all audit dispositions. The ranking locks are 59d4ebe and f3595d2. Follow-up checks and the limits of that evidence are in the [build log](../BUILD_LOG.md#m6-and-m7-development-follow-up).
+
 ## First audit (commit e1f2dca), findings 1 to 53
 
 | No. | What it is about | Status | Commits | What is left |

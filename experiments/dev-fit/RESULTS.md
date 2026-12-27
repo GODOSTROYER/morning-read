@@ -2,7 +2,11 @@
 
 **Inconclusive.** The original training recipe put a useful job first on **48 of 100 mornings**. The challenger did so on **50 of 100**. The paired change was **+2.0 pp [-5.0, +10.0]**.
 
-Both methods used the same 20 reserved synthetic profiles, five reconstructed mornings and the same base checks. This measures the order of jobs before the send decision. A useful first job passes the sealed limits and earns a model grade of 2 or 3. An empty first slot earns no credit.
+**Missing evidence matters.** The original had 7 uncertain or missing first grades and the challenger had 4. The signed rule counts them as bad. In a sensitivity scenario where they all turned out useful, first choices would be 55/100 versus 54/100 (−1.0 pp). Sealed contradictions still count as bad.
+
+Both methods used the same 20 reserved synthetic profiles, five reconstructed mornings and the same base checks. They can select different jobs as well as change their order before the send decision. A useful first job passes the sealed limits and earns a model grade of 2 or 3. An empty first slot earns no credit.
+
+**Practical choice.** Keep the release unchanged. The separate [order-only experiment](#did-reordering-help-on-different-jobs) is worth trying on new people. It cannot improve the number or quality of jobs sent by itself. The release uses a risk gate and shuffles the jobs shown. Neither study measures the order a visitor sees.
 
 The challenger gained 13 mornings and lost 11. Across whole weeks, 5 people gained, 5 lost and 10 tied. The methods placed the same job first on 23 mornings. Both had no choice on 15.
 
@@ -26,7 +30,7 @@ Changes are challenger minus original recipe in percentage points (pp). Interval
 | Original recipe | 48 | 19 | 18 | 15 |
 | Challenger | 50 | 13 | 22 | 15 |
 
-Only the second count is recoverable by changing order alone. Empty mornings and slates with no useful job require a change to which jobs are available or selected.
+The original offered at least one useful job on 67 mornings. The challenger did so on 63. Only mornings with a useful job lower down could gain from reordering alone. Empty mornings and slates with no useful job require a change to which jobs are available or selected.
 
 | Checks on filled slots | System violations | Sealed contradictions | Uncertain or missing grades | Unknown checks |
 |---|---:|---:|---:|---:|
@@ -68,7 +72,19 @@ The selected ranking was `paired_specific`. The original recipe was refitted on 
 
 **Separate fitting-only check.** Keeping the same jobs and combining search and skill ranks changed 22 first choices in 100 mornings. The possible change in useful first choices was +7 to +9. This range covers 2 switches with incomplete grades. It measures missing information, not sampling uncertainty. This alternative was never tried on the reserved people.
 
-## Recording coverage
+## Did reordering help on different jobs?
+
+**More useful first choices on this development sample.** The same 20 fitting profiles faced different jobs. We removed every job previously drawn for that person. The original ranking was trained on the other folds. Within each list, combining search and skill ranks preserved every job and empty place. No reserved profiles entered this follow-up.
+
+Useful first choices went from **27/100** to **34/100** (+7.0 pp [+2.0, +13.0]). Both had 25 empty mornings. Of the 22 mornings with a different first job, 9 gained a useful job and 2 lost one. Over the week, 5 people gained, 0 lost and 15 tied.
+
+**Small-sample check.** Only 5 profiles had a nonzero weekly change. An exploratory two-sided sign test on those profiles gives p = 0.0625, assuming independent and equally likely gains and losses. It ignores the size of each change. The paired bootstrap can only resample the weeks observed here. A fresh set of profiles is needed to test generalization.
+
+The draw included 97 distinct pairs. 92 received numeric grades. Sealed contradictions numbered 4, unavailable texts 1, uncertain answers 0 and exhausted retries 0. Unresolved grades affected 1 switch. Resolving them either way allows a net change of +7 to +8 useful first choices. This range covers missing answers only. We did not pool this follow-up with the main comparison.
+
+[New-pair plan](NEW_PAIRS.md) · [Signed predictions](extra-lock.json) · [Follow-up report](extra/reports/report.json)
+
+## Recording coverage for the main comparison
 
 | Pool | Distinct pairs | Judged numerically | Sealed contradictions | Unavailable text | Cannot tell | Exhausted retries |
 |---|---:|---:|---:|---:|---:|---:|
@@ -79,10 +95,15 @@ The union counts a pair once. Both rankings receive the same answer for any shar
 
 [Study design](README.md) · [Order-only plan](HEADROOM.md) · [Ranking lock](lock.json) · [Study report](reports/report.json) · [Order analysis](headroom/reports/report.json)
 
-Rebuild from the repository root with the installed dependencies.
+## Try the ordering on invented jobs
+
+Run `uv run --offline python -m evals.dev_preview` to see the original and proposed positions, the search rank and the skill rank. Lower sums go first, with the original order breaking ties. The [implementation](../../evals/dev_preview.py) returns new opening indices without changing the slate or reassigning its risk scores.
+
+Rebuild the reports from the repository root with the installed dependencies.
 
 ```sh
 uv run --offline python -m evals.dev_study report
 uv run --offline python -m evals.dev_headroom
+uv run --offline python -m evals.dev_extra report
 uv run --offline python -m evals.dev_results
 ```
