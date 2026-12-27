@@ -1,0 +1,12 @@
+No scored run exists, so the risk model is fitted and the threshold chosen again, also after the freeze.
+1. Correct by hand what is marked so above. Then commit every edited file outside data/raw/ and work/.
+2. make after-removal
+   makes reports/fields.json, reports/label_rates_dev.json, policies/risk@1.json and
+   evals/measured_variances.json again, the database, and reports/wide.json if it exists.
+3. make sim
+   makes reports/power.json again from the new variances. It takes long: run it in the background.
+   python -m evals.selftest power
+   makes reports/power_by_change.json again, if it exists. About 40 minutes, in the background too.
+4. make report
+   if reports/report.json exists.
+5. Commit the files that steps 2 to 4 changed. Then run make check, push and deploy a new image.

@@ -1,0 +1,129 @@
+{
+  "expect": "a secondary comparison uses only the Secondary: texts",
+  "record": {
+    "fixed": {
+      "bad_morning_new": {
+        "baseline_id": null,
+        "high": 0.2,
+        "id": "bad_morning_new",
+        "interval_method": "bootstrap_person",
+        "label_source": "code",
+        "low": 0.0,
+        "n": 120,
+        "reason": null,
+        "status": "ok",
+        "unit": "jobs per person-week",
+        "value": 0.1
+      },
+      "bad_morning_old": {
+        "baseline_id": null,
+        "high": 0.2,
+        "id": "bad_morning_old",
+        "interval_method": "bootstrap_person",
+        "label_source": "code",
+        "low": 0.0,
+        "n": 120,
+        "reason": null,
+        "status": "ok",
+        "unit": "jobs per person-week",
+        "value": 0.1
+      },
+      "d_bad": {
+        "baseline_id": null,
+        "high": 0.2,
+        "id": "d_bad",
+        "interval_method": "bootstrap_person",
+        "label_source": "code",
+        "low": 0.0,
+        "n": 120,
+        "reason": null,
+        "status": "ok",
+        "unit": "jobs per person-week",
+        "value": 0.1
+      },
+      "d_empty3": {
+        "baseline_id": null,
+        "high": 0.2,
+        "id": "d_empty3",
+        "interval_method": "bootstrap_person",
+        "label_source": "code",
+        "low": 0.0,
+        "n": 120,
+        "reason": null,
+        "status": "ok",
+        "unit": "jobs per person-week",
+        "value": 0.1
+      },
+      "d_good": {
+        "baseline_id": null,
+        "high": 0.2,
+        "id": "d_good",
+        "interval_method": "bootstrap_person",
+        "label_source": "code",
+        "low": 0.0,
+        "n": 120,
+        "reason": null,
+        "status": "ok",
+        "unit": "jobs per person-week",
+        "value": 0.1
+      }
+    },
+    "label_coverage": 1.0,
+    "label_source": "code",
+    "margin_share_of_base": {
+      "bad": null,
+      "good": null
+    },
+    "new": "stretch-1y",
+    "old": "base",
+    "people": [
+      {
+        "changed": [
+          "lever:meesho:ab12"
+        ],
+        "d_bad": 1,
+        "d_good": 0,
+        "person_id": "p0131"
+      }
+    ],
+    "recalibrated": {
+      "d_bad": {
+        "baseline_id": null,
+        "high": 0.2,
+        "id": "d_bad",
+        "interval_method": "bootstrap_person",
+        "label_source": "code",
+        "low": 0.0,
+        "n": 120,
+        "reason": null,
+        "status": "ok",
+        "unit": "jobs per person-week",
+        "value": 0.1
+      },
+      "d_good": {
+        "baseline_id": null,
+        "high": 0.2,
+        "id": "d_good",
+        "interval_method": "bootstrap_person",
+        "label_source": "code",
+        "low": 0.0,
+        "n": 120,
+        "reason": null,
+        "status": "ok",
+        "unit": "jobs per person-week",
+        "value": 0.1
+      }
+    },
+    "result": "NOT ENOUGH EVIDENCE",
+    "result_reason": "codings disagree",
+    "role": "secondary",
+    "rule_fired": null,
+    "versions": [
+      {
+        "cannot_tell": "bad",
+        "result": "BLOCK",
+        "unlabelled": "worst"
+      }
+    ]
+  }
+}

@@ -1,0 +1,298 @@
+{
+  "agreement": {
+    "audit": {
+      "both_bad": 41,
+      "both_good": 116,
+      "code_good_only": 66,
+      "compared": 262,
+      "judge_good_only": 39,
+      "plain": 7,
+      "uncertain": 12
+    },
+    "fit": {
+      "both_bad": 47,
+      "both_good": 68,
+      "code_good_only": 92,
+      "compared": 251,
+      "judge_good_only": 44,
+      "plain": 10,
+      "uncertain": 6
+    }
+  },
+  "candidate": "paired_specific",
+  "code": {
+    "all": {
+      "bad_morning_change": {
+        "better": 5,
+        "difference": -0.01,
+        "lower": -0.08,
+        "tied": 10,
+        "upper": 0.06,
+        "worse": 5
+      },
+      "bad_share_change": {
+        "better": 2,
+        "difference": 0.016666666666666666,
+        "lower": -0.016666666666666666,
+        "tied": 12,
+        "upper": 0.05,
+        "worse": 6
+      },
+      "baseline": {
+        "bad": 68,
+        "bad_mornings": 46,
+        "empty": 15,
+        "good": 159,
+        "plain": 7,
+        "uncertain": 0
+      },
+      "challenger": {
+        "bad": 73,
+        "bad_mornings": 45,
+        "empty": 15,
+        "good": 155,
+        "plain": 6,
+        "uncertain": 0
+      },
+      "good_share_change": {
+        "better": 2,
+        "difference": -0.013333333333333334,
+        "lower": -0.04666666666666666,
+        "tied": 13,
+        "upper": 0.02,
+        "worse": 5
+      },
+      "slots": 300
+    },
+    "first": {
+      "bad_morning_change": {
+        "better": 3,
+        "difference": 0.04,
+        "lower": -0.05,
+        "tied": 12,
+        "upper": 0.13,
+        "worse": 5
+      },
+      "bad_share_change": {
+        "better": 3,
+        "difference": 0.04,
+        "lower": -0.05,
+        "tied": 12,
+        "upper": 0.13,
+        "worse": 5
+      },
+      "baseline": {
+        "bad": 24,
+        "bad_mornings": 24,
+        "empty": 15,
+        "good": 61,
+        "plain": 1,
+        "uncertain": 0
+      },
+      "challenger": {
+        "bad": 28,
+        "bad_mornings": 28,
+        "empty": 15,
+        "good": 57,
+        "plain": 0,
+        "uncertain": 0
+      },
+      "good_share_change": {
+        "better": 3,
+        "difference": -0.04,
+        "lower": -0.13,
+        "tied": 12,
+        "upper": 0.05,
+        "worse": 5
+      },
+      "slots": 100
+    }
+  },
+  "coverage": {
+    "audit": {
+      "accepted_packs": 31,
+      "assigned": 263,
+      "cannot_tell": 1,
+      "drawn": 281,
+      "exhausted": 0,
+      "graded": 262,
+      "plain": 7,
+      "unavailable": 11
+    },
+    "fit": {
+      "accepted_packs": 20,
+      "assigned": 252,
+      "cannot_tell": 1,
+      "drawn": 267,
+      "exhausted": 0,
+      "graded": 251,
+      "plain": 10,
+      "unavailable": 5
+    }
+  },
+  "experiment": "development rankings before the gate",
+  "first_transitions": {
+    "both_empty": 15,
+    "both_good": 37,
+    "both_not_good": 39,
+    "gained": 13,
+    "lost": 11,
+    "same_filled_job": 23
+  },
+  "fitting_people": 20,
+  "full": {
+    "all": {
+      "bad_morning_change": {
+        "better": 7,
+        "difference": -0.03,
+        "lower": -0.09,
+        "tied": 9,
+        "upper": 0.03,
+        "worse": 4
+      },
+      "bad_share_change": {
+        "better": 1,
+        "difference": 0.01,
+        "lower": -0.0033333333333333335,
+        "tied": 15,
+        "upper": 0.02333333333333333,
+        "worse": 4
+      },
+      "baseline": {
+        "bad": 101,
+        "bad_mornings": 62,
+        "empty": 15,
+        "good": 126,
+        "plain": 7,
+        "uncertain": 11
+      },
+      "challenger": {
+        "bad": 104,
+        "bad_mornings": 59,
+        "empty": 15,
+        "good": 124,
+        "plain": 6,
+        "uncertain": 10
+      },
+      "good_share_change": {
+        "better": 1,
+        "difference": -0.006666666666666667,
+        "lower": -0.02,
+        "tied": 16,
+        "upper": 0.006666666666666667,
+        "worse": 3
+      },
+      "slots": 300
+    },
+    "first": {
+      "bad_morning_change": {
+        "better": 5,
+        "difference": -0.02,
+        "lower": -0.1,
+        "tied": 10,
+        "upper": 0.05,
+        "worse": 5
+      },
+      "bad_share_change": {
+        "better": 5,
+        "difference": -0.02,
+        "lower": -0.1,
+        "tied": 10,
+        "upper": 0.05,
+        "worse": 5
+      },
+      "baseline": {
+        "bad": 37,
+        "bad_mornings": 37,
+        "empty": 15,
+        "good": 48,
+        "plain": 1,
+        "uncertain": 7
+      },
+      "challenger": {
+        "bad": 35,
+        "bad_mornings": 35,
+        "empty": 15,
+        "good": 50,
+        "plain": 0,
+        "uncertain": 4
+      },
+      "good_share_change": {
+        "better": 5,
+        "difference": 0.02,
+        "lower": -0.05,
+        "tied": 10,
+        "upper": 0.1,
+        "worse": 5
+      },
+      "slots": 100
+    }
+  },
+  "grade_hash": "sha256:b39284d742a254167b9ffd273bcdf3e2d67cd679e4cd9d7e9e279126645c6655",
+  "guard_findings": {
+    "baseline": 0,
+    "challenger": 0
+  },
+  "interval": "95% paired person-week percentile bootstrap, 10000 draws",
+  "locked": "sha256:f7f955b21ba41814e59dc328a2142a218a4a9c9ec634e41789ee59ccb27986ca",
+  "mornings": 100,
+  "people": 20,
+  "primary": "full.first.good_share_change",
+  "selection": {
+    "baseline": {
+      "concordance": 0.5760861258,
+      "ndcg5": 0.4708154641
+    },
+    "lexical": {
+      "concordance": 0.6438095238,
+      "ndcg5": 0.4750166569
+    },
+    "logistic_dice": {
+      "concordance": 0.6617548501,
+      "ndcg5": 0.5314666198
+    },
+    "logistic_original": {
+      "concordance": 0.6587051734,
+      "ndcg5": 0.5273275604
+    },
+    "logistic_specific": {
+      "concordance": 0.66611699,
+      "ndcg5": 0.5293469821
+    },
+    "paired_dice": {
+      "concordance": 0.6327895356,
+      "ndcg5": 0.5274328222
+    },
+    "paired_original": {
+      "concordance": 0.6414035861,
+      "ndcg5": 0.5510453891
+    },
+    "paired_specific": {
+      "concordance": 0.651031746,
+      "ndcg5": 0.5594344258
+    },
+    "skills": {
+      "concordance": 0.5937477954,
+      "ndcg5": 0.5179069073
+    },
+    "specific": {
+      "concordance": 0.6133664021,
+      "ndcg5": 0.5537981813
+    }
+  },
+  "source": "synthetic dev profiles, reconstructed mornings, code and model grades",
+  "unknowns": {
+    "baseline": {
+      "n_unknown": 326.0,
+      "unknown_experience": 90.0,
+      "unknown_pay": 114.0,
+      "unknown_work_mode": 27.0
+    },
+    "challenger": {
+      "n_unknown": 348.0,
+      "unknown_experience": 68.0,
+      "unknown_pay": 114.0,
+      "unknown_work_mode": 33.0
+    }
+  }
+}

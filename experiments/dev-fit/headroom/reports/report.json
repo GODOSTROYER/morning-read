@@ -1,0 +1,26 @@
+{
+  "existing_slates": {
+    "baseline": {
+      "empty": 15,
+      "good_first": 48,
+      "good_later_only": 19,
+      "mornings": 100,
+      "no_good_choice": 18
+    },
+    "challenger": {
+      "empty": 15,
+      "good_first": 50,
+      "good_later_only": 13,
+      "mornings": 100,
+      "no_good_choice": 22
+    }
+  },
+  "fit_reordering": {
+    "lower": 7,
+    "mornings": 100,
+    "switched": 22,
+    "unsupported": 2,
+    "upper": 9
+  },
+  "locked": "sha256:f7f955b21ba41814e59dc328a2142a218a4a9c9ec634e41789ee59ccb27986ca"
+}

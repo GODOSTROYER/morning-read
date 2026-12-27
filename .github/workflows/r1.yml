@@ -1,0 +1,46 @@
+name: r1
+
+# Builds the image, runs it with no network, and opens its pages in a real browser that sits in
+# the container's own network namespace, so neither of them can reach anything else.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: r1-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The release audit compares the report with its recorded scoring commit.
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - run: uv run playwright install --with-deps chromium
+      - run: docker build --build-arg MR_COMMIT=${{ github.sha }} -t morning-read .
+      - run: docker run --detach --name demo --network none morning-read
+      - name: Run R1 and the full demo walkthrough against the container
+        run: |
+          pid=$(docker inspect --format '{{.State.Pid}}' demo)
+          for try in $(seq 60); do
+            sudo nsenter --target "$pid" --net curl -fsS http://127.0.0.1:8000/healthz && break
+            sleep 1
+          done
+          # The inner sudo drops the environment. A fresh clone made by a test has to build its
+          # own environment without the network, so it needs uv's cache and its Python.
+          sudo nsenter --target "$pid" --net sudo --user "$USER" env "PATH=$PATH" "HOME=$HOME" \
+            "UV_CACHE_DIR=$(uv cache dir)" "UV_PYTHON_INSTALL_DIR=$(uv python dir)" \
+            MR_R1_URL=http://127.0.0.1:8000 MR_OFFLINE_CHECK=1 UV_OFFLINE=1 make r1 m8
+      - if: always()
+        run: docker logs demo

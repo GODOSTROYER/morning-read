@@ -1,0 +1,15 @@
+{
+  "action": "pending",
+  "events": [
+    {
+      "field": "home_city",
+      "op": "set",
+      "quote": "back in Jaipur for now",
+      "strength": "prefer",
+      "value": "Jaipur"
+    }
+  ],
+  "not_understood": [],
+  "question": "Should I look in Jaipur?",
+  "task": "read_message"
+}

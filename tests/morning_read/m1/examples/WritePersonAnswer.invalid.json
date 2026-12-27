@@ -1,0 +1,12 @@
+{
+  "expect": "speaker",
+  "record": {
+    "turns": [
+      {
+        "speaker": "friend",
+        "text": "I want backend work.",
+        "turn": 1
+      }
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "ats": "lever",
+  "board": "meesho",
+  "location_text": "Bengaluru",
+  "opening_id": "lever:meesho:ab12",
+  "published_at": "2026-12-18",
+  "published_is_last": false,
+  "raw_text": "<p>Invented text.</p>",
+  "structured": {
+    "workplaceType": "hybrid"
+  },
+  "title": "Backend Engineer",
+  "url": "https://example.invalid/jobs/ab12"
+}

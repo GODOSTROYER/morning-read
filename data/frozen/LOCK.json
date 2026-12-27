@@ -1,0 +1,13 @@
+{
+  "capture_date": "2026-12-25",
+  "corpus_kind": "public",
+  "files": {
+    "fields.jsonl": "sha256:e2393a44a75d1aff64a4c4ebf4238cb35cbe66a0814d77daa1c8e34f2c216ee9",
+    "openings.jsonl": "sha256:f82f1b26b15e8472c6531703d7c0448347b65b71eda61a5bf068887a3df2c3e0",
+    "people.jsonl": "sha256:07bf02b59d77e946f996be9b49c40bffe04ab2180973248eed5ae477a74ed8d7",
+    "reader_fields.jsonl": "sha256:f6c6ecc053d79e234539a707613b043fa0b2bb89fd48fc9c981898b682a87b46"
+  },
+  "n_openings": 700,
+  "target_met": true,
+  "version": 1
+}

@@ -1,0 +1,20 @@
+{
+  "expect": "value has the wrong shape for home_city",
+  "record": {
+    "at": "2026-12-26",
+    "event_id": "e001",
+    "field": "home_city",
+    "op": "set",
+    "person_id": "p0001",
+    "reason_dropped": true,
+    "source_quote": "back in Jaipur for now",
+    "status": "pending",
+    "strength": "prefer",
+    "supersedes": null,
+    "turn": 9,
+    "valid_until": null,
+    "value": [
+      "Jaipur"
+    ]
+  }
+}

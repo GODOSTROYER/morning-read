@@ -1,0 +1,47 @@
+{
+  "checks": {
+    "employment_type": {
+      "on_unknown": "flag"
+    },
+    "excluded_company": {
+      "on_unknown": "hold"
+    },
+    "experience": {
+      "on_unknown": "flag",
+      "over_rule": "stated",
+      "over_tolerance_years": 2.0,
+      "short_tolerance_who": "all",
+      "short_tolerance_years": 0.0
+    },
+    "location": {
+      "on_unknown": "hold"
+    },
+    "pay": {
+      "on_unknown": "flag"
+    },
+    "role_family": {
+      "on_unknown": "hold"
+    },
+    "work_mode": {
+      "on_unknown": "flag"
+    }
+  },
+  "explore": {
+    "withhold_epsilon": 0.0
+  },
+  "exposure": {
+    "panel_cap_per_opening": null,
+    "per_company_per_morning": 1,
+    "repeat_days": 14
+  },
+  "gate": {
+    "alpha": 0.1
+  },
+  "id": "base",
+  "parent": null,
+  "risk_model": "risk@1",
+  "slate_size": 3,
+  "summary": "Strict minimums, unknowns flagged, repeats limited",
+  "tie_seed": 20261225,
+  "version": 1
+}

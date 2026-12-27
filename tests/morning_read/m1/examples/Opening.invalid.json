@@ -1,0 +1,18 @@
+{
+  "expect": "published_at",
+  "record": {
+    "ats": "lever",
+    "board": "meesho",
+    "captured_at": "2026-12-26",
+    "company": "Meesho",
+    "content_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "last_seen_live_at": "2026-12-26",
+    "location_text": "Bengaluru",
+    "opening_id": "lever:meesho:ab12",
+    "published_at": "2026-02-30",
+    "published_is_last": false,
+    "synthetic": false,
+    "title": "Backend Engineer",
+    "url": "https://example.invalid/jobs/ab12"
+  }
+}

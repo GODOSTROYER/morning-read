@@ -1,0 +1,29 @@
+# One setting differs from base: panel_cap_per_opening. A published file is never edited.
+id: panel-cap-12
+version: 1
+parent: base
+summary: "One job goes to at most 12 people per morning"
+checks:
+  experience:
+    short_tolerance_years: 0.0
+    short_tolerance_who: all
+    over_rule: stated
+    over_tolerance_years: 2.0
+    on_unknown: flag
+  pay: {on_unknown: flag}
+  work_mode: {on_unknown: flag}
+  employment_type: {on_unknown: flag}
+  location: {on_unknown: hold}
+  role_family: {on_unknown: hold}
+  excluded_company: {on_unknown: hold}
+exposure:
+  repeat_days: 14
+  per_company_per_morning: 1
+  panel_cap_per_opening: 12
+slate_size: 3
+gate:
+  alpha: 0.10
+explore:
+  withhold_epsilon: 0.0
+risk_model: risk@1
+tie_seed: 20261225

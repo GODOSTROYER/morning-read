@@ -1,0 +1,23 @@
+{
+  "gains": {
+    "experience": 19,
+    "experience + few_skills": 13,
+    "experience + few_skills + role_family": 2,
+    "far_over_maximum": 1,
+    "far_over_maximum + few_skills": 3,
+    "few_skills": 129,
+    "location": 1,
+    "role_family": 2,
+    "short_for_steady": 3
+  },
+  "input": "sha256:6b13e5c301e1df63753772e627067d38b7f7ddd728269264acc57b33ec37d054",
+  "losses": {
+    "experience": 5,
+    "experience + few_skills": 4,
+    "experience + few_skills + role_family": 1,
+    "few_skills": 247,
+    "role_family": 1
+  },
+  "scope": "Post hoc. Each gain or loss is counted once under the full combination of flags.",
+  "summary": "Skill coverage was the only flag on the job rated bad in 247 of 258 losses and 129 of 173 gains. This counts the code flags on the less useful job in each switch. It does not establish which job a person would prefer."
+}

@@ -1,0 +1,133 @@
+{# A published number. `data-figure` says where it stands in `data-file`, or in report.json. #}
+{% macro number(shown, href) %}<a class="num" data-figure="{{ shown.pointer }}"{% if shown.file != "report.json" %} data-file="{{ shown.file }}"{% endif %} href="{{ href }}">{{ shown.text }}</a>{% endmacro %}
+
+{% macro value(figure) %}
+{% if figure.row.n == 0 and figure.row.status == "not_run" and figure.row.id.partition(":")[0].endswith("bad_share_sent") %}No jobs sent
+{% elif figure.row.n == 0 and figure.value and figure.row.id.startswith("label_coverage:") %}No changed jobs
+{% elif figure.value %}{{ number(figure.value, figure.href) }}
+{% if figure.low %}<span class="range">[{{ number(figure.low, figure.href) }} to {{ number(figure.high, figure.href) }}]</span>{% endif %}
+{% else %}<span class="none">{{ figure.missing }}</span>{% endif %}
+{% endmacro %}
+
+{% macro computed(figure) %}
+<details class="how">
+  <summary>How this is computed</summary>
+  <p>Unit: {{ figure.row.unit | unit }}.
+  {% if figure.n %}Counted over {{ number(figure.n, figure.href) }}.{% endif %}
+  {% if figure.method and figure.low %}The interval comes from {{ figure.method }}.{% elif figure.row.reason %}{{ figure.row.reason }}{% endif %}</p>
+</details>
+{% endmacro %}
+
+{% macro planted(view) %}
+<table class="stack plain">
+  <thead><tr><th scope="col">What happened</th><th scope="col">How many</th></tr></thead>
+  <tbody>
+  {% for title, found, total in view.counts %}
+  <tr><th scope="row">{{ title }}</th><td data-label="How many">{{ number(found, "/changes#planted-changes") }} of {{ number(total, "/changes#planted-changes") }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
+
+{% macro measured_value(item) %}
+{% if item.value %}{{ number(item.value, "/limits#" ~ item.key) }}{% if item.of %} of {{ number(item.of, "/limits#" ~ item.key) }}{% endif %}{% else %}<span class="none">{{ not_measured }}</span>{% endif %}
+{% endmacro %}
+
+{% macro promise() %}
+<p>What this promises: <span data-fact>{{ words.PROMISE }}</span></p>
+<p><span data-fact>{{ words.ONE_DRAW }}</span> The share that do, with assumed variances: {{ measured_value(measured.promise) }}. The same with measured variances: {{ measured_value(measured.promise_measured) }}.</p>
+{% endmacro %}
+
+{% macro checks(trace, old, new) %}
+<table class="stack checks">
+  <thead><tr><th scope="col">Check</th><th scope="col">The posting</th><th scope="col">The person said</th>
+    <th scope="col">{{ words.RULES[old] }}</th><th scope="col">{{ words.RULES[new] }}</th></tr></thead>
+  <tbody>
+  {% for row in trace.rows %}
+  <tr{% if row.check == trace.focus %} class="focus"{% endif %}>
+    <th scope="row">{{ row.name }}</th>
+    <td data-label="The posting">{{ row.posting }}</td>
+    <td data-label="The person said">{% for quote in row.person_quotes %}<span class="said">{{ quote }}</span> {% else %}Nothing about this{% endfor %}</td>
+    {% for result in row.results %}
+    <td data-label="{{ words.RULES[(old, new)[loop.index0]] }}"><span class="result {{ result }}">{{ words.RESULT[result] }}</span></td>
+    {% endfor %}
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="quiet">{{ words.RULES[old] }}: {{ words.RULE_MEANS[old] }} {{ words.RULES[new] }}: {{ words.RULE_MEANS[new] }}</p>
+{% if "[" in trace.rows | map(attribute="person_quotes") | map("join") | join %}<p class="quiet">{{ words.BRACKETS }}</p>{% endif %}
+{% endmacro %}
+
+{% macro sides(trace) %}
+<div class="sides">
+{% for outcome in trace.outcomes %}
+  <section class="side" aria-label="{{ words.RULES[outcome.rule] }}">
+    <h3>{{ words.RULES[outcome.rule] }} {{ action(outcome) }}</h3>
+    <p>{{ outcome.reason }}</p>
+    {% if outcome.check_this %}<p class="check">{{ outcome.check_this }}</p>{% endif %}
+    {% if outcome.question %}<p class="check">{{ outcome.question }}</p>{% endif %}
+  </section>
+{% endfor %}
+</div>
+{% endmacro %}
+
+{% macro sample(people, id) %}
+{% for person in people %}<option value="{{ person.person_id }}"{% if person.person_id == id %} selected{% endif %}>{{ person.name }}</option>
+{% endfor %}
+{% endmacro %}
+
+{% macro control_form(chosen) %}
+<form class="controls" id="controls" action="/changes/explore" method="get">
+  {% for name, control in controls.items() %}
+  <p><label for="{{ name }}">{{ control.title }}</label>
+  <select id="{{ name }}" name="{{ name }}" data-fact>{% for value, said in control.choices.items() %}<option value="{{ value }}"{% if chosen[name] == value %} selected{% endif %}>{{ said }}</option>{% endfor %}</select></p>
+  {% endfor %}
+  <button type="submit">Try this rule</button>
+</form>
+{% endmacro %}
+
+{% macro four(numbers) %}
+<section class="four" aria-labelledby="four-title">
+  <h2 id="four-title">Four numbers test this</h2>
+  <ol>
+  {% for item in numbers %}
+    <li id="number-{{ item.number }}">
+      <h3>{{ item.question }}</h3>
+      {% if item.selftest %}
+      {{ planted(item.selftest) }}
+      {% elif item.figures %}
+      <dl class="figures">
+      {% for title, figure in item.figures %}
+        <div><dt>{{ title }}</dt><dd>{{ value(figure) }}</dd>{% if figure.row.reason %}<dd class="quiet">{{ figure.row.reason }}</dd>{% endif %}</div>
+      {% endfor %}
+      </dl>
+      {% else %}
+      <p class="none">{{ not_yet }}</p>
+      {% endif %}
+      {% if item.reason %}<p class="quiet">{{ item.reason }}</p>{% endif %}
+      {% if item.conflict %}<p class="check" data-fact>{{ item.conflict }}</p>{% endif %}
+      <p class="quiet" data-fact>{{ item.target }}</p>
+      {% if item.number == 2 %}<p class="quiet"><a href="/limits#measured">What the check does not control</a></p>{% endif %}
+      {% if item.number == 3 %}{{ promise() }}{% endif %}
+      {% if item.number == 4 %}<p class="quiet">Once people grade, the interval will allow for differences between people but not between employers. When employers also vary, it contains the real effect less often than it is meant to.</p>{% endif %}
+      <p class="source">{{ item.source }}</p>
+    </li>
+  {% endfor %}
+  </ol>
+</section>
+{% endmacro %}
+
+{% macro action(outcome) %}
+{% if outcome.action %}<span class="action {{ outcome.action | lower }}">{{ words.ACTION[outcome.action] }}</span>{% else %}<span class="action">Not ranked</span>{% endif %}
+{% endmacro %}
+
+{% macro job(card, person_id, day, rule="", visit="") %}
+<li class="job">
+  <h3><a href="/?person={{ person_id }}&amp;opening={{ card.opening.opening_id | urlencode }}&amp;day={{ day }}{% if rule %}&amp;rule={{ rule }}{% endif %}{% if visit %}&amp;visit={{ visit }}{% endif %}">{{ card.opening.title }}</a></h3>
+  <p class="company">{{ card.opening.company }}</p>
+  <p>{{ card.outcome.reason }}</p>
+  {% if card.outcome.check_this %}<p class="check">{{ card.outcome.check_this }}</p>{% endif %}
+  {% if card.outcome.question %}<p class="check">{{ card.outcome.question }}</p>{% endif %}
+</li>
+{% endmacro %}

@@ -1,0 +1,16 @@
+[
+  {
+    "at": "2026-12-27",
+    "files": {
+      "evals/fit_policy.md": "sha256:0cc9c38b7db6b2691a5286b123a5ee65f8b9552c3d34b07bcfc7dbba57285292",
+      "evals/reference_checks.py": "sha256:a932ee1f1e6af33b129e46d054d28ef31c45b5c5cf2a7834341a873bd597d977",
+      "evals/score.py": "sha256:0095ced583d1ff48675115760cdb4794d2908782c567dde7e327299105c175e2",
+      "evals/verdict_rule.yaml": "sha256:be6970903f7132b4e6c6c15c2ce8b1b4d85bca756f6479ac9ea55624360f06e5",
+      "src/morning_read/gate.py": "sha256:2d1fe8edf455c65eca448a0029b4e2c314c4f32827a571a4c4999cc6c41709a8",
+      "src/morning_read/replay.py": "sha256:39e596cb28aa4526efa25acbe52558148b0c0f06999b4109ab8e1068d7efae88",
+      "src/morning_read/stats.py": "sha256:2d3f60993a4819c8ae6bfd175ca0b31ff519909394f9dd7bca68b36f1128024e"
+    },
+    "freeze": 1,
+    "reason": "M6a passed"
+  }
+]

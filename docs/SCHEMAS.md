@@ -160,6 +160,9 @@ The mapping from `item_id` to key stays in `work/packs/{pack_id}.map.json`, whic
 {"content_hash": "sha256:...", "name": "pay", "checked_by": "owner", "agrees": true, "note": null}
 ```
 
+A drawn field whose posting text was gone at the export is not redrawn. It is listed in
+`evals/human/refcheck_unavailable.jsonl` as `{"content_hash": "sha256:...", "name": "pay"}`.
+
 ## 6. Decisions and controls
 
 **Decision event**: fields in ARCHITECTURE section 8, plus `canary`.

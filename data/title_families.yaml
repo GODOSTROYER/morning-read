@@ -1,0 +1,43 @@
+# Which role family a job title belongs to. Read by `morning_read.text.TitleFamilies`.
+#
+# The first rule with a phrase in the title wins, so the order matters: a "Sales Engineer" is
+# `gtm` although "engineer" is a software word. Phrases match whole words, whatever the case or
+# punctuation. A title that no rule matches is `other`.
+- family: other
+  phrases: [recruiter, recruiting, recruitment, talent, sourcer, hiring, hrbp, hr, payroll,
+    designer, product design, program manager, program management, project manager,
+    technical writer, technical writing, trainer, executive assistant, sales compensation,
+    legal, counsel, audit]
+- family: gtm
+  phrases: [product marketing]
+- family: product
+  phrases: [product manager, product managers, product management, product owner, product lead,
+    head of product, director of product, vp of product, vp product]
+- family: gtm
+  phrases: [marketing, sales engineer, sales engineering, solutions engineer, solution engineer,
+    solutions engineering, solutions architect, solution architect, solutions architecture,
+    solution consultant, applied ai architect, applied ai architects, partner solutions manager,
+    pre sales, presales, account executive, account manager, account director, account management,
+    account development, key account, kam, customer success, technical success,
+    business development, sales development, sales manager, sales specialist, sales leader,
+    sales representative, technical sales, partner manager, partner business manager]
+- family: other
+  phrases: [support engineer, support engineering, technical services engineer, escalation engineer,
+    customer experience engineer, consulting engineer, consulting architect, value engineer,
+    threat research engineer, compliance engineer, hardware engineer, electrical engineer,
+    mechanical engineer, manufacturing engineer, facilities engineer, civil engineer,
+    process engineer]
+- family: data_ml
+  phrases: [data scientist, data scientists, data science, data engineer, data engineering,
+    data analyst, data analysis, data analytics engineer, data platform engineer, product analyst,
+    analytics engineer, analytics lead, director analytics, machine learning, deep learning,
+    ml engineer, ml engineering, mlops, mlop s, ai engineer, ai researcher, applied ai engineer,
+    applied scientist, applied science, research engineer, research scientist,
+    operations research scientist]
+- family: software
+  phrases: [software, engineer, engineers, engineering, developer, sde, sdet, devops, devsecops,
+    site reliability, sre, technical staff, backend, frontend, full stack, fullstack, architect,
+    tech lead]
+- family: gtm
+  phrases: [sales, gtm, go to market, growth, partnership, partnerships, campaign, paid search,
+    affiliate, affiliates, revenue operations, partner lead]

@@ -1,0 +1,10 @@
+{
+  "ats_field": null,
+  "canary": "MRCANARY-FIELD-2c91",
+  "content_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "name": "pay",
+  "quote_ref": null,
+  "reader": "model",
+  "state": "not_stated",
+  "value": null
+}

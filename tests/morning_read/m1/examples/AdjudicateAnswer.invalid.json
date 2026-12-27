@@ -1,0 +1,15 @@
+{
+  "expect": "chosen",
+  "record": {
+    "fields": [
+      {
+        "chosen": "c",
+        "name": "pay",
+        "quote": null,
+        "state": "not_stated",
+        "value": null
+      }
+    ],
+    "task": "adjudicate"
+  }
+}

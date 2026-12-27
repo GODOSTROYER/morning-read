@@ -1,0 +1,35 @@
+{
+  "action": "HOLD",
+  "actor": "system",
+  "canary": "MRCANARY-DECISION-e6d5",
+  "checks": {
+    "pay": {
+      "field_ref": null,
+      "pref_ref": "e001",
+      "result": "unknown"
+    }
+  },
+  "content_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "event_id": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "label_source": "code",
+  "lambda": 0.2,
+  "morning": 1,
+  "opening_id": "lever:meesho:ab12",
+  "p_company_yes": null,
+  "p_company_yes_status": "not_estimated",
+  "p_position": null,
+  "p_send": 0.0,
+  "panel_count_today": 4,
+  "person_id": "p0001",
+  "policy_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "policy_id": "base",
+  "pref_state_hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+  "reason_code": "risk_above_threshold",
+  "risk": 0.21,
+  "run_id": "base-1",
+  "shown_hash": null,
+  "shown_position": null,
+  "slate_position": 1,
+  "slates_14d": 0,
+  "stage": "gate_hold"
+}

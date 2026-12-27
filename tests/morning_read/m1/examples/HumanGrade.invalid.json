@@ -1,0 +1,19 @@
+{
+  "expect": "morning is set for H1 and null for H2",
+  "record": {
+    "cannot_tell": false,
+    "consent": true,
+    "consent_date": "2027-01-08",
+    "grade": 1,
+    "inclusion_prob": 0.33,
+    "is_primary": true,
+    "morning": 3,
+    "opening_id": "lever:meesho:ab12",
+    "person_id": "p0131",
+    "rater": "r2",
+    "sample": "H2",
+    "saw_full_text": true,
+    "slot_id": "h1-017-2",
+    "synthetic": false
+  }
+}

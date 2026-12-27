@@ -1,0 +1,10 @@
+{
+  "alternatives": [
+    {
+      "condition": null,
+      "max": null,
+      "min": 7
+    }
+  ],
+  "scope": "overall"
+}

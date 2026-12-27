@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %} · morning-read</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/style.css">
+{% if nav == "discover" %}<link rel="stylesheet" href="/static/discover.css">{% endif %}
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top">
+  <div class="wide">
+    <a class="brand" href="/">morning-read</a>
+    <nav aria-label="Pages">
+      <a href="/"{% if nav == "trace" %} aria-current="page"{% endif %}>Trace</a>
+      <a href="/morning/{{ first_person }}"{% if nav == "morning" %} aria-current="page"{% endif %}>One morning</a>
+      <a href="/changes"{% if nav == "changes" %} aria-current="page"{% endif %}>Rule change</a>
+      <a href="/try"{% if nav == "try" %} aria-current="page"{% endif %}>Paste a posting</a>
+    </nav>
+  </div>
+</header>
+<p class="always" data-fact><span class="wide">{% if external_evidence is defined %}Offline dataset checks · Separate from the release evaluation.{% elif nav == "discover" %}Invented examples · No applications are sent. The release results are separate.{% else %}{{ always }}{% endif %}</span></p>
+<main id="main" class="wide">
+{% block main %}{% endblock %}
+</main>
+<footer>
+  <div class="wide">
+    <a href="/limits"{% if nav == "limits" %} aria-current="page"{% endif %}>Limits</a>
+    <a href="/discover"{% if nav == "discover" and external_evidence is not defined and not slug %} aria-current="page"{% endif %}>Find similar work</a>
+    {% if external_evidence is defined %}
+    <span>Only aggregate results are shown. This page contains no human ratings.</span>
+    {% elif nav == "discover" %}
+    <span>These examples use invented jobs. Nothing you type is saved.</span>
+    {% else %}
+    <span data-fact>Postings captured on {{ capture_date | full_day }}. They belong to their employers.</span>
+    {% endif %}
+  </div>
+</footer>
+</body>
+</html>

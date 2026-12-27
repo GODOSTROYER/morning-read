@@ -1,0 +1,74 @@
+{
+  "coverage": {
+    "accepted_packs": 17,
+    "assigned": 92,
+    "cannot_tell": 0,
+    "drawn": 97,
+    "exhausted": 0,
+    "graded": 92,
+    "plain": 4,
+    "unavailable": 1
+  },
+  "first": {
+    "bad_morning_change": {
+      "better": 5,
+      "difference": -0.06999999999999999,
+      "lower": -0.13,
+      "tied": 15,
+      "upper": -0.02,
+      "worse": 0
+    },
+    "bad_share_change": {
+      "better": 5,
+      "difference": -0.06999999999999999,
+      "lower": -0.13,
+      "tied": 15,
+      "upper": -0.02,
+      "worse": 0
+    },
+    "baseline": {
+      "bad": 48,
+      "bad_mornings": 48,
+      "empty": 25,
+      "good": 27,
+      "plain": 3,
+      "uncertain": 0
+    },
+    "challenger": {
+      "bad": 41,
+      "bad_mornings": 41,
+      "empty": 25,
+      "good": 34,
+      "plain": 2,
+      "uncertain": 1
+    },
+    "good_share_change": {
+      "better": 5,
+      "difference": 0.06999999999999999,
+      "lower": 0.02,
+      "tied": 15,
+      "upper": 0.13,
+      "worse": 0
+    },
+    "slots": 100
+  },
+  "locked": "sha256:1296d66ed4bcc90be52e028be25134ef1715cd306fe8b0f954dbd6aa646a245e",
+  "people": 20,
+  "record": "sha256:038bead60d3a35dc4c6c6a285944f272e534e63e93af22798115801fcd59b711",
+  "sensitivity": {
+    "lower": 7,
+    "mornings": 100,
+    "switched": 22,
+    "unsupported": 1,
+    "upper": 8
+  },
+  "source": "new pairs for the original fitting people",
+  "transitions": {
+    "both_empty": 25,
+    "both_good": 25,
+    "both_not_good": 64,
+    "gained": 9,
+    "lost": 2,
+    "same_filled_job": 53
+  }
+}

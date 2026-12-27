@@ -1,0 +1,6 @@
+{
+  "expect": "string_too_short",
+  "record": {
+    "text": ""
+  }
+}

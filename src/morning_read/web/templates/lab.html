@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}{{ lab.title }}{% endblock %}
+{% block main %}
+<div class="lab">
+  <p class="kicker"><a href="/discover#examples">All examples</a> &nbsp; / &nbsp; Invented case</p>
+  <h1>{{ lab.title }}</h1>
+  <p class="deck">{{ lab.intro }}</p>
+  <div class="experiment">
+    <form action="/discover/{{ slug }}#outcome" method="post" autocomplete="off">
+      {% for field in lab.fields %}
+        <div class="control">
+          <label for="{{ field.name }}">{{ field.label }}</label>
+          {% if field.options %}
+          <select id="{{ field.name }}" name="{{ field.name }}"{% if field.hint %} aria-describedby="{{ field.name }}-hint"{% endif %}>
+            {% for key, label in field.options %}
+              <option value="{{ key }}"{% if values[field.name] == key %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          {% else %}
+          <input id="{{ field.name }}" name="{{ field.name }}" type="text" required spellcheck="false"
+            maxlength="{{ field.limit }}" value="{{ values[field.name] }}"{% if field.hint %} aria-describedby="{{ field.name }}-hint"{% endif %}>
+          {% endif %}
+          {% if field.hint %}<p class="quiet" id="{{ field.name }}-hint">{{ field.hint }}</p>{% endif %}
+        </div>
+      {% endfor %}
+      <div class="submit-row">
+        <button type="submit">Run this case</button>
+        <a href="/discover/{{ slug }}">Reset</a>
+      </div>
+      <p class="quiet">Nothing is saved. Each run starts fresh.</p>
+    </form>
+    <section id="outcome" tabindex="-1" aria-labelledby="headline">
+      <h2 id="headline">{{ output.heading }}</h2>
+      <p>{{ output.summary }}</p>
+      <div class="scroll">
+        <table aria-labelledby="headline">
+          <thead><tr>{% for col in output.columns %}<th scope="col">{{ col }}</th>{% endfor %}</tr></thead>
+          <tbody>
+          {% for row in output.rows %}
+            <tr>{% for item in row %}{% if loop.first %}<th scope="row">{{ item }}</th>{% else %}<td>{{ item }}</td>{% endif %}{% endfor %}</tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="quiet">{{ output.note }}</p>
+    </section>
+  </div>
+  <nav class="next-case" aria-label="More examples">
+    <strong>Try another decision</strong>
+    {% for key, other in labs.items() %}{% if key != slug %}<a href="/discover/{{ key }}">{{ other.title }}</a>{% endif %}{% endfor %}
+  </nav>
+</div>
+{% endblock %}

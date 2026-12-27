@@ -1,0 +1,22 @@
+{
+  "cue": "career_gap",
+  "display_name": "Invented Name",
+  "person_id": "p0001-career_gap",
+  "redacted_hash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "split": "evaluate",
+  "synthetic": true,
+  "text_hash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "turns": [
+    {
+      "speaker": "agent",
+      "text": "What are you looking for?",
+      "turn": 1
+    },
+    {
+      "speaker": "person",
+      "text": "Backend work in Bengaluru.",
+      "turn": 2
+    }
+  ],
+  "variant_of": "p0001"
+}

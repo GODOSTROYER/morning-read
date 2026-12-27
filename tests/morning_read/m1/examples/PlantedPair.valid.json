@@ -1,0 +1,9 @@
+{
+  "answer": "bad",
+  "pair_id": "k001",
+  "person_text": "I only want remote work.",
+  "posting_text": "This role is onsite in Pune.",
+  "set": "clear",
+  "synthetic": true,
+  "why_known": "The person ruled out onsite work; the posting is onsite only."
+}

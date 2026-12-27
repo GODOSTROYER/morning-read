@@ -1,0 +1,15 @@
+{
+  "expect": "grade is null exactly when cannot_tell is true",
+  "record": {
+    "items": [
+      {
+        "cannot_tell": true,
+        "grade": 2,
+        "item_id": "i03",
+        "quote": "hybrid, Bengaluru",
+        "why": "The city and work mode suit this person."
+      }
+    ],
+    "task": "judge_fit"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "expect": "block",
+  "record": {
+    "assumptions": {},
+    "cases": [
+      {
+        "block": 7.0,
+        "changed_per_week": 2.0,
+        "id": "harmless",
+        "not_enough": 0.0,
+        "ship": 0.0
+      }
+    ],
+    "input_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "panels": 1000
+  }
+}

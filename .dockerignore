@@ -1,0 +1,22 @@
+# Only what the image is built from. Everything else, private folders included, stays out.
+*
+!NOTICE
+!README.md
+!pyproject.toml
+!uv.lock
+!src/morning_read
+!data
+!evals
+!fixtures
+!policies
+!prompts
+!reports
+!experiments/discovery/reports/report.json
+data/raw
+data/cache
+data/build
+data/licensed
+reports/private
+**/__pycache__
+**/.DS_Store
+**/.env*

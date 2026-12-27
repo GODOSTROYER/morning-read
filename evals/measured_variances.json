@@ -1,0 +1,10 @@
+{
+  "bad_share": 0.3178,
+  "employer_size_exponent": 0.7657,
+  "employers": 46,
+  "hidden_employer_sd": 0.5284,
+  "hidden_person_sd": 0.5909,
+  "score_strength": 1.0675,
+  "visible_employer_share": 0.1248,
+  "visible_person_share": 0.5538
+}

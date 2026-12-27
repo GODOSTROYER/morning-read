@@ -1,0 +1,11 @@
+{
+  "adjudicate@1": "sha256:79afe65dfccaefc9889baccf61fcf121d11a3217b829de022a08610e38b93a8a",
+  "judge_fit@1": "sha256:1aef34fcbe8dce9f69a1b2e69c3e8a0b25fa6791444de96e5e0a17294149d370",
+  "read_message@1": "sha256:17ce685872af16d8bff67984298c66dd1d6a1c56c5a773c412e5ebf00e817105",
+  "read_person@1": "sha256:a167791d06363b88f6bda5deee76e0744eb516039eb0ca263397e8c8a29027be",
+  "read_posting@1": "sha256:4945280f3d6f0a10898fc972e2eff675c7617f3c0a7f38dfa561e2dcf5467ab8",
+  "reference_read@1": "sha256:c98b659d6c12df69333e3f3db4330efc5368bb1574827abaa88f65658e3c2c34",
+  "write_message@1": "sha256:3f2ad289636f332b3acaecadf96d47f9071590320aa4c51e6b6d8838aeee7115",
+  "write_person@1": "sha256:e61be12b8b1c34246ace59b9dcf11b0cba68618915f3ae7e7b0297f294ba9c8f",
+  "write_planted@1": "sha256:007ab495a0e46b27480d521aa9338fcdba40e1ce4e5f81bdc38f712892d41f2b"
+}

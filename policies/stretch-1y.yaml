@@ -1,0 +1,29 @@
+# One setting differs from base: short_tolerance_years. A published file is never edited.
+id: stretch-1y
+version: 1
+parent: base
+summary: "Up to one year short of the stated minimum is no longer ruled out"
+checks:
+  experience:
+    short_tolerance_years: 1.0
+    short_tolerance_who: all
+    over_rule: stated
+    over_tolerance_years: 2.0
+    on_unknown: flag
+  pay: {on_unknown: flag}
+  work_mode: {on_unknown: flag}
+  employment_type: {on_unknown: flag}
+  location: {on_unknown: hold}
+  role_family: {on_unknown: hold}
+  excluded_company: {on_unknown: hold}
+exposure:
+  repeat_days: 14
+  per_company_per_morning: 1
+  panel_cap_per_opening: null
+slate_size: 3
+gate:
+  alpha: 0.10
+explore:
+  withhold_epsilon: 0.0
+risk_model: risk@1
+tie_seed: 20261225

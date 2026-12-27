@@ -1,0 +1,25 @@
+{
+  "expect": "a span has at most 25 words",
+  "record": {
+    "ats_field": null,
+    "canary": "MRCANARY-FIELD-2c91",
+    "content_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "end": 1442,
+    "name": "experience_years",
+    "reader": "merged",
+    "span": "w w w w w w w w w w w w w w w w w w w w w w w w w w",
+    "span_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "start": 1412,
+    "state": "stated",
+    "value": {
+      "alternatives": [
+        {
+          "condition": null,
+          "max": null,
+          "min": 7
+        }
+      ],
+      "scope": "overall"
+    }
+  }
+}

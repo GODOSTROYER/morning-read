@@ -1,0 +1,12 @@
+{
+  "fields": [
+    {
+      "chosen": "b",
+      "name": "pay",
+      "quote": null,
+      "state": "not_stated",
+      "value": null
+    }
+  ],
+  "task": "adjudicate"
+}

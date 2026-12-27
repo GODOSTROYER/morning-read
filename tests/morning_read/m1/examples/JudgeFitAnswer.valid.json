@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "cannot_tell": false,
+      "grade": 2,
+      "item_id": "i03",
+      "quote": "hybrid, Bengaluru",
+      "why": "The city and work mode suit this person."
+    }
+  ],
+  "task": "judge_fit"
+}

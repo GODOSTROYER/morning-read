@@ -1,0 +1,9 @@
+{
+  "checked_on": "2026-12-27",
+  "hosts": {
+    "api.ashbyhq.com": "reachable",
+    "api.lever.co": "reachable",
+    "boards-api.greenhouse.io": "reachable",
+    "cdn.playwright.dev": "reachable"
+  }
+}

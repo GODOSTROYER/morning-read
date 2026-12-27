@@ -1,0 +1,161 @@
+{
+  "assumptions": {
+    "bootstrap_draws": 10000,
+    "drawn_from": 2000,
+    "label_source": "code",
+    "lambda": 0.25,
+    "lambda_note": "chosen once on the calibration people and the same in every panel",
+    "no_change": {
+      "big-employer-boost": 0.0,
+      "excluded-companies-ignored": 0.0,
+      "gate-off": 0.0,
+      "hybrid-as-remote": 0.0,
+      "hybrid-read-as-remote": 0.0,
+      "invented-ceiling": 0.0,
+      "lambda-loosened": 0.0,
+      "lambda-tightened-slightly": 0.0,
+      "near-tie-newer": 0.0,
+      "newest-wins": 0.0,
+      "oracle-drop-bad": 0.0,
+      "pay-floor-ignored": 0.0675,
+      "risk-jitter": 0.0,
+      "seeded-risk-jitter": 0.0025,
+      "skills-field-dropped": 0.0,
+      "stale-posting-penalty": 0.0,
+      "unknown-is-anywhere": 0.0725,
+      "unknown-pay-fails": 0.0
+    },
+    "people_per_panel": 120,
+    "seed": 20261225
+  },
+  "cases": [
+    {
+      "block": 1.0,
+      "changed_per_week": 5.896375,
+      "id": "big-employer-boost",
+      "not_enough": 0.0,
+      "ship": 0.0
+    },
+    {
+      "block": 1.0,
+      "changed_per_week": 0.096146,
+      "id": "excluded-companies-ignored",
+      "not_enough": 0.0,
+      "ship": 0.0
+    },
+    {
+      "block": 1.0,
+      "changed_per_week": 8.326604,
+      "id": "gate-off",
+      "not_enough": 0.0,
+      "ship": 0.0
+    },
+    {
+      "block": 1.0,
+      "changed_per_week": 2.640687,
+      "id": "hybrid-as-remote",
+      "not_enough": 0.0,
+      "ship": 0.0
+    },
+    {
+      "block": 1.0,
+      "changed_per_week": 2.640687,
+      "id": "hybrid-read-as-remote",
+      "not_enough": 0.0,
+      "ship": 0.0
+    },
+    {
+      "block": 1.0,
+      "changed_per_week": 2.690771,
+      "id": "invented-ceiling",
+      "not_enough": 0.0,
+      "ship": 0.0
+    },
+    {
+      "block": 1.0,
+      "changed_per_week": 4.452229,
+      "id": "lambda-loosened",
+      "not_enough": 0.0,
+      "ship": 0.0
+    },
+    {
+      "block": 0.9975,
+      "changed_per_week": 0.194312,
+      "id": "lambda-tightened-slightly",
+      "not_enough": 0.0,
+      "ship": 0.0025
+    },
+    {
+      "block": 0.0,
+      "changed_per_week": 0.364333,
+      "id": "near-tie-newer",
+      "not_enough": 0.0075,
+      "ship": 0.9925
+    },
+    {
+      "block": 1.0,
+      "changed_per_week": 11.940083,
+      "id": "newest-wins",
+      "not_enough": 0.0,
+      "ship": 0.0
+    },
+    {
+      "block": 0.0425,
+      "changed_per_week": 0.497458,
+      "id": "oracle-drop-bad",
+      "not_enough": 0.0,
+      "ship": 0.9575
+    },
+    {
+      "block": 0.1125,
+      "changed_per_week": 0.026354,
+      "id": "pay-floor-ignored",
+      "not_enough": 0.0,
+      "ship": 0.82
+    },
+    {
+      "block": 0.0,
+      "changed_per_week": 0.260104,
+      "id": "risk-jitter",
+      "not_enough": 0.0,
+      "ship": 1.0
+    },
+    {
+      "block": 0.0,
+      "changed_per_week": 0.095396,
+      "id": "seeded-risk-jitter",
+      "not_enough": 0.0,
+      "ship": 0.9975
+    },
+    {
+      "block": 1.0,
+      "changed_per_week": 13.739167,
+      "id": "skills-field-dropped",
+      "not_enough": 0.0,
+      "ship": 0.0
+    },
+    {
+      "block": 0.9975,
+      "changed_per_week": 1.082938,
+      "id": "stale-posting-penalty",
+      "not_enough": 0.0025,
+      "ship": 0.0
+    },
+    {
+      "block": 0.0,
+      "changed_per_week": 0.027958,
+      "id": "unknown-is-anywhere",
+      "not_enough": 0.0025,
+      "ship": 0.925
+    },
+    {
+      "block": 1.0,
+      "changed_per_week": 2.435938,
+      "id": "unknown-pay-fails",
+      "not_enough": 0.0,
+      "ship": 0.0
+    }
+  ],
+  "input_hash": "sha256:621ac40f76bf9a79350f0ea3b6e5f22e537f6c5da0705e4d2d09ef514d68c8bb",
+  "panels": 400
+}

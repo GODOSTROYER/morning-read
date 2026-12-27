@@ -149,7 +149,7 @@ Splits are balanced across family and experience band. Names come from a committ
 
 ```json
 {"key": "3f9a...", "task": "judge_fit", "prompt_version": "judge_fit@1", "schema_version": 1,
- "model_role": "judge", "replicate": 0, "input_refs": {"person": "sha256:...", "posting": "sha256:..."},
+ "model_role": "judge", "replicate": 0, "input_refs": {"person": "sha256:...", "posting": "sha256:...", "fit_policy": "sha256:..."},
  "target_model": "claude-opus-5-6", "recorded_by": "claude-code-subagent",
  "recorded_at": "2026-12-26", "pack_id": "judge-0142",
  "response": {"grade": 2, "cannot_tell": false, "why": "...",
@@ -169,7 +169,7 @@ mr packs import --task judge_fit          # validates, then writes fixtures
 mr packs status                           # done, missing and rejected, per task
 ```
 
-Import rejects an answer if the schema fails, a quote is not in the canonical text, a span is too long, a judge's `why` repeats six or more consecutive words of the posting, the key already exists with a different response, or the pack id is unknown. A rejected item goes back in a new pack, at most twice, then counts as unlabelled. Agents answer by reading. They must not write a script that generates answers.
+Import rejects an answer if the schema fails, a quote is not in the canonical text, a quote is shorter than one whole word (a judge's quote: shorter than three whole words), a span is too long, a judge's `why` repeats six or more consecutive words of the posting, the key already exists with a different response, or the pack id is unknown. The shortest-quote rule applies to answers imported after it was added on 25 December 2026; an earlier answer that would fail it is not edited or rejected: the count is reported to the owner. `/limits` says that import checks that a quote is in the text, not that it supports the answer. A rejected item goes back in a new pack, at most twice, then counts as unlabelled. Agents answer by reading. They must not write a script that generates answers.
 
 **Save often.** Packs, answers and raw text exist only on the session's disk, which can be reclaimed. After every 10 packs: import, commit, push. Because export skips finished keys, work resumes where it stopped. Do all posting reads straight after the freeze of the corpus, while the raw text still matches.
 

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}Every figure{% endblock %}
+{% macro line(figure) %}
+<tr id="row-{{ figure.pointer.rpartition("/")[2] }}"><th scope="row" data-fact>{{ figure.row.id | metric_title }}</th>
+  <td data-label="Result">{{ m.value(figure) }}{% if figure.row.status == "missed" %} <span class="label bad">Missed</span>{% endif %}
+    {% if figure.row.reason and figure.row.reason != not_yet %}<span class="quiet why">{{ figure.row.reason }}</span>{% endif %}</td>
+  <td data-label="Unit and count"><span data-fact>{{ figure.row.unit | unit | capitalize }}</span>{% if figure.n %}, over {{ m.number(figure.n, figure.href) }}{% endif %}</td>
+  <td data-label="How it was scored">{{ figure.source }}</td></tr>
+{% endmacro %}
+{% macro table(rows, title) %}
+<table class="stack plain" aria-label="{{ title }}">
+  <thead><tr><th scope="col">Figure</th><th scope="col">Result</th><th scope="col">Unit and count</th><th scope="col">How it was scored</th></tr></thead>
+  <tbody>{% for figure in rows %}{{ line(figure) }}{% endfor %}</tbody>
+</table>
+{% endmacro %}
+{% block main %}
+<p class="kicker"><a href="/limits">Limits</a></p>
+<h1>Every figure in the report</h1>
+{% if figures %}
+<section><h2>Measured</h2>{{ table(figures, "Measured") }}</section>
+{% elif not waiting %}<p class="note">There is no report in this copy yet.</p>{% endif %}
+{% if waiting %}
+<section><h2>Without a result</h2>
+<details><summary>Show what has not been run or is withheld</summary>{{ table(waiting, "Without a result") }}</details></section>
+{% endif %}
+{% endblock %}

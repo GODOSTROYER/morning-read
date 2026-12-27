@@ -1,0 +1,34 @@
+{
+  "expect": "canary",
+  "record": {
+    "canary": "MRCANARY-CARD-0000",
+    "cities_ok": [
+      "Bengaluru"
+    ],
+    "display_name": "Invented Name",
+    "employment_types_ok": [
+      "full_time"
+    ],
+    "excluded_companies": [
+      "Paytm"
+    ],
+    "home_city": "Bengaluru",
+    "mentions_stretch": true,
+    "pay_floor_lpa": 28.0,
+    "person_id": "p0001",
+    "relocation": false,
+    "role_family": "software",
+    "skills": [
+      "python",
+      "postgresql"
+    ],
+    "split": "evaluate",
+    "stretch": "steady",
+    "synthetic": true,
+    "work_modes_ok": [
+      "hybrid",
+      "remote"
+    ],
+    "years_experience": 6.5
+  }
+}

@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% import "_edit.html" as e with context %}
+{% block title %}{{ view.week.person.name }}{% endblock %}
+{% block main %}
+{% set id = view.week.person.person_id %}
+{% set keep = "&amp;visit=" ~ visit if visit else "" %}
+{% set shown_rule = view.rule if view.rule not in (old, new) else "" %}
+<div class="facts">
+<form class="picker" action="/morning" method="get">
+  <label for="person">Invented person</label>
+  <select id="person" name="person">
+  {{ m.sample(people, id) }}
+  </select>
+  <button type="submit">Show</button>
+</form>
+
+<h1>{{ view.week.person.name }}, {{ dates[view.number - 1] | day }}</h1>
+<nav class="tabs" aria-label="Mornings">
+{% for date in dates %}<a href="/morning/{{ id }}?day={{ loop.index }}&amp;rule={{ view.rule }}{{ keep | safe }}"{% if loop.index == view.number %} aria-current="true"{% endif %}>{{ date | day }}</a>
+{% endfor %}
+</nav>
+<nav class="tabs" aria-label="Rules">
+{% for rule in ((old, new, shown_rule) if shown_rule else (old, new)) %}<a href="/morning/{{ id }}?day={{ view.number }}&amp;rule={{ rule }}{{ keep | safe }}"{% if rule == view.rule %} aria-current="true"{% endif %}>{{ words.RULES[rule] }}</a>
+{% endfor %}
+</nav>
+<p class="quiet">{{ words.RULE_MEANS[view.rule] }}</p>
+{% if clean %}<p class="note" id="clean">{{ words.CLEAN_START }}</p>{% elif visit %}<p class="quiet">With the answers you changed. Nothing is saved.</p>{% endif %}
+<p><a class="button second" href="#tell">Tell me what changed</a></p>
+{% if reply %}{{ e.reply_to(reply, view, id, m, visit) }}{% endif %}
+{% if view.ask and view.ask.aloud %}
+<section id="question" class="question" aria-labelledby="question-title">
+  <h2 id="question-title">One question first</h2>
+  <p>{{ view.ask.question.text }}</p>
+  {{ e.question(view, id, visit) }}
+</section>
+{% endif %}
+
+<div class="two">
+<div>
+<section aria-labelledby="sent">
+  <h2 id="sent">Worth your time today</h2>
+  {% if not view.ranked %}
+  <p class="note">{{ no_model }}</p>
+  {% elif view.sent %}
+  <ul class="jobs">{% for card in view.sent %}{{ m.job(card, id, view.number, shown_rule, visit) }}{% endfor %}</ul>
+  {% else %}
+  <p>Nothing today. No job was a safe enough pick.</p>
+  {% if view.closest %}
+  <h3>The closest miss</h3>
+  <ul class="jobs">{{ m.job(view.closest, id, view.number, shown_rule, visit) }}</ul>
+  {% endif %}
+  {% endif %}
+</section>
+
+{% if view.asked and view.closest != view.asked %}
+<section aria-labelledby="asked">
+  <h2 id="asked">A job to decide on</h2>
+  <ul class="jobs">{{ m.job(view.asked, id, view.number, shown_rule, visit) }}</ul>
+</section>
+{% endif %}
+
+<section aria-labelledby="aside">
+  <h2 id="aside">Set aside</h2>
+  {% if view.held %}
+  <h3>Held back</h3>
+  <p class="quiet">Each of these had one of the three places. The place stays empty.</p>
+  <ul class="jobs">{% for card in view.held %}{{ m.job(card, id, view.number, shown_rule, visit) }}{% endfor %}</ul>
+  {% endif %}
+  {% if view.not_today %}
+  <details><summary>Next in line, not today</summary>
+  <ul class="jobs">{% for card in view.not_today %}{{ m.job(card, id, view.number, shown_rule, visit) }}{% endfor %}</ul></details>
+  {% endif %}
+  {% if view.unsettled %}
+  <details><summary>Something is not settled</summary>
+  <ul class="jobs">{% for card in view.unsettled %}{{ m.job(card, id, view.number, shown_rule, visit) }}{% endfor %}</ul></details>
+  {% endif %}
+  {% for group in view.ruled_out %}
+  <details><summary>{{ group.name }}: {{ group.total }} {{ "job" if group.total == 1 else "jobs" }}</summary>
+  {% if group.total > group.nearest | length %}<p class="quiet">The {{ group.nearest | length }} nearest matches are listed.</p>{% endif %}
+  <ul class="jobs">{% for card in group.nearest %}{{ m.job(card, id, view.number, shown_rule, visit) }}{% endfor %}</ul></details>
+  {% else %}
+  <p class="quiet">No rule set a job aside this morning.</p>
+  {% endfor %}
+  {% if view.ruled_out %}<p class="quiet">A job that breaks several rules is counted under the first one.</p>{% endif %}
+  {% if view.repeats %}<p class="quiet">{{ view.repeats }} {{ "job was" if view.repeats == 1 else "jobs were" }} already considered on an earlier morning.</p>{% endif %}
+</section>
+</div>
+
+<div>
+<section class="known" aria-labelledby="known">
+  <h2 id="known">What I know about you</h2>
+  <dl>
+  {% for fact in view.known %}
+    <div><dt>{{ fact.label }}</dt><dd>{{ fact.value }}
+      <span class="sources">{% for quote in fact.quotes %}<span class="said">{{ quote }}</span> {% endfor %}</span></dd></div>
+  {% endfor %}
+  </dl>
+  {% if "[" in view.known | map(attribute="quotes") | map("join") | join %}<p class="quiet">{{ words.BRACKETS }}</p>{% endif %}
+
+  {% if view.ask and not view.ask.aloud %}
+  <h3>Possible change</h3>
+  <p>{{ view.ask.change }}. {% if view.ask.asked_on and view.ask.asked_on > view.number %}I asked about this when you looked at {{ dates[view.ask.asked_on - 1] | day }}, and it still waits for your answer.{% elif view.ask.asked_on %}I asked about this on {{ dates[view.ask.asked_on - 1] | day }}, and it still waits for your answer.{% else %}Your answer would not change today's list, so I have not asked.{% endif %}</p>
+  {{ e.question(view, id, visit) }}
+  {% endif %}
+  {% if view.not_known %}<p class="quiet">You have not told me: {{ view.not_known | join(", ") }}.</p>{% endif %}
+</section>
+{{ e.tell(view, id, visit, examples, form, choices, reply, can_undo) }}
+</div>
+</div>
+
+<details class="how"><summary>How these mornings were rebuilt</summary>
+<ul>{% for line in bias %}<li>{{ line }}</li>{% endfor %}</ul></details>
+</div>
+{% endblock %}

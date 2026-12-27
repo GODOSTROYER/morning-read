@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block title %}A rule of your own{% endblock %}
+{% macro effect(name, title, shown) %}
+<div><dt>{{ title }}</dt><dd><span data-fact data-explored="{{ name }}/value">{{ shown.value }}</span> <span class="range" data-fact>[{{ shown.low }} to {{ shown.high }}]</span></dd></div>
+{% endmacro %}
+{% block main %}
+<p class="kicker"><a href="/changes">Rule change</a></p>
+<h1>What this rule would send the same people</h1>
+<p class="note" data-fact>{{ label }}</p>
+{% if wrong %}<p class="none" role="alert">{{ wrong }}</p>{% endif %}
+{{ m.control_form(chosen) }}
+{% if not ranked %}
+<p class="note">{{ no_model }}</p>
+{% elif found %}
+<section aria-labelledby="explored">
+  <h2 id="explored">What changes against today's rule</h2>
+  {% if not found.covered %}<p class="note">{{ not_covered }}</p>{% endif %}
+  {% if found.same_as and found.same_as != old %}<p>These settings are a change that was tested. <a href="{{ page_of(found.same_as) }}">See its page</a></p>
+  {% elif found.same_as %}<p>These are the settings of today's rule.</p>{% endif %}
+  {% if found.bad %}
+  <p>Jobs for one person in one week, with the range that chance allows:</p>
+  <dl class="figures">
+  {{ effect("bad_jobs", "Bad jobs sent", found.bad) }}
+  {{ effect("good_jobs", "Good jobs sent", found.good) }}
+  </dl>
+  <p class="source">{{ by_code }}. A job without a score counts as bad.</p>
+  {% else %}
+  <p>Bad and good jobs sent: <span class="none">{{ not_yet }}</span></p>
+  {% endif %}
+  <p data-fact>{{ found.not_judged }} of {{ found.changed }} changed jobs not judged. Jobs sent in all: {{ found.sent }}, and {{ found.sent_today }} under today's rule.</p>
+</section>
+{% if found.moved %}
+<section aria-labelledby="moved">
+  <h2 id="moved">Jobs that change</h2>
+  {% if found.changed > found.moved | length %}<p class="quiet" data-fact>The first {{ found.moved | length }} of {{ found.changed }}.</p>{% endif %}
+  <ul class="changed" data-fact>
+  {% for job in found.moved %}
+    <li><span class="move">{{ "Now sent" if job.added else "No longer sent" }}</span> {{ job.title }}, {{ job.company }}, for <a href="/morning/{{ job.person_id }}?day={{ job.morning }}">{{ job.name }}</a></li>
+  {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,82 @@
+{
+  "base_report": "sha256:6f3beafdbe02802e69f260587746716a41d6cb1dbb004fe5a5294058969dfd5b",
+  "baseline": "sha256:917873a1557eacfa76ca85afa9e3e31978eef63d691613ce6a73a9ad8ad5dd68",
+  "challenger": "sha256:da073c27e79652998ed753e16d30363447c37f4ebc6913f40de1f6dc2d9013f1",
+  "corpus": "sha256:be1cbcb4f733b026ecab54bd190fabe52e43b7758e88805456953db643654413",
+  "fit": "sha256:b919ccefe7baa54732bb50aa72214279007155c4c347c1ec266c65a88112b7c2",
+  "fit_agreement": {
+    "both_bad": 47,
+    "both_good": 68,
+    "code_good_only": 92,
+    "compared": 251,
+    "judge_good_only": 44,
+    "plain": 10,
+    "uncertain": 6
+  },
+  "fit_people": 20,
+  "five_fold": {
+    "baseline": {
+      "concordance": 0.5760861258,
+      "ndcg5": 0.4708154641
+    },
+    "lexical": {
+      "concordance": 0.6438095238,
+      "ndcg5": 0.4750166569
+    },
+    "logistic_dice": {
+      "concordance": 0.6617548501,
+      "ndcg5": 0.5314666198
+    },
+    "logistic_original": {
+      "concordance": 0.6587051734,
+      "ndcg5": 0.5273275604
+    },
+    "logistic_specific": {
+      "concordance": 0.66611699,
+      "ndcg5": 0.5293469821
+    },
+    "paired_dice": {
+      "concordance": 0.6327895356,
+      "ndcg5": 0.5274328222
+    },
+    "paired_original": {
+      "concordance": 0.6414035861,
+      "ndcg5": 0.5510453891
+    },
+    "paired_specific": {
+      "concordance": 0.651031746,
+      "ndcg5": 0.5594344258
+    },
+    "skills": {
+      "concordance": 0.5937477954,
+      "ndcg5": 0.5179069073
+    },
+    "specific": {
+      "concordance": 0.6133664021,
+      "ndcg5": 0.5537981813
+    }
+  },
+  "guard_findings": {
+    "baseline": 0,
+    "challenger": 0
+  },
+  "method": "paired_specific",
+  "people": "sha256:2e5dc6239d9759aa743dd530de983ef58722ad21cf09bea8081a7996d17fa623",
+  "policy": "sha256:a62978c898b3797d8ffe3d1dc70303b0e431c3f1943b96e73e8db1e4b3eff852",
+  "protocol": "sha256:bd578cae0c3566f97aee8c998a7433d7405d28796c40b18b55c232c957bb8d3e",
+  "seed": 20261225,
+  "terms": {
+    "baseline": {
+      "n_unknown": 326.0,
+      "unknown_experience": 90.0,
+      "unknown_pay": 114.0,
+      "unknown_work_mode": 27.0
+    },
+    "challenger": {
+      "n_unknown": 348.0,
+      "unknown_experience": 68.0,
+      "unknown_pay": 114.0,
+      "unknown_work_mode": 33.0
+    }
+  }
+}

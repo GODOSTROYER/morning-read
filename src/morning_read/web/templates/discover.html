@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% block title %}Find similar work{% endblock %}
+{% macro field(key, label, type="number") %}
+<div class="control">
+  <label for="{{ key }}">{{ label }}</label>
+  <input id="{{ key }}" name="{{ key }}" type="{{ type }}" value="{{ values[key] }}"
+    {% if type == "number" %}min="{{ 2000 if key == 'year' else 0 }}"
+      max="{{ limits.get(key, 1200) }}"{% if key in ("years", "lead") %} step="0.01"{% endif %}{% endif %}
+    {% if key in ("year", "start", "end") %}required{% endif %}>
+</div>
+{% endmacro %}
+{% macro select(key, label, choices) %}
+<div class="control">
+  <label for="{{ key }}">{{ label }}</label>
+  <select id="{{ key }}" name="{{ key }}">
+    {% for value, text in choices %}
+    <option value="{{ value }}"{% if value == values[key] %} selected{% endif %}>{{ text }}</option>
+    {% endfor %}
+  </select>
+</div>
+{% endmacro %}
+{% macro zone(key, label, missing=false) %}
+<div class="control">
+  <label for="{{ key }}">{{ label }}</label>
+  <select id="{{ key }}" name="{{ key }}">
+    {% if missing %}<option value=""{% if not values[key] %} selected{% endif %}>Not stated</option>{% endif %}
+    {% for name in zones %}
+    <option value="{{ name }}"{% if name == values[key] %} selected{% endif %}>{{ name|replace("_", " ") }}</option>
+    {% endfor %}
+  </select>
+</div>
+{% endmacro %}
+{% block main %}
+<div class="lab">
+  <nav class="case-nav" aria-label="Explore the search">
+    <a href="#examples">Seven more decisions</a>
+    <a href="/discover/evidence">Dataset results</a>
+  </nav>
+  <h1>Find the same work under a different title</h1>
+  <p class="deck">You need remote work from India. A data job in Bengaluru sounds right, but it requires five days in the office. Which part of the job would you keep?</p>
+  <div class="experiment">
+    <form action="/discover#outcome" method="post" autocomplete="off">
+      <div class="control">
+        <label for="task">The work you want</label>
+        <textarea id="task" name="task" rows="2" required maxlength="600" spellcheck="false">{{ values.task }}</textarea>
+      </div>
+      <details>
+        <summary>Read or edit the original posting</summary>
+        <label for="posting">Whole posting</label>
+        <textarea id="posting" name="posting" rows="6" required maxlength="4000" spellcheck="false">{{ values.posting }}</textarea>
+        <p class="quiet">Copy a different duty into the box above. Only the search words change. The office requirement stays.</p>
+      </details>
+      {{ select("search_by", "Search with", (("duty", "Chosen task"), ("whole", "Whole posting"))) }}
+      <div class="inline-fields">
+        {{ field("start", "Your day starts", "time") }}
+        {{ field("end", "Your day ends", "time") }}
+      </div>
+      {% if show_hours_hint %}<p class="hint">Try <strong>17:30</strong> instead of 17:00. The payment team needs three hours together even in winter.</p>{% endif %}
+      <details>
+        <summary>Team hours and time zones</summary>
+        <p class="quiet">These rules apply to the payment team. Other remote examples have flexible hours and no minimum experience.</p>
+        {{ select("mode", "Payment team work arrangement", (("remote", "Remote from India"), ("onsite", "Office required"), ("unknown", "Not stated"))) }}
+        {{ zone("zone", "Your time zone") }}
+        {{ zone("team", "Team time zone", true) }}
+        <div class="inline-fields">
+          {{ field("team_start", "Team starts", "time") }}
+          {{ field("team_end", "Team ends", "time") }}
+          {{ field("overlap", "Minutes needed") }}
+          {{ field("year", "Year") }}
+        </div>
+        <p class="quiet">Try London 15:00–20:00 with a New York team working 09:00–13:00. Check the weeks between clock changes.</p>
+      </details>
+      <details>
+        <summary>Experience and alternatives</summary>
+        <label for="requirement">Payment team requirement</label>
+        <textarea id="requirement" name="requirement" rows="2" maxlength="512" spellcheck="false">{{ values.requirement }}</textarea>
+        <p class="quiet">Change OR to AND. Clear a fact to see what still needs confirmation.</p>
+        <div class="inline-fields">
+          {{ field("years", "Total years of experience") }}
+          {{ field("lead", "Years leading") }}
+          {{ field("migrations", "Migrations completed") }}
+          {{ field("launches", "Launches completed") }}
+        </div>
+        <details>
+          <summary>Projects led and time spent leading</summary>
+          <div class="inline-fields">
+            {{ field("migrations_led", "Migrations led") }}
+            {{ field("launches_led", "Launches led") }}
+            {{ field("migration_lead_months", "Months leading migrations") }}
+            {{ field("launch_lead_months", "Months leading launches") }}
+          </div>
+        </details>
+      </details>
+      <div class="submit-row">
+        <button type="submit">Check matches</button>
+        <a href="/discover">Reset</a>
+      </div>
+      <fieldset class="samples">
+        <legend>Try another task with these limits</legend>
+        <button name="sample" value="streaming" type="submit">Streaming</button>
+        <button name="sample" value="billing" type="submit">Billing</button>
+        <button name="sample" value="warehouse" type="submit">Warehouse</button>
+      </fieldset>
+      <p class="quiet">Nothing is saved. Use invented details only. This page does not need an index or a key.</p>
+    </form>
+    <div id="outcome" tabindex="-1">
+      <section id="verdict" data-status="{{ decision }}" aria-labelledby="target">
+        {% if target %}
+        <span class="result {{ decision }}">{{ {"fail":"Ruled out","pass":"Eligible","unknown":"Needs confirmation"}[decision] }}</span>
+        <h2 id="target">{{ target }} · Payments</h2>
+        {% else %}
+        <h2 id="target">Payment team checks</h2>
+        <p class="quiet">This team is outside the first five matches for those words. Try “streaming pipelines” to see where the role would fit.</p>
+        {% endif %}
+        {% for name, state, detail in checks %}
+        {% if name == "Experience" %}
+        <p class="fact-line"><strong>Experience</strong>
+          {{ {"pass":"Requirement met.","fail":"Requirement unmet.","unknown":"Needs confirmation."}[state] }}
+          {% if standard_requirement %}A completed migration can replace four years of experience. Both paths require a year of leadership.{% endif %}
+        </p>
+        <details>
+          <summary>Show how the requirements were checked</summary>
+          <p>{{ detail }}</p>
+        </details>
+        {% else %}
+        <p class="fact-line"><strong>{{ name }}</strong> {{ detail }}</p>
+        {% endif %}
+        {% endfor %}
+        {% if decision != "pass" %}<p class="quiet">This role stays out of both lists until all three checks pass.</p>{% endif %}
+      </section>
+      <section id="shortlist" aria-labelledby="chosen">
+        <h2 id="chosen">{{ "Chosen task" if use_duty else "Whole posting" }} · Eligible matches</h2>
+        {% if hits %}
+        <p class="quiet">Up to five jobs. Both searches use the same eligible roles. Other teams allow flexible hours and ask for no minimum experience.</p>
+        <ol class="matches">
+          {% for hit in hits %}
+          <li data-shortlist="{{ hit.title }}">
+            <strong class="place">{{ loop.index }}</strong>
+            <div>
+              <h3>{{ hit.title }}</h3>
+              <p>{{ hit.duty }}</p>
+              <p class="quiet">Whole posting {{ hit.whole_rank or "–" }} · Chosen task {{ hit.duty_rank or "–" }}</p>
+              <p class="source">Shared words in title or task · {{ hit.words | join(", ") }}</p>
+              {% if hit.warning %}<p class="hint">{{ hit.warning }}</p>{% endif %}
+            </div>
+          </li>
+          {% endfor %}
+        </ol>
+        {% if result.displaced %}
+        <details>
+          <summary>What left the top five when searching by task?</summary>
+          {% for job in result.displaced %}
+          <p><strong>{{ job.title }}</strong> · {{ job.duty }}<br>
+            Whole posting {{ job.whole_rank }} · Chosen task {{ job.duty_rank or "no shared words" }}</p>
+          {% endfor %}
+        </details>
+        {% endif %}
+        {% else %}
+        <p>No eligible job shares these search terms. Change the words or switch the search type. Your requirements still apply.</p>
+        {% endif %}
+        <details>
+          <summary>Why other jobs stayed out</summary>
+          {% for job in blocked %}<p><strong>{{ job.title }}</strong> · {{ job.reason }}</p>{% endfor %}
+        </details>
+      </section>
+    </div>
+  </div>
+  <details class="how">
+    <summary>How matching works and what it can miss</summary>
+    <p>First remove jobs with missing or incompatible facts. Rank the remaining titles and duties by shared words using BM25. Rare words count more. A dash means there were no shared search terms. This can reward a different meaning of the same word.</p>
+    <p>Hours are fixed Monday to Friday, including holidays. Overnight shifts are unsupported. Experience checks understand short explicit requirements with grouped alternatives. Other wording needs review. The catalogue is invented and separate from the scored release.</p>
+  </details>
+  <section id="examples" aria-labelledby="more">
+    <h2 id="more">Seven more decisions</h2>
+    <p>Change a fact in each invented case to see who gains a lead, who loses one and what still needs confirmation.</p>
+    <ul class="case-list">
+    {% for key, item in labs.items() %}
+      <li><a href="/discover/{{ key }}">{{ item.title }}</a><p class="quiet">{{ item.intro }}</p></li>
+    {% endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}

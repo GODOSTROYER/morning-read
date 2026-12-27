@@ -1,0 +1,65 @@
+{
+  "all_good": 8369,
+  "bands": {
+    "0-2": {
+      "good": [
+        514,
+        513
+      ],
+      "mornings": 1250
+    },
+    "13+": {
+      "good": [
+        904,
+        875
+      ],
+      "mornings": 1250
+    },
+    "3-6": {
+      "good": [
+        810,
+        793
+      ],
+      "mornings": 1250
+    },
+    "7-12": {
+      "good": [
+        980,
+        942
+      ],
+      "mornings": 1250
+    }
+  },
+  "change": {
+    "better": 118,
+    "difference": -0.017,
+    "lower": -0.0254,
+    "tied": 702,
+    "upper": -0.0088,
+    "worse": 180
+  },
+  "changed": 1213,
+  "empty": 510,
+  "gained": 173,
+  "good": [
+    3208,
+    3123
+  ],
+  "inputs": {
+    "base_commit": "ee26a26e3d7e20103c7ac375f000850012c9e83a",
+    "corpus": "sha256:be1cbcb4f733b026ecab54bd190fabe52e43b7758e88805456953db643654413",
+    "draw": "sha256:72acb3f7b272f954c8e1847fa8dc057cb728c2f9d0185ad6b19f9f53420cc04a",
+    "original": "sha256:60b5199be95078ada09080d78ac01d05d48e8732004cc28ca19bad7010592dcc",
+    "reordered": "sha256:54116b75cc684c9c0c2fd2022c48af6960ee54c4b3fb4d9c1a89936e6ce7f7a2",
+    "seed": 5872609715257554626,
+    "training": "sha256:5874e0ed3785ec1f9caace384a9b93641011f07adb893d8bf9c5d2ce0bb51d2c"
+  },
+  "lost": 258,
+  "mornings": 5000,
+  "people": 1000,
+  "plain": [
+    146,
+    105
+  ],
+  "source": "code with exact preferences"
+}

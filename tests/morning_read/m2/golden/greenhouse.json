@@ -1,0 +1,59 @@
+{
+ "jobs": [
+  {
+   "absolute_url": "https://job-boards.example.invalid/tools/jobs/4001",
+   "company_name": "Invented Tools",
+   "content": "&lt;div class=&quot;intro&quot;&gt;&lt;p&gt;Invented Tools builds &lt;strong&gt;billing&lt;/strong&gt; software.&lt;/p&gt;&lt;/div&gt;\n&lt;h3&gt;What you&amp;rsquo;ll need&lt;/h3&gt;\n&lt;ul&gt;\n&lt;li&gt;7+ years of experience in payments&amp;nbsp;systems&lt;/li&gt;\n&lt;li&gt;Latency under&amp;nbsp;&amp;lt;3 ms &amp;amp; calm on-call&lt;/li&gt;\n&lt;/ul&gt;\n&lt;p&gt;Café stipend.&lt;br&gt;Hybrid, 3 days a week.&lt;/p&gt;",
+   "departments": [
+    {
+     "child_ids": [],
+     "id": 5,
+     "name": "Platform",
+     "parent_id": null
+    }
+   ],
+   "first_published": "2026-12-17T21:30:00-05:00",
+   "id": 4001,
+   "internal_job_id": 9,
+   "location": {
+    "name": "Bengaluru, India"
+   },
+   "metadata": [
+    {
+     "id": 2,
+     "name": "Workplace",
+     "value": "Hybrid",
+     "value_type": "single_select"
+    }
+   ],
+   "offices": [
+    {
+     "child_ids": [],
+     "id": 6,
+     "location": "Bengaluru, India",
+     "name": "Bengaluru",
+     "parent_id": null
+    }
+   ],
+   "title": " Senior  Backend Engineer ",
+   "updated_at": "2026-12-20T10:00:00-05:00"
+  },
+  {
+   "absolute_url": "https://job-boards.example.invalid/tools/jobs/4002",
+   "content": "&lt;p&gt;Sell.&lt;/p&gt;",
+   "departments": [],
+   "first_published": null,
+   "id": 4002,
+   "location": {
+    "name": "London"
+   },
+   "metadata": null,
+   "offices": [],
+   "title": "Account Executive",
+   "updated_at": "2026-12-20T10:00:00-05:00"
+  }
+ ],
+ "meta": {
+  "total": 2
+ }
+}
