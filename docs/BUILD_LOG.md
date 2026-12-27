@@ -1571,3 +1571,19 @@ finding 171). What git shows:
   on any synthetic or agent row, so a report cannot count one.
 - **2026-12-25. No `/label` page in the web app.** The offline page does that work, and the web app
   may not hold raw posting text.
+- **2026-12-27. Handoff to a new session, at the owner's request.** The owner paused the build on
+  25 December and asked for a handoff that a new cloud session can continue from. It is in
+  `docs/handoff/`: the state and the order from here (`README.md`), every audit finding
+  (`AUDIT_STATUS.md`), every finding of the review before the freeze (`PREFREEZE_REVIEW.md`), the
+  rules given to builders, the prompt for the next session, and the output of every check and test
+  at the paused commit (`TEST_STATE.md`). Nothing was frozen or scored before the handoff.
+- **2026-12-27. Posting text and the new hand-check sheet given to the owner outside git.** One zip
+  holds `data/raw/text/` and `data/raw/structured/` for the frozen postings. Unzipped into a fresh
+  clone, `uv run mr corpus-verify --texts --require-all` printed
+  `raw texts: 700 match, 0 missing, 0 altered` and `corpus-verify: passed`. The other zip is the
+  sheet that `mr refcheck export` wrote after the rebuild of `456a990`.
+- **2026-12-27. Commits without a signature.** Commits made with `git commit-tree`, which the
+  builders and the main session used to commit their own paths in a shared working tree, were not
+  signed, because `-S` was left out. They stay as they are: signing them now would rewrite history,
+  which the project's rules forbid. `docs/handoff/README.md` gives the count and the remedy for
+  new commits.
