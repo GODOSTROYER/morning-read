@@ -24,7 +24,7 @@ def test_only_reorders_the_same_filled_slots_and_shares_ties():
 def test_same_unknown_pair_cancels_and_different_unknowns_are_bounded():
     old = np.array([[[1, 2, 3], [4, 5, -1], [6, 7, -1], [8, 9, -1], [10, 11, 12], [-1, -1, -1]]])
     new = old.copy()
-    new[0, 1:5, :2] = old[0, 1:5, :2][:, :, ::-1]
+    new[0, 1:5, :2] = old[0, 1:5, :2][:, ::-1]
     # 1 unobserved and unchanged. Then a sure gain, possible loss,
     # possible gain, and either outcome. All six mornings count.
     labels = {(0, 4): None, (0, 5): 2, (0, 6): 3, (0, 8): 0}
