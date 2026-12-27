@@ -21,7 +21,7 @@ The one place that says how far the build is. Other passages here and in the [RE
 | Step | State | What shows it is done |
 |---|---|---|
 | Freeze of the check | Done | `evals/GATE_FROZEN.json` |
-| Self-test on planted changes | Not yet | `reports/selftest.json` |
+| Self-test on planted changes | Done | `reports/selftest.json` |
 | Judging of fit by a model | Not yet | Recorded grades in `fixtures/judge_fit/` |
 | Scored run on the 120 evaluation people | Not yet | `docs/RESULTS.md` |
 | Full demo (M8) | Not yet | `m8` stands under `IN_CHECK` in the `Makefile` |

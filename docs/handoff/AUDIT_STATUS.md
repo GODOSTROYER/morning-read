@@ -23,7 +23,7 @@ The tables track both audits through the resumed build. The notes below them pre
 
 The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-up tests and fixes are recorded under each milestone in the build log.
 
-**Build stage.** The seven files were frozen at a064b22. The later changes are in 3882808 and the wide panel is in 9879f30. Finding 102 remains with the owner.
+**Build stage.** The seven files were frozen at a064b22. The later changes are in 3882808 and the wide panel is in 9879f30. The power and self-test records are in b17b1b6 and 0a72171. Finding 102 remains with the owner.
 
 ## First audit (commit e1f2dca), findings 1 to 53
 
@@ -150,8 +150,8 @@ The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-
 | 161 | Nothing checked which question the engine asks | fixed | 30621e5, 71e2e5a, de711dc | the deliberate mutation failed and the intact test passed |
 | 162 | The morning of a changed job could be off by one | fixed | 25ac1df, fcdaf94 | nothing |
 | 163 | `make m7a` passed with nothing judged | fixed | bda06dc, d5f2a0b | nothing; it now fails on purpose until the judging exists |
-| 164 | `make r1` on Windows reported success after failures | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34, 780a6ab | Verified child failure exit codes on Windows. Full run tracked separately |
-| 165 | Six tests failed on Windows although the product is right | code committed and waiting for a run | 70ffaa7, 7a2ad9b, 2eb99a9, 2c0d4ef, b9a2762, b75ec34, 780a6ab | Reproduced missing SYSTEMROOT on Windows. Full run tracked separately |
+| 164 | `make r1` on Windows reported success after failures | fixed | 96f5a55, 2c0d4ef, b9a2762, b75ec34, 780a6ab, 0f03f96 | Windows and Linux make r1 passed before the scored comparison. The isolation check ran on Linux. |
+| 165 | Six tests failed on Windows although the product is right | fixed | 70ffaa7, 7a2ad9b, 2eb99a9, 2c0d4ef, b9a2762, b75ec34, 780a6ab, 0f03f96 | Windows and Linux make r1 passed before the scored comparison. The isolation check ran on Linux. |
 | 166 | An unrelated "no" still excused a claim | fixed | 01d0745, f6096d1 | nothing |
 | 167 | The claims check missed the `.ai` address | fixed | 01d0745, f6096d1 | nothing |
 | 168 | `.env.example` offered a dead setting | fixed | 82dec7e, f98077f, 09c4478 | nothing |

@@ -1437,6 +1437,18 @@ finding 171). What git shows:
   and `changes at least one decision: yes` on the invented world. Committed them untouched
   in 3882808. The wide panel was committed separately at 9879f30.
 
+- **2026-12-27. M6b acceptance.** Committed power by change at b17b1b6 before running
+  the self-test. The self-test and its panel-use entry are in 0a72171. The mandatory
+  targets are reproduced directly from the self-test command below. There was no retuning.
+
+  ```
+  MISSED  harmful changes: 11 of 12 BLOCK (4 by a rule break, 7 by statistics alone), 1 of 12 SHIP; target at least 9 and 0
+  PASS  later harmful changes that break no rule: 4 of 4 BLOCK; target at least 3
+  MISSED  harmless changes: 2 of 6 BLOCK; target 0
+  ```
+
+  `make m6b` printed `15 passed in 47.13s`.
+
 ## M7
 
 ### Planted pairs, judge prompt and judge quality
@@ -1721,6 +1733,11 @@ finding 171). What git shows:
   Windows before the fix. Resolve the executable from the active PATH before spawning the
   child. A Linux test double also reproduced the wrong executable. After the change
   the focused Linux run printed `4 passed, 28 deselected in 0.14s`.
+
+- **2026-12-27. R1 before the scored comparison.** Native Windows on a064b22 plus
+  the launcher repair in 0f03f96 printed `101 passed, 5 skipped in 85.07s (0:01:25)`.
+  Linux in a loopback-only namespace printed `102 passed, 4 skipped in 40.71s`.
+  Both wait for the scored comparison in the browser. Only Linux enforced isolation.
 
 ## M9
 
