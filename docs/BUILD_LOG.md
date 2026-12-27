@@ -2341,3 +2341,17 @@ finding 171). What git shows:
   `43 passed`. The generated results and both report files under
   `experiments/dev-fit` record the uncertainty and tradeoffs.
   Keep the release model and every score in the original report.
+- **2026-12-27. Follow-up on other jobs.** The simple fitting-only
+  reordering had a positive lower bound under every assignment of
+  unobserved grades. Test that fixed idea on other jobs for the
+  fitting people, using the plan at ded8257. Never reopen selection
+  or rank another version on the reserved people. This is exploratory,
+  since the people and corpus are familiar. Each person's baseline
+  is trained on the other folds and every earlier question for that
+  person is excluded by posting content before allocation. Only
+  first choices need an answer. Reserve a private recording folder
+  that inherits identifiers and prompts only. The plan, recording
+  and allocation tests failed on missing modules before implementation.
+  All development tests passed in Linux. Windows Python 3.12 lacked
+  SQLAlchemy on one independent check, so the builder used 3.13
+  there as well as the main Linux check on the pinned version.

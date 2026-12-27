@@ -1,0 +1,10 @@
+{
+  "baseline": "sha256:736c5668194b96fa7190f8c32ed05619eb6832f4752ae74ce51224d547283397",
+  "corpus": "sha256:be1cbcb4f733b026ecab54bd190fabe52e43b7758e88805456953db643654413",
+  "earlier_draw": "sha256:b919ccefe7baa54732bb50aa72214279007155c4c347c1ec266c65a88112b7c2",
+  "method": "average rank of BM25 and title-aware skill cosine, stable tie",
+  "profiles": "sha256:5874e0ed3785ec1f9caace384a9b93641011f07adb893d8bf9c5d2ce0bb51d2c",
+  "protocol": "sha256:d16f928aafb0af9983b66c27aa3af6f88b22fd226cc0209adcd4a6ea026a5e54",
+  "questions": "sha256:e79518b399b45bbfb15dc21c63d6db6087bdf93859ba8537957357ccdee590ad",
+  "reranked": "sha256:53b6993cc0a1552dc1df15d1e3d23a7352cbfa951580e9ef5fd7eef4d54fa0b0"
+}
