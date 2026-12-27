@@ -27,7 +27,7 @@ jobs:
       - run: uv run playwright install --with-deps chromium
       - run: docker build --build-arg MR_COMMIT=${{ github.sha }} -t morning-read .
       - run: docker run --detach --name demo --network none morning-read
-      - name: Run the R1 tests against the container
+      - name: Run R1 and the full demo walkthrough against the container
         run: |
           pid=$(docker inspect --format '{{.State.Pid}}' demo)
           for try in $(seq 60); do
@@ -38,6 +38,6 @@ jobs:
           # own environment without the network, so it needs uv's cache and its Python.
           sudo nsenter --target "$pid" --net sudo --user "$USER" env "PATH=$PATH" "HOME=$HOME" \
             "UV_CACHE_DIR=$(uv cache dir)" "UV_PYTHON_INSTALL_DIR=$(uv python dir)" \
-            MR_R1_URL=http://127.0.0.1:8000 MR_OFFLINE_CHECK=1 UV_OFFLINE=1 make r1
+            MR_R1_URL=http://127.0.0.1:8000 MR_OFFLINE_CHECK=1 UV_OFFLINE=1 make r1 m8
       - if: always()
         run: docker logs demo
