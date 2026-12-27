@@ -97,6 +97,9 @@ def packs_export(task: TaskOption, prompt: PromptOption = None) -> None:
 @packs_app.command("import")
 def packs_import(
     task: TaskOption,
+    astra: Annotated[
+        bool, typer.Option("--astra", help="These judge packs were answered by GPT-6.3 Astra High.")
+    ] = False,
     close: Annotated[
         list[str] | None,
         typer.Option(
@@ -109,7 +112,7 @@ def packs_import(
 ) -> None:
     """Check finished answers and store the ones that pass."""
     with explained():
-        report = packs.import_answers(load_settings(), task, today(), close or ())
+        report = packs.import_answers(load_settings(), task, today(), close or (), astra=astra)
     for rejection in report.rejected:
         typer.echo(f"rejected {rejection.pack_id} {rejection.item_id or '-'}: {rejection.reason}")
     typer.echo(

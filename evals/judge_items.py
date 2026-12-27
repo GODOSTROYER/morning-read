@@ -20,12 +20,12 @@ from evals.freeze_planted import PLANTED
 from morning_read.config import SEED, Settings, load_settings
 from morning_read.model_client import (
     TASKS,
-    FixtureStore,
     fixture_key,
     hash_text,
     read_jsonl,
 )
 from morning_read.packs import WorkItem, write_items
+from morning_read.recordings import RecordingStore
 from morning_read.schemas import JudgeGradeStored, PlantedPair
 
 JUDGE_FIT: Final = "judge_fit@1"
@@ -249,7 +249,7 @@ def grades(
     settings: Settings, work: JudgeWork, prompt_version: str = JUDGE_FIT
 ) -> dict[Asked, JudgeGradeStored | None]:
     """The recorded grade of every question. None where the judge gave no usable answer."""
-    store = FixtureStore(settings.fixtures)
+    store = RecordingStore(settings.fixtures)
     found = {}
     for one, item in zip(work.asked, work.items, strict=True):
         key = fixture_key("judge_fit", prompt_version, item.input_refs, item.replicate)

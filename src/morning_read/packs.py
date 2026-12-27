@@ -29,7 +29,6 @@ from morning_read.model_client import (
     AnswerFile,
     DuplicateKey,
     Fixture,
-    FixtureStore,
     ManifestRow,
     Pack,
     PackItem,
@@ -47,6 +46,7 @@ from morning_read.model_client import (
 )
 from morning_read.model_client import WrongBlocks as WrongBlocks
 from morning_read.model_client import WrongRefs as WrongRefs
+from morning_read.recordings import AstraFixture, RecordingStore
 from morning_read.text import count_words, find_quote, person_turn, repeats_words, span_problem
 
 MAX_TRIES: Final = 3
@@ -237,7 +237,7 @@ def _sort_work(
 
     # sorted() is stable, so the builder's order holds within a group.
     eligible = sorted(everything, key=lambda key: _group_order(everything[key].group))[:cap]
-    store, state = FixtureStore(settings.fixtures), _State.load(settings)
+    store, state = RecordingStore(settings.fixtures), _State.load(settings)
     out = {row["key"] for m in _open_maps(settings, state) for row in m["items"].values()}
     done = [key for key in eligible if store.find(task, key)]
     waiting = [key for key in eligible if key in out and key not in set(done)]
@@ -462,7 +462,7 @@ class ImportReport:
 
 
 def import_answers(
-    settings: Settings, task: str, today: str, close: Collection[str] = ()
+    settings: Settings, task: str, today: str, close: Collection[str] = (), *, astra: bool = False
 ) -> ImportReport:
     """Check every finished answer file of a task and store what passes.
 
@@ -472,14 +472,18 @@ def import_answers(
     and goes back out under the usual retry rule. A readable file is imported as always.
     """
     _spec_name(task)
+    if astra and task != "judge_fit":
+        raise ValueError("Astra is only a recorder for judge_fit")
     with only_one(settings):
-        return _import(settings, task, today, set(close))
+        return _import(settings, task, today, set(close), astra)
 
 
-def _import(settings: Settings, task: str, today: str, close: set[str]) -> ImportReport:
+def _import(
+    settings: Settings, task: str, today: str, close: set[str], astra: bool
+) -> ImportReport:
     spec = TASKS[_spec_name(task)]
     report, state = ImportReport(task), _State.load(settings)
-    store = FixtureStore(settings.fixtures)
+    store = RecordingStore(settings.fixtures)
     known = {m["pack_id"]: m for m in _maps(settings)}
     for pack_id in sorted(close):
         if pack_id not in known or known[pack_id]["task"] != task:
@@ -517,7 +521,7 @@ def _import(settings: Settings, task: str, today: str, close: set[str]) -> Impor
                 if item.item_id not in answers:
                     raise AnswerRejected("no answer")
                 stored = _checked(task, spec, answers[item.item_id], pack, item)
-                store.add([_fixture(task, spec, pack, place, stored, today)])
+                store.add([_fixture(task, spec, pack, place, stored, today, astra)])
                 report.accepted += 1
             except (AnswerRejected, DuplicateKey) as error:
                 report.rejected.append(Rejection(pack.pack_id, item.item_id, str(error)))
@@ -643,9 +647,15 @@ def _locate(
 
 
 def _fixture(
-    task: str, spec: TaskSpec, pack: Pack, place: Mapping[str, Any], stored: Record, today: str
+    task: str,
+    spec: TaskSpec,
+    pack: Pack,
+    place: Mapping[str, Any],
+    stored: Record,
+    today: str,
+    astra: bool,
 ) -> Fixture:
-    return Fixture(
+    fields: dict[str, Any] = dict(
         key=place["key"],
         task=cast(Task, task),
         prompt_version=pack.prompt_version,
@@ -653,13 +663,16 @@ def _fixture(
         model_role=spec.role,
         replicate=place["replicate"],
         input_refs=place["input_refs"],
-        target_model=spec.target_model,
-        recorded_by="claude-code-subagent",
         recorded_at=today,
         pack_id=pack.pack_id,
         response=stored.row(),
         usage=None,
     )
+    if astra:
+        return AstraFixture(
+            **fields, target_model="gpt-6.3-astra", recorded_by="codex-subagent", effort="high"
+        )
+    return Fixture(**fields, target_model=spec.target_model, recorded_by="claude-code-subagent")
 
 
 def _manifest_row(
@@ -717,7 +730,7 @@ def short_quotes(settings: Settings) -> list[QuoteCount]:
     The rule came on 25 December 2026 and binds from then on (docs/DATA.md section 7). A stored
     quote is only a place in the text, so the text must still be in `work/items/`.
     """
-    store, counts = FixtureStore(settings.fixtures), []
+    store, counts = RecordingStore(settings.fixtures), []
     for task, spec in sorted(TASKS.items()):
         if spec.quote_block is None:
             continue
@@ -778,7 +791,7 @@ def status(settings: Settings, task: str | None = None) -> list[TaskStatus]:
     for name in sorted(TASKS) if task is None else [_spec_name(task)]:
         done = {
             row["key"]
-            for path in sorted((settings.fixtures / name).glob("*.jsonl"))
+            for path in sorted((settings.fixtures / name).rglob("*.jsonl"))
             for row in read_jsonl(path)
         }
         mine = [m for m in all_maps if m["task"] == name]

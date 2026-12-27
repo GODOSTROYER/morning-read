@@ -354,3 +354,17 @@ def test_the_plan_was_committed_before_any_answer() -> None:
         assert added is None or (added != planned and freeze.is_ancestor(root, planned, added))
     judge = run.load_judge(SETTINGS)
     assert judge is not None and not judge.synthetic
+
+
+def test_all_judge_recorders_replay_after_the_plan() -> None:
+    from morning_read.recordings import RecordingStore
+    from morning_read.schemas import JudgeGradeStored
+
+    root = SETTINGS.root
+    planned = freeze.first_commit(root, judge_plan.PLAN)
+    for path in sorted((SETTINGS.fixtures / "judge_fit").rglob("*.jsonl")):
+        added = freeze.first_commit(root, str(path.relative_to(root)))
+        assert planned is not None
+        assert added is None or (added != planned and freeze.is_ancestor(root, planned, added))
+    for row in RecordingStore(SETTINGS.fixtures).rows("judge_fit"):
+        JudgeGradeStored.model_validate(row.response)

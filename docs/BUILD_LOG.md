@@ -1787,6 +1787,26 @@ finding 171). What git shows:
   make m7 exit 0
   ```
 
+### M7 judge continuation with two recorders
+
+- On 2026-12-27 the owner chose GPT-6.3 Astra High for the unanswered packs.
+  Keep the earlier Opus 5.5 medium answers. Use a fresh, isolated Codex agent
+  for each new pack from judge-0111 and for each retry. Give it only the judge
+  role and its two paths. No live API. The original export, maps, retry state,
+  prompt and draw remain in place. A rejected item can return in a new pack.
+- The first acceptance test failed because the importer could record only Claude
+  subagents. The new judge-only `--astra` option writes to
+  `fixtures/judge_fit/astra/`. It records the actual model and effort without
+  changing the sealed core schema or relabelling old answers. Judge replay uses
+  `RecordingStore`, which checks both formats, rejects overlap and counts both
+  in planning. The original Claude-only client still reads the old format.
+  The scored run hashes the added reader and the complete judge directory.
+  History, licence and removal checks cover the new shards.
+- Pack assignment used the earlier shuffle and the point of interruption.
+  The planted set, repeats and error adjustment therefore describe the combined
+  procedure. They cannot establish agreement or comparable accuracy for either
+  model on its own. The test and the thresholds remain as specified.
+
 ## M8
 
 - **The container was not run.** No Docker daemon here, as under R1. `make m8` runs in the same

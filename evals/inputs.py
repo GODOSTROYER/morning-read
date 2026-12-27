@@ -118,6 +118,7 @@ SCORED: Final = (
     "evals/secondary.py",
     "fixtures/judge_fit",
     "src/morning_read/labels/__init__.py",
+    "src/morning_read/recordings.py",
     "src/morning_read/labels/grades.py",
     "src/morning_read/labels/packet.py",
     "src/morning_read/web/__init__.py",

@@ -864,3 +864,55 @@ def test_windows_uses_its_own_lock_and_waits_for_it(
     fake.locking = lambda *args: (_ for _ in ()).throw(OSError(errno.EBADF, "bad file"))
     with pytest.raises(OSError, match="bad file"), packs.only_one(config):
         pass
+
+
+def test_astra_judges_replay_alongside_claude_without_reassigning_answers(config: Settings) -> None:
+    from morning_read.model_client import ReplayClient
+
+    task, version = "judge_fit", "judge_fit@1"
+    first, second = pair("person0", "job0"), pair("person1", "job1")
+    [old] = packs.export(config, task, [first], version)
+    answer(config, old)
+    assert packs.import_answers(config, task, "2026-12-26").accepted == 1
+    original = FixtureStore(config.fixtures).rows(task)
+    [new] = packs.export(config, task, [first, second], version)
+    answer(config, new)
+    assert packs.import_answers(config, task, "2026-12-27", astra=True).accepted == 1
+    from morning_read.recordings import RecordingStore
+
+    store = RecordingStore(config.fixtures)
+    assert FixtureStore(config.fixtures).rows(task) == original
+    assert len(store.rows(task)) == 2
+    assert store.get(task, original[0].key).recorded_by == "claude-code-subagent"
+    replay = ReplayClient(store).complete(task, version, second.input_refs, JudgeGrade, lambda: "")
+    row = store.get(task, fixture_key(task, version, second.input_refs))
+    assert replay.key == row.key and row.recorded_by == "codex-subagent"
+    assert row.row()["effort"] == "high" and row.target_model == "gpt-6.3-astra"
+    assert row.usage is None and row.pack_id == new
+    assert packs.export(config, task, [first, second], version) == []
+    assert packs.status(config, task) == [packs.TaskStatus(task, 2, 0, 0, 0)]
+    with pytest.raises(ValueError, match="judge_fit"):
+        packs.import_answers(config, "read_person", "2026-12-27", astra=True)
+    path = next((config.fixtures / task / "astra").glob("*.jsonl"))
+    for field, value in [
+        ("task", "read_person"),
+        ("model_role", "writer"),
+        ("target_model", "claude-opus-5-6"),
+        ("recorded_by", "claude-code-subagent"),
+        ("effort", "medium"),
+        ("usage", {}),
+        ("response", {"grade": 3}),
+        ("pack_id", None),
+    ]:
+        path.write_text(canonical_json(row.row() | {field: value}) + "\n")
+        with pytest.raises(ValueError):
+            RecordingStore(config.fixtures).rows(task)
+    path.write_text(canonical_json(row.row()) + "\n")
+    also = type(original[0]).model_validate(
+        {**original[0].row(), "input_refs": row.input_refs, "key": row.key}
+    )
+    FixtureStore(config.fixtures).add([also])
+    with pytest.raises(ValueError, match="both"):
+        RecordingStore(config.fixtures).find(task, row.key)
+    with pytest.raises(ValueError, match="both"):
+        RecordingStore(config.fixtures).rows(task)

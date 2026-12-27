@@ -31,8 +31,9 @@ from morning_read.capture import raw_text, removed_ids
 from morning_read.config import SEED, Settings, load_settings
 from morning_read.corpus import read_openings
 from morning_read.fields.read import Posting
-from morning_read.model_client import FixtureStore, fixture_key, hash_text, read_jsonl, write_file
+from morning_read.model_client import fixture_key, hash_text, read_jsonl, write_file
 from morning_read.packs import WorkItem, write_items
+from morning_read.recordings import RecordingStore
 from morning_read.schemas import JudgeGradeStored, Person
 from morning_read.text import load_colleges, person_text
 
@@ -340,7 +341,7 @@ def answers(
     settings: Settings, plan: JudgePlan, prompt_version: str
 ) -> dict[Asked, JudgeGradeStored | None]:
     """The recorded grade of every question, from committed files only."""
-    store = FixtureStore(settings.fixtures)
+    store = RecordingStore(settings.fixtures)
     found = {}
     for one in plan.asked:
         row = store.find(
@@ -351,7 +352,7 @@ def answers(
 
 
 def answered(settings: Settings) -> bool:
-    return any((settings.fixtures / "judge_fit").glob("*.jsonl"))
+    return any((settings.fixtures / "judge_fit").rglob("*.jsonl"))
 
 
 def load(settings: Settings) -> JudgePlan:
