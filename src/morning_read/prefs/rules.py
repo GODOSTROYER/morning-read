@@ -892,7 +892,7 @@ def parse_message(
     if years is not None:
         value, core = years
         events.append(_event("years_experience", "set", value, "prefer", True, core, None, person_id, today, turn))  # fmt: skip
-        quote, private = _experience_quote(text, used, core)
+        quote, private = _experience_quote(text, used, core, typed=typed)
         events[-1] = _with(events[-1], source_quote=quote, reason_dropped=private)
 
     clauses: list[Clause] = []
@@ -972,11 +972,14 @@ def _experience(low: str, today: str) -> tuple[tuple[float, Span] | None, list[S
     return None, []
 
 
-def _experience_quote(text: str, used: Sequence[Span], core: Span) -> tuple[str | None, bool]:
+def _experience_quote(
+    text: str, used: Sequence[Span], core: Span, *, typed: bool
+) -> tuple[str | None, bool]:
     whole = text[min(a for a, _ in used) : max(b for _, b in used)]
-    if not span_problem(whole) and not is_private(whole):
+    private = has_reason(whole, typed=typed)
+    if not span_problem(whole) and not private:
         return whole, False
-    return text[core[0] : core[1]], is_private(whole)
+    return text[core[0] : core[1]], private
 
 
 # "No full-time job yet" is a fact about the past, not a refusal.
