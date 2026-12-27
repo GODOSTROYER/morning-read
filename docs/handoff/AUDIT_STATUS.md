@@ -35,6 +35,8 @@ The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-
 
 **Fresh synthetic profiles.** The [independent code-only check](../../experiments/fresh-profiles/RESULTS.md) used the existing ordering on newly drawn cards. The plan and method were signed before the draw. The [explanation by rule](../../experiments/fresh-profiles/diagnostic/reports/report.json) followed the primary result. The [log](../BUILD_LOG.md#m6-follow-up-on-fresh-profiles) gives the chronology. This leaves the release and the audit dispositions unchanged.
 
+**Discovery follow-up.** The new invented examples and the [separate dataset checks](../../experiments/discovery/RESULTS.md) leave the signed release and every audit disposition unchanged. The [protocol](../../experiments/discovery/README.md) was committed at 80896ed. After the optional dependency fix at 8cc8c13, two offline runs produced identical aggregate files, committed at 2a57ec1. Finding 102 remains open for the owner. The original scanner lists and tests have not changed.
+
 ## First audit (commit e1f2dca), findings 1 to 53
 
 | No. | What it is about | Status | Commits | What is left |

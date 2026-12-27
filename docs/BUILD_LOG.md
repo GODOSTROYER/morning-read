@@ -2472,3 +2472,80 @@ finding 171). What git shows:
   `795 passed in 115.66s (0:01:55)`. The handover change passed `make m9` with
   `161 passed in 13.72s`. The licence scanner and the M1 check still require
   owner clearance for the same historical versions.
+
+## M10 discovery follow-up
+
+- **2026-12-27.** The owner approved all ten ranked ideas, parallel Astra work
+  and external Kaggle tests. Keep this an additive experiment. The original
+  release, decision rule, prompts, thresholds, profiles, evidence and panel
+  ledger stay closed. No new recording, human answers, hand checks or model
+  service calls. Fifty Astra workers split implementation, independent
+  checks and review. They did not act as jobseekers or graders.
+- Keep the existing partial discovery code, optional local index and tests.
+  Add `make m10` as an alias for `make discovery` so the existing directory
+  check and fresh-clone verifier include the new suite. Test with invented
+  rows and generated aggregates. The interactive examples require no licensed
+  files. Only the optional offline experiment needs the larger dependencies.
+- **One job that cannot work.** The original role stays out. Rank a chosen
+  duty and the whole posting with the same invented catalogue and BM25.
+  Use positive matches, one vote per term and catalogue order to break ties.
+  Show rank changes, the displaced jobs and the video false lead. Keep
+  unknowns out. Only the payment team has fixed hours and an experience
+  clause in this example. Show its checks separately from eligible roles.
+  Other eligible examples have flexible hours and no experience minimum.
+- **Hours and experience.** Check every team weekday using local calendars.
+  Count holidays as weekdays, refuse overnight shifts and defer skipped or
+  repeated boundaries. Include `tzdata` so hosts without a system zone
+  database can use the same zone names. Support explicit grouped alternatives,
+  distinguish completion from leadership and ask about unresolved evidence.
+  Leave mixed or unsupported prose unresolved. Reject contradictory durations
+  on the form. Drop shared schedule memoization across visitors.
+- **Seven decisions.** Compare first and last weekly leads after each verified
+  correction under a common budget, alongside frequency and a fixed random
+  order. Greedy selection can miss a better pair. Revisit a dismissal only
+  with supplied identity and evidence of a change. Replay incremental
+  employers on the first observation even if the posting is backdated.
+  Check active status after selecting one slot so a displacement is visible.
+  Ask one optional question by its worst consistent answer, preserving hard
+  limits on skip. Compare remote tags with stable text and record the lost
+  original even after a replacement. Use a small list of complete Hindi-English
+  phrases. Leave unsupported language for confirmation. Apply a Pune exception
+  to a named city, the confirmed set or future cities only as selected.
+  These are stateless examples, with no evidence of usefulness or adoption.
+- **Inputs and evidence.** The [separate plan](../experiments/discovery/README.md)
+  is the record of field choices, sources, exclusions, caps, seed, tie order
+  and metrics. It was signed at 80896ed before measurement. The three Kaggle
+  files are synthetic. Count their actual rows. The catalogue counts can differ.
+  Keep all files and weights under ignored licensed storage. Add PyArrow to
+  read Parquet, tokenizers for the local vocabulary and safetensors for the
+  local weight matrix. Verify hashes before use. The full local index is
+  optional and never served. The cross-source tests build a different index
+  per candidate source. A mixed index can leak vocabulary and word frequencies
+  even when the final hits are filtered by source.
+- **Failures before measurement.** Independent tests exposed repeat reopenings
+  from late mirrors, conflicting captures, ambiguous nested headings, a bad
+  identifier in the phrase comparison, missing placeholders after title
+  masking and inadequate validation of local index inputs. Added regressions
+  and fixed them. M1 rejected indirect imports. Use guarded local imports for
+  extras. The first measurement stopped before ranking because tokenizers
+  1.0.1 lacked the expected interface. A native smoke test with invented
+  records reproduced it. Pin 0.22.2 at 8cc8c13. The scoring code and split did
+  not change. Two complete offline runs produced byte-identical
+  [aggregates](../experiments/discovery/reports/report.json) and
+  [generated text](../experiments/discovery/RESULTS.md), signed at 2a57ec1.
+  Report both directions and the separately sampled shared titles. Neither
+  title recovery nor filling a slot proves a job is useful. Retain the
+  transparent word search. No method won consistently across sources.
+- **Web and verification.** Render the search and seven cases with ordinary
+  HTML forms, no scripts, no saved visitor text and no outbound requests.
+  Include the aggregate file alone from the new experiment in the image.
+  The first integration run found a collision between the HTTP status and
+  the verdict. The next review found misleading capture labels, stale hints
+  and missing checks on an unrelated query. Fix those and show the clause
+  breakdown on demand. A fifth top-level link failed every existing navigation
+  case. Restore the four original links and enter through the posting page
+  or the footer. Running the two browser fixtures together in one process
+  failed at the second Playwright event loop. Use their separate Make targets.
+  After the changes `make m10` printed `489 passed, 1 warning`. Ruff, strict
+  typing and claims checks passed. The full history check still reports
+  the three owner-only findings from audit 102. No exemption was changed.

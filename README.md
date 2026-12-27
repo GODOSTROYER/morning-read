@@ -4,7 +4,19 @@ A release check for the part of a career agent that decides what is worth sendin
 Given a change to the matching rules, it replays the old and new rules over the same synthetic people and the same mornings of real public job postings.
 It estimates who gets a better or worse morning, and blocks the change if the harm is measurable.
 
-**Status.** The [status table](docs/HANDOVER.md#status) says which steps of the build and the evaluation have been done. While it says "Not yet" beside the scored run, no result about the rule change is published, and [docs/RESULTS.md](docs/RESULTS.md) does not exist.
+**Status.** The [scored release](docs/RESULTS.md) includes the missed targets. The [status table](docs/HANDOVER.md#status) tracks remaining work. Full verification still fails on the [owner's licence review](docs/handoff/AUDIT_STATUS.md#102-the-licence-scan).
+
+## Try a decision in a minute
+
+Run `make setup`, then `make demo`. Open [Find similar work](http://127.0.0.1:8000/discover) or follow the link on **Paste a posting**.
+
+1. The invented Bengaluru role requires office visits. Keep the streaming duty and look at the hours that rule out a different remote job.
+2. Change the end of the day to 17:30 and check again. Compare the two ranks. Read the video job to see where shared words mislead the search.
+3. Clear the leadership fact. The payment role now needs confirmation. A change from OR to AND also changes who qualifies.
+
+Try [a feed with swapped tags](http://127.0.0.1:8000/discover/drift), [a bilingual refusal](http://127.0.0.1:8000/discover/hinglish) or [a city exception](http://127.0.0.1:8000/discover/scope). All examples work offline with invented inputs. They leave the scored release unchanged.
+
+The [separate experiment](experiments/discovery/README.md) measures title recovery across synthetic Kaggle sources, occupation recovery from O*NET® tasks, remote slots and experience bounds. See the [generated results](experiments/discovery/RESULTS.md), including where matching labels were absent. Human usefulness remains unmeasured.
 
 ## What it is not
 
@@ -21,13 +33,14 @@ You need a POSIX shell (on Windows, Git Bash or WSL), git, `make` and [uv](https
 |---|---|---|
 | `make setup` | Installs the pinned packages | Network, once |
 | `make demo` | Builds the database from committed files and serves `http://localhost:8000` | No network after setup |
+| `make m10` | Checks discovery examples, holdouts and generated evidence | No network or extra data |
 | `make check` | Lint, types, licence and claims scans, and a quick run of the tests | No network after setup, and a full clone |
 | `make verify` | Runs everything from a clean state and ends with one line a step. It fails while any part of the build is not done: see the status table. It takes long, so run it in the background | No network after setup, and a full clone |
 
 - Use another port with `make demo PORT=9000`.
 - Clone with the whole history, not a shallow copy. Tests read it to show that the rules were fixed before the results.
 - The browser tests use the Chromium named in `MR_CHROMIUM`, or the one that Playwright installs: `uv run playwright install chromium`. That download needs network once.
-- `uv run mr --help` lists the other commands. Only `mr preflight`, `mr capture` and `mr refetch` use the network.
+- `uv run mr --help` lists the other commands. `mr preflight`, `mr capture` and `mr refetch` use the network. The optional discovery download requires an explicit `--fetch`.
 
 With Docker, the same demo runs from one image. Building it needs network; running it does not.
 
