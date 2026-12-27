@@ -815,6 +815,13 @@ raw texts: 697 match, 3 missing, 0 altered
   `make m2` printed `231 passed, 1 skipped in 49.10s`. The test of
   the full raw corpus needs every posting.
 
+- **2026-12-27. Removal review.** Validate edits before deleting any files. Malformed
+  status, near-duplicate or CSV data used to strand a removal partway. In a source archive
+  without git, also search documents and source. Before scoring, include power by change as
+  a separate background step when it exists. After scoring preserve it. A new removal
+  changes the population for a hand check, so export a new sheet and verify the draw. The
+  rule about an unavailable text in an otherwise unchanged draw still holds.
+
 ## M4
 
 - **2026-12-25. What a reader of a posting gets.** The canonical text, then a `Title:` and a
@@ -942,6 +949,11 @@ raw texts: 697 match, 3 missing, 0 altered
   require every raw text. A separate span check on every available text found no mismatch.
   `mr refcheck export` produced the new blank sheet with all its texts. Use this draw,
   which replaces f913116d with 8110fc98 in the old sheet.
+
+- **2026-12-27. Rebuild interruption.** Test on invented files only. Close the single
+  rebuild before replacement and restore the previous files on an exception. Check that later
+  edits really drop the removed rows. The committed corpus and its rebuild record did not
+  change.
 
 ## M6
 
@@ -1344,6 +1356,22 @@ finding 171). What git shows:
   Repeated the ordered refit after the two review fixes. All four checksums matched.
   The fields report was unchanged from the handoff. The other three outputs are in 3b9083e.
 
+- **2026-12-27. Additional review before the freeze.** Write guards now keep a scored
+  fit even if extra edits after a removal also make it stale. The self-test hashes the
+  non-judge portion of the prompt lock. The scored report also hashes the judge entries,
+  so an allowed revision on dev need not repeat the self-test. No prompt was changed.
+  A dataclass in a later module needs an import record. Treat an early exit as a failed
+  check. Compare loaded project globals around a hook and require base decisions to repeat.
+  These checks catch mistakes but cannot see every change to a class or external library.
+  The regression runs before 780a6ab printed
+
+  - `10 failed, 63 passed, 2 deselected in 23.25s`
+  - `15 failed, 2 passed, 119 deselected, 1 warning in 59.27s`
+  - `11 failed, 1 passed, 68 deselected, 1 warning in 21.12s`
+
+  After the fixes the combined run printed `274 passed, 2 deselected, 1 warning in 76.44s (0:01:16)`.
+  The two full removal exercises run under make m2.
+
 ## R1
 
 - **Added development dependency: `playwright`** (with `greenlet`, which it needs). It drives the
@@ -1650,6 +1678,16 @@ finding 171). What git shows:
   offline. The six focused cases failed before the changes and passed after b75ec34.
   The Windows check reproduced WinError 10106 without SYSTEMROOT and preserved both success
   and failure exit codes. This exercise did not start the full demo.
+
+- **2026-12-27. CI at de711dc.** Container tests failed in
+  `test_no_number_stands_without_its_source` on a digit in the trace's browser title and
+  `test_the_files_of_the_image_are_enough_and_hold_no_answers` with
+  `FileNotFoundError` for the literal wildcard `data/refetch_status.jsonl*`.
+  Use the page name as the title and copy the now committed status file by its exact name.
+  The review also added independent session locks, retired tokens on reload, no-store on
+  replies and the stated-risk warnings. Check people-graded rows with invented aggregate
+  inputs only. A valid report already has a metric for every simulation miss. No fallback
+  totals are computed on the page.
 
 ## M9
 

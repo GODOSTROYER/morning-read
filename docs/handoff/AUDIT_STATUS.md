@@ -23,7 +23,7 @@ The tables track both audits through the resumed build. The notes below them pre
 
 The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-up tests and fixes are recorded under each milestone in the build log.
 
-**Build stage.** The ordered refit is committed. Simulation, the freeze and panel work are pending. Finding 102 stays open for the owner.
+**Build stage.** The refit and single simulation are committed. No scored verdict yet. The owner holds finding 102.
 
 ## First audit (commit e1f2dca), findings 1 to 53
 
@@ -31,7 +31,7 @@ The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-
 |---|---|---|---|---|
 | 1 | A missing number gave SHIP instead of an error | already fixed | f0c0854, 3dede41 | nothing here; a related gap, a NaN standard error, is in review item S5 of `stats.py` below |
 | 2 | Drawn grades that never came back counted as good | fixed | 99a542c, 2363389, 7979ee5, 41e9742 | nothing |
-| 3 | The promise sentence claimed more than the method gives | fixed | 99a542c, d6bb2c3, 7979ee5 | the share is made again by the one `make sim`; see 141 |
+| 3 | The promise sentence claimed more than the method gives | fixed | 99a542c, d6bb2c3, 7979ee5, 0df7e51 | threshold promise recomputed in both simulations |
 | 4 | A quote could cut or join words and numbers | fixed | 107620d | nothing; departs from the audit's wording, see the decisions below |
 | 5 | Licence scan missed posting text under unknown names | fixed | b6aad40 | nothing here; its side effect is 102 |
 | 6 | Verdict limits could change with no test failing | fixed | 1d4e855, f71ca05 | nothing |
@@ -58,7 +58,7 @@ The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-
 | 27 | Pairing in the nested bootstrap was untested | fixed | 1d4e855, d1966c5 | nothing |
 | 28 | The ratio interval could mix up its two halves | fixed | 1d4e855 | nothing |
 | 29 | The sign-flip test never called the project's code | fixed | 1d4e855 | nothing |
-| 30 | The simulation report could disagree with itself and pass | code committed and waiting for a run | 3dede41, 4c30caf, cc07fe1 | completed by 154; needs the one `make sim` |
+| 30 | The simulation report could disagree with itself and pass | fixed | 3dede41, 4c30caf, cc07fe1, 0df7e51 | test_simulation and test_plan_quotes passed |
 | 31 | Tests that prove the invented people were missing | already fixed | 0631257, 38f98bb | nothing |
 | 32 | The guard around the sealed answers was easy to pass | fixed | 83a33a2, 4bb3d02 | nothing |
 | 33 | A rewritten prompt lock could replay old answers | fixed | 83a33a2 | nothing |
@@ -89,7 +89,7 @@ The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-
 |---|---|---|---|---|
 | 101 | A finished page and two menu links gave errors | fixed | cabd1e2, 41ab0ce | log text is in f9b27c5, unreviewed; run `make r1` and `make m8` |
 | 102 | `make check` fails on the repository itself | partly done | cabd1e2 | lint, format and types done; the scan's allow-list is the owner's, see below |
-| 103 | `/limits` said no target had been checked | code committed and waiting for a run | 056edd2, 1042874, 2c0d4ef, b9a2762, b75ec34 | awaiting the full browser run on the final report |
+| 103 | `/limits` said no target had been checked | code committed and waiting for a run | 056edd2, 1042874, 2c0d4ef, b9a2762, b75ec34, 780a6ab | awaiting the full browser run on the final report |
 | 104 | Two missed H2 coverage targets showed as "ok" | fixed | 4da6ad5, 8fd7c3c | nothing |
 | 105 | Report hid cases that measured variances could not build | fixed | 4da6ad5, 8fd7c3c, b814296 | nothing in the report; a page table is in 2c0d4ef, unreviewed |
 | 106 | Number 4 misread uncertain labels on removed jobs | fixed | 4da6ad5, 3baf4ee | nothing |
@@ -102,7 +102,7 @@ The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-
 | 113 | The same preference question could come every morning | code committed and waiting for a run | 30621e5, 71e2e5a, 96f5a55, 3dee485, 2c0d4ef, b9a2762, b75ec34 | awaiting the full browser run on the final report |
 | 114 | A stale self-test could be published as number 1 | fixed | 66f7500, 2395693, 25a9d9a, bdaba46 | nothing; the related review test is in 9c8300d |
 | 115 | The self-test's input list left out deciding code | fixed | 66f7500, 2395693 | nothing |
-| 116 | Documented steps after a removal ended in failure | code committed and waiting for a run | 7db915a, 2395693, 4c46e6b, 931e245, 59e209e, 6cfc157, 2c0d4ef, 06f8d41, b9a2762, b75ec34 | awaiting the full browser run on the final report |
+| 116 | Documented steps after a removal ended in failure | code committed and waiting for a run | 7db915a, 2395693, 4c46e6b, 931e245, 59e209e, 6cfc157, 2c0d4ef, 06f8d41, b9a2762, b75ec34, 780a6ab | awaiting the full browser run on the final report |
 | 117 | Human check of number 4 could be wrong unnoticed | fixed | fcdaf94, c76e3af | nothing |
 | 118 | A test of uncertain grades compared 0 with 0 | fixed | a816271 | nothing |
 | 119 | The broken-rules gate could look at the wrong run | fixed | fdd5523 | nothing |
@@ -116,9 +116,9 @@ The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-
 | 127 | Double negatives were read as the opposite limit | fixed | 083ee8e, 8754e9b | nothing |
 | 128 | Some private reasons were kept or shown back | fixed | 083ee8e, 8754e9b, 3dee485, 2c0d4ef | typed messages only; the `/limits` sentence is in 2c0d4ef, unreviewed |
 | 129 | A recorded message never showed "reason not kept" | fixed | 083ee8e, 8754e9b | nothing |
-| 130 | Typed answers could stay in memory over an hour | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34 | awaiting the full browser run on the final report |
-| 131 | One missed poll marked a job as closed | fixed | 92686ef, 66ff3c6, d094a41 | confirm with `make m2` |
-| 132 | `mr remove` did not search the documents | fixed | 92686ef, 66ff3c6, d094a41 | confirm with `make m2` |
+| 130 | Typed answers could stay in memory over an hour | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34, 780a6ab | awaiting the full browser run on the final report |
+| 131 | One missed poll marked a job as closed | fixed | 92686ef, 66ff3c6, d094a41 | make m2 passed |
+| 132 | `mr remove` did not search the documents | fixed | 92686ef, 66ff3c6, d094a41 | make m2 passed |
 | 133 | "+ ESOPs" removed the top of a pay range | fixed | 70fefd5, a9a0dfb, 456a990, 06f8d41, 3b9083e | rebuild and count logged, make m4 passed, replacement sheet exported |
 | 134 | A sales target could be read as pay | fixed | 70fefd5, a9a0dfb, 456a990, 06f8d41, 3b9083e | rebuild and count logged, make m4 passed, replacement sheet exported |
 | 135 | Denied or occasional arrangements were taken as the job's | fixed | 70fefd5, a9a0dfb, 456a990, 06f8d41, 3b9083e | rebuild and count logged, make m4 passed, replacement sheet exported |
@@ -127,20 +127,20 @@ The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-
 | 138 | A scored run started although a closed file had changed | fixed | 66f7500, 2395693, 25a9d9a | nothing |
 | 139 | Lists of scored inputs missed deciding files | fixed | 66f7500, 2395693 | nothing |
 | 140 | Never-judged jobs were treated as judged bad | fixed | 4da6ad5, 6a9fb32 | nothing |
-| 141 | Pages did not say that variances are assumed | code committed and waiting for a run | 30a5016, 1d1380e, 4c30caf, 96f5a55, 2c0d4ef | `make sim`, `make report`, page and log figures |
-| 142 | The third limit's false-SHIP rate includes another harm | code committed and waiting for a run | 4c30caf, cc07fe1, 96f5a55, 2c0d4ef | `make sim`, `make report`, page caveat |
-| 143 | Number 2 did not say it assumes correct grades | code committed and waiting for a run | cc07fe1, 96f5a55, 2c0d4ef | `make sim`, `make report`, page line |
+| 141 | Pages did not say that variances are assumed | code committed and waiting for a run | 30a5016, 1d1380e, 4c30caf, 96f5a55, 2c0d4ef, 0df7e51 | completed simulations and generated log, awaiting page checks |
+| 142 | The third limit's false-SHIP rate includes another harm | code committed and waiting for a run | 4c30caf, cc07fe1, 96f5a55, 2c0d4ef, 0df7e51 | completed simulations and generated log, awaiting page checks |
+| 143 | Number 2 did not say it assumes correct grades | code committed and waiting for a run | cc07fe1, 96f5a55, 2c0d4ef, 0df7e51 | completed simulations and generated log, awaiting page checks |
 | 144 | The number of employers behind a change was not printed | fixed | 4da6ad5, 3baf4ee, b814296 | nothing |
-| 145 | Judged figures linked to rows scored by code | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34 | awaiting the full browser run on the final report |
+| 145 | Judged figures linked to rows scored by code | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34, 780a6ab | awaiting the full browser run on the final report |
 | 146 | The count of scored runs could never appear | fixed | 9fc1aed, 6aa78b0, 41ab0ce | confirm with `make m8` |
 | 147 | Harmful simulated cases carried a harmless title | code committed and waiting for a run | 96f5a55, 3dee485, 2c0d4ef, b9a2762, b75ec34 | awaiting the full browser run on the final report |
 | 148 | Text above "Measured limits" pointed at wrong rows | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34 | awaiting the full browser run on the final report |
-| 149 | Leave-one-out ranges were not beside the headline effects | code committed and waiting for a run | 4da6ad5, b814296, 96f5a55, 2c0d4ef, b9a2762, b75ec34 | awaiting the full browser run on the final report |
+| 149 | Leave-one-out ranges were not beside the headline effects | code committed and waiting for a run | 4da6ad5, b814296, 96f5a55, 2c0d4ef, b9a2762, b75ec34, 780a6ab | awaiting the full browser run on the final report |
 | 150 | `/limits` worded the lost-grade assumption badly | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34 | awaiting the full browser run on the final report |
 | 151 | Two limits promised in the log were missing | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34 | awaiting the full browser run on the final report |
 | 152 | Three exact verdict limits were still untested | fixed | f71ca05 | nothing |
 | 153 | The git-order test broke after a second freeze | fixed | 66f7500, 2395693 | nothing |
-| 154 | Hand-edited simulation figures could pass | code committed and waiting for a run | 4c30caf, cc07fe1 | `make sim`; 21 tests stay red until then |
+| 154 | Hand-edited simulation figures could pass | fixed | 4c30caf, cc07fe1, 0df7e51 | test_simulation and test_plan_quotes passed |
 | 155 | "Cannot tell" could count as good when choosing the threshold | fixed | 9a9dfa3 | confirm with `make m6a` after the refit |
 | 156 | Baselines, stress test and curve were barely checked | fixed | fcdaf94, c76e3af | nothing |
 | 157 | Judge-error rows were not checked in the report | fixed | fcdaf94 | nothing |
@@ -150,8 +150,8 @@ The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-
 | 161 | Nothing checked which question the engine asks | fixed | 30621e5, 71e2e5a | the deliberate mutation failed and the intact test passed |
 | 162 | The morning of a changed job could be off by one | fixed | 25ac1df, fcdaf94 | nothing |
 | 163 | `make m7a` passed with nothing judged | fixed | bda06dc, d5f2a0b | nothing; it now fails on purpose until the judging exists |
-| 164 | `make r1` on Windows reported success after failures | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34 | awaiting the full browser run on the final report |
-| 165 | Six tests failed on Windows although the product is right | code committed and waiting for a run | 70ffaa7, 7a2ad9b, 2eb99a9, 2c0d4ef, b9a2762, b75ec34 | awaiting the full browser run on the final report |
+| 164 | `make r1` on Windows reported success after failures | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34, 780a6ab | awaiting the full browser run on the final report |
+| 165 | Six tests failed on Windows although the product is right | code committed and waiting for a run | 70ffaa7, 7a2ad9b, 2eb99a9, 2c0d4ef, b9a2762, b75ec34, 780a6ab | awaiting the full browser run on the final report |
 | 166 | An unrelated "no" still excused a claim | fixed | 01d0745, f6096d1 | nothing |
 | 167 | The claims check missed the `.ai` address | fixed | 01d0745, f6096d1 | nothing |
 | 168 | `.env.example` offered a dead setting | fixed | 82dec7e, f98077f, 09c4478 | nothing |

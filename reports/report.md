@@ -11,13 +11,13 @@ Made by `make report` from `report.json`. Synthetic people, real public postings
 The published threshold comes from one draw of the 80, and in simulation some thresholds have a true rate above 10%.
 
 - Share of simulated thresholds whose true rate is above it, with assumed variances: 0.1805 [0.1643 to 0.198].
-- Share of simulated thresholds whose true rate is above it, with measured variances: 0.234 [0.216 to 0.2531].
+- Share of simulated thresholds whose true rate is above it, with measured variances: 0.215 [0.1976 to 0.2335].
 
 **stretch-1y against base:** not yet run.
 
 ## Missed targets
 
-- `experience_reading` (none): 0.8375 [0.7725 to 0.8866]. target: at least 152 of 160; bugs found in these sentences were fixed since, so this is not held out
+- `experience_reading` (none): 0.8688 [0.8077 to 0.9125]. target: at least 152 of 160; bugs found in these sentences were fixed since, so this is not held out
 - `experience_reading.held_out` (none): 0.7312 [0.6577 to 0.7939]. target: at least 152 of 160; the first run, before any fix
 - `h2_interval_coverage.bad_at_margin.combined` (simulation): 0.914 [0.895 to 0.9298]. target 95%: how often the interval for H2 holds the truth when employers vary as well as people
 - `h2_interval_coverage.bad_at_margin.humans_alone` (simulation): 0.921 [0.9026 to 0.9362]. target 95%: how often the interval for H2 holds the truth when employers vary as well as people
@@ -65,15 +65,15 @@ Not run (none labels): `rule_breaks:stretch-1y`. Reason: not yet run.
 | `false_ship_bad` | simulation | 0.0005 | 8.8e-05 to 0.002827 | 2000 | share of simulated panels | wilson | worse_of_two.false_ship_bad | allowed: at most 5%; 1.2 changed jobs per person-week; rests on assumed variances |
 | `false_ship_empty` | simulation | 0.301 | 0.2813 to 0.3215 | 2000 | share of simulated panels | wilson | none | the third condition for SHIP, mornings with nothing, has no limit on this rate |
 | `false_ship_good` | simulation | 0.01 | 0.006483 to 0.0154 | 2000 | share of simulated panels | wilson | worse_of_two.false_ship_good | allowed: at most 5%; 1.2 changed jobs per person-week; rests on assumed variances |
-| `power.bad_at_margin.1.2.block` | simulation | 0.7495 | 0.73 to 0.768 | 2000 | share of panels | wilson | none |  |
-| `power.bad_at_margin.1.2.not_enough` | simulation | 0.244 | 0.2257 to 0.2633 | 2000 | share of panels | wilson | none |  |
-| `power.bad_at_margin.1.2.ship` | simulation | 0.0065 | 0.003803 to 0.01109 | 2000 | share of panels | wilson | none |  |
-| `power.harmless.1.2.block` | simulation | 0.017 | 0.01219 to 0.02366 | 2000 | share of panels | wilson | none |  |
-| `power.harmless.1.2.not_enough` | simulation | 0.2055 | 0.1884 to 0.2238 | 2000 | share of panels | wilson | none |  |
-| `power.harmless.1.2.ship` | simulation | 0.7775 | 0.7587 to 0.7952 | 2000 | share of panels | wilson | none |  |
-| `power.harmless.2.0.block` | simulation | 0.0245 | 0.01858 to 0.03224 | 2000 | share of panels | wilson | none |  |
-| `power.harmless.2.0.not_enough` | simulation | 0.3865 | 0.3654 to 0.408 | 2000 | share of panels | wilson | none |  |
-| `power.harmless.2.0.ship` | simulation | 0.589 | 0.5673 to 0.6104 | 2000 | share of panels | wilson | none |  |
+| `power.bad_at_margin.1.2.block` | simulation | 0.7575 | 0.7382 to 0.7758 | 2000 | share of panels | wilson | none |  |
+| `power.bad_at_margin.1.2.not_enough` | simulation | 0.237 | 0.2189 to 0.2561 | 2000 | share of panels | wilson | none |  |
+| `power.bad_at_margin.1.2.ship` | simulation | 0.0055 | 0.003074 to 0.009822 | 2000 | share of panels | wilson | none |  |
+| `power.harmless.1.2.block` | simulation | 0.014 | 0.009704 to 0.02016 | 2000 | share of panels | wilson | none |  |
+| `power.harmless.1.2.not_enough` | simulation | 0.2 | 0.1831 to 0.2181 | 2000 | share of panels | wilson | none |  |
+| `power.harmless.1.2.ship` | simulation | 0.786 | 0.7675 to 0.8034 | 2000 | share of panels | wilson | none |  |
+| `power.harmless.2.0.block` | simulation | 0.024 | 0.01815 to 0.03168 | 2000 | share of panels | wilson | none |  |
+| `power.harmless.2.0.not_enough` | simulation | 0.3945 | 0.3733 to 0.4161 | 2000 | share of panels | wilson | none |  |
+| `power.harmless.2.0.ship` | simulation | 0.5815 | 0.5597 to 0.6029 | 2000 | share of panels | wilson | none |  |
 | `simulation.gates.false_block` | simulation | 0.0215 | 0.016 to 0.02883 | 2000 | share of simulated panels | wilson | none | the highest rate of its cases, with assumed variances; allowed: at most 7% |
 | `simulation.gates.false_ship` | simulation | 0.01 | 0.006483 to 0.0154 | 2000 | share of simulated panels | wilson | none | the highest rate of its cases, with assumed variances; allowed: at most 5% |
 | `worse_of_two.false_block` | simulation | 0.1235 | 0.1098 to 0.1386 | 2000 | share of simulated panels | wilson | none |  |
@@ -86,15 +86,15 @@ Not run (none labels): `rule_breaks:stretch-1y`. Reason: not yet run.
 Not run (code labels): `averages_only.harmful_caught`, `false_silence`, `false_silence.by_filter`, `false_silence.by_gate`, `same_policy_twice`, `selftest.harmful_caught`, `selftest.harmful_caught.after_freeze`, `selftest.harmful_caught.before_freeze`, `selftest.harmful_caught.by_rule`, `selftest.harmful_caught.by_statistics`, `selftest.harmful_shipped`, `selftest.harmless_blocked`,
 `selftest.statistics_alone`. Reason: not yet run.
 
-Not run (simulation labels): `power.gates.false_block`. Reason: at most 7% could not be confirmed with measured variances (dev and calibration people): harmless@3.1: with 20.4% of slots sent, swaps change at most 2.04 jobs a week, and this case needs 3.10.
+Not run (simulation labels): `power.gates.false_block`. Reason: at most 7% could not be confirmed with measured variances (dev and calibration people): harmless@3.1: with 21.1% of slots sent, swaps change at most 2.11 jobs a week, and this case needs 3.10.
 
-Not run (simulation labels): `power.gates.false_ship`. Reason: at most 5% could not be confirmed with measured variances (dev and calibration people): good_at_margin@1.2: too few jobs are open to the added harm in 7 of 2000 panels.
+Not run (simulation labels): `power.gates.false_ship`. Reason: at most 5% could not be confirmed with measured variances (dev and calibration people): good_at_margin@1.2: too few jobs are open to the added harm in 5 of 2000 panels.
 
-Not run (simulation labels): `power.good_at_margin.1.2`. Reason: this case could not be built with measured variances (dev and calibration people): good_at_margin@1.2: too few jobs are open to the added harm in 7 of 2000 panels.
+Not run (simulation labels): `power.good_at_margin.1.2`. Reason: this case could not be built with measured variances (dev and calibration people): good_at_margin@1.2: too few jobs are open to the added harm in 5 of 2000 panels.
 
-Not run (simulation labels): `power.good_at_margin_judge_errors.1.2`. Reason: this case could not be built with measured variances (dev and calibration people): good_at_margin_judge_errors@1.2: too few jobs are open to the added harm in 88 of 2000 panels.
+Not run (simulation labels): `power.good_at_margin_judge_errors.1.2`. Reason: this case could not be built with measured variances (dev and calibration people): good_at_margin_judge_errors@1.2: too few jobs are open to the added harm in 59 of 2000 panels.
 
-Not run (simulation labels): `power.harmless.3.1`. Reason: this case could not be built with measured variances (dev and calibration people): harmless@3.1: with 20.4% of slots sent, swaps change at most 2.04 jobs a week, and this case needs 3.10.
+Not run (simulation labels): `power.harmless.3.1`. Reason: this case could not be built with measured variances (dev and calibration people): harmless@3.1: with 21.1% of slots sent, swaps change at most 2.11 jobs a week, and this case needs 3.10.
 
 Not run (none labels): `rule_breaks`, `rule_breaks:panel-cap-12`, `rule_breaks:pay-unstated-holds`, `rule_breaks:stretch-1y-opt-in`, `search_only.rule_breaks`. Reason: not yet run.
 
@@ -111,10 +111,10 @@ Not run (full labels): `judge.borderline_errors`, `judge.borderline_errors.bad`,
 
 | Row | Labels | Value | 95% interval | n | Unit | Interval method | Baseline | Note |
 |---|---|---|---|---|---|---|---|---|
-| `experience_reading` | none | 0.8375 | 0.7725 to 0.8866 | 160 | share of invented sentences | wilson | first_number.experience_reading | MISSED. target: at least 152 of 160; bugs found in these sentences were fixed since, so this is not held out |
+| `experience_reading` | none | 0.8688 | 0.8077 to 0.9125 | 160 | share of invented sentences | wilson | first_number.experience_reading | MISSED. target: at least 152 of 160; bugs found in these sentences were fixed since, so this is not held out |
 | `experience_reading.held_out` | none | 0.7312 | 0.6577 to 0.7939 | 160 | share of invented sentences | wilson | none | MISSED. target: at least 152 of 160; the first run, before any fix |
 | `field_accuracy.employment_type` | none | 0.4986 | 0.4616 to 0.5355 | 700 | share of postings | wilson | rules_only.field_accuracy.employment_type | agreement with a reference that a model read too, so not proof of being right |
-| `field_accuracy.experience_years` | none | 0.9643 | 0.9478 to 0.9757 | 700 | share of postings | wilson | rules_only.field_accuracy.experience_years | agreement with a reference that a model read too, so not proof of being right |
+| `field_accuracy.experience_years` | none | 0.9671 | 0.9512 to 0.978 | 700 | share of postings | wilson | rules_only.field_accuracy.experience_years | agreement with a reference that a model read too, so not proof of being right |
 | `field_accuracy.location` | none | 0.9443 | 0.9247 to 0.959 | 700 | share of postings | wilson | rules_only.field_accuracy.location | agreement with a reference that a model read too, so not proof of being right |
 | `field_accuracy.pay` | none | 0.9814 | 0.9685 to 0.9891 | 700 | share of postings | wilson | rules_only.field_accuracy.pay | agreement with a reference that a model read too, so not proof of being right |
 | `field_accuracy.role_family` | none | 0.9871 | 0.9757 to 0.9932 | 700 | share of postings | wilson | rules_only.field_accuracy.role_family | agreement with a reference that a model read too, so not proof of being right |
@@ -375,7 +375,7 @@ Not run (full labels): `by_experience.0-2.bad_morning_rate`, `by_experience.0-2.
 | `h2_interval_coverage.harmless.combined` | simulation | 0.949 | 0.9336 to 0.961 | 1000 | share of simulated datasets | wilson | none | MISSED. target 95%: how often the interval for H2 holds the truth when employers vary as well as people |
 | `h2_interval_coverage.harmless.humans_alone` | simulation | 0.938 | 0.9213 to 0.9513 | 1000 | share of simulated datasets | wilson | none | MISSED. target 95%: how often the interval for H2 holds the truth when employers vary as well as people |
 | `threshold_above_limit` | simulation | 0.1805 | 0.1643 to 0.198 | 2000 | share of simulated thresholds | wilson | none | with assumed variances; the published threshold comes from one draw of the calibration people; this share of such thresholds has a true rate of bad mornings above the stated risk |
-| `threshold_above_limit.measured_variances` | simulation | 0.234 | 0.216 to 0.2531 | 2000 | share of simulated thresholds | wilson | none | with measured variances (dev and calibration people); the published threshold comes from one draw of the calibration people; this share of such thresholds has a true rate of bad mornings above the stated risk |
+| `threshold_above_limit.measured_variances` | simulation | 0.215 | 0.1976 to 0.2335 | 2000 | share of simulated thresholds | wilson | none | with measured variances (dev and calibration people); the published threshold comes from one draw of the calibration people; this share of such thresholds has a true rate of bad mornings above the stated risk |
 
 Not run (code labels): `bad_morning_new:panel-cap-12`, `bad_morning_new:pay-unstated-holds`, `bad_morning_new:stretch-1y-opt-in`, `bad_morning_old:panel-cap-12`, `bad_morning_old:pay-unstated-holds`, `bad_morning_old:stretch-1y-opt-in`, `bad_morning_rate`, `bad_morning_rate:panel-cap-12`, `bad_morning_rate:pay-unstated-holds`, `bad_morning_rate:stretch-1y-opt-in`, `bad_share_sent`,
 `bad_share_sent:panel-cap-12`, `bad_share_sent:pay-unstated-holds`, `bad_share_sent:stretch-1y-opt-in`, `base.bad_sends_per_week`, `base.good_sends_per_week`, `coverage`, `coverage:panel-cap-12`, `coverage:pay-unstated-holds`, `coverage:stretch-1y-opt-in`, `d_bad.without_one_company:panel-cap-12`, `d_bad.without_one_company:pay-unstated-holds`, `d_bad.without_one_company:stretch-1y-opt-in`,
