@@ -19,10 +19,13 @@ The published threshold comes from one draw of the 80, and in simulation some th
 
 - `experience_reading` (none): 0.8688 [0.8077 to 0.9125]. target: at least 152 of 160; bugs found in these sentences were fixed since, so this is not held out
 - `experience_reading.held_out` (none): 0.7312 [0.6577 to 0.7939]. target: at least 152 of 160; the first run, before any fix
-- `h2_interval_coverage.bad_at_margin.combined` (simulation): 0.914 [0.895 to 0.9298]. target 95%: how often the interval for H2 holds the truth when employers vary as well as people
-- `h2_interval_coverage.bad_at_margin.humans_alone` (simulation): 0.921 [0.9026 to 0.9362]. target 95%: how often the interval for H2 holds the truth when employers vary as well as people
-- `h2_interval_coverage.harmless.combined` (simulation): 0.949 [0.9336 to 0.961]. target 95%: how often the interval for H2 holds the truth when employers vary as well as people
-- `h2_interval_coverage.harmless.humans_alone` (simulation): 0.938 [0.9213 to 0.9513]. target 95%: how often the interval for H2 holds the truth when employers vary as well as people
+- `h2_interval_coverage.bad_at_margin.combined` (simulation): 0.914 [0.895 to 0.9298]. target 95% with assumed variances: how often the interval for H2 holds the truth when employers vary as well as people
+- `h2_interval_coverage.bad_at_margin.combined.measured_variances` (simulation): 0.882 [0.8605 to 0.9005]. target 95% with measured variances (dev and calibration people): how often the interval for H2 holds the truth when employers vary as well as people
+- `h2_interval_coverage.bad_at_margin.humans_alone` (simulation): 0.921 [0.9026 to 0.9362]. target 95% with assumed variances: how often the interval for H2 holds the truth when employers vary as well as people
+- `h2_interval_coverage.bad_at_margin.humans_alone.measured_variances` (simulation): 0.899 [0.8788 to 0.9162]. target 95% with measured variances (dev and calibration people): how often the interval for H2 holds the truth when employers vary as well as people
+- `h2_interval_coverage.harmless.combined` (simulation): 0.949 [0.9336 to 0.961]. target 95% with assumed variances: how often the interval for H2 holds the truth when employers vary as well as people
+- `h2_interval_coverage.harmless.humans_alone` (simulation): 0.938 [0.9213 to 0.9513]. target 95% with assumed variances: how often the interval for H2 holds the truth when employers vary as well as people
+- `h2_interval_coverage.harmless.humans_alone.measured_variances` (simulation): 0.947 [0.9313 to 0.9593]. target 95% with measured variances (dev and calibration people): how often the interval for H2 holds the truth when employers vary as well as people
 - `open_ended_minimums.held_out` (none): 0.825 [0.6805 to 0.9125]. target: at least 40 of 40; the first run, before any fix
 - `rules_prefs.calibrate.people_losing_a_limit_silently` (code): 0.0625 [0.027 to 0.1381]. 5 of 80 lost a limit without a word
 - `rules_prefs.evaluate.people_losing_a_limit_silently` (code): 0.0667 [0.0342 to 0.1261]. 8 of 120 lost a limit without a word
@@ -382,10 +385,14 @@ Not run (full labels): `by_experience.0-2.bad_morning_rate`, `by_experience.0-2.
 
 | Row | Labels | Value | 95% interval | n | Unit | Interval method | Baseline | Note |
 |---|---|---|---|---|---|---|---|---|
-| `h2_interval_coverage.bad_at_margin.combined` | simulation | 0.914 | 0.895 to 0.9298 | 1000 | share of simulated datasets | wilson | none | MISSED. target 95%: how often the interval for H2 holds the truth when employers vary as well as people |
-| `h2_interval_coverage.bad_at_margin.humans_alone` | simulation | 0.921 | 0.9026 to 0.9362 | 1000 | share of simulated datasets | wilson | none | MISSED. target 95%: how often the interval for H2 holds the truth when employers vary as well as people |
-| `h2_interval_coverage.harmless.combined` | simulation | 0.949 | 0.9336 to 0.961 | 1000 | share of simulated datasets | wilson | none | MISSED. target 95%: how often the interval for H2 holds the truth when employers vary as well as people |
-| `h2_interval_coverage.harmless.humans_alone` | simulation | 0.938 | 0.9213 to 0.9513 | 1000 | share of simulated datasets | wilson | none | MISSED. target 95%: how often the interval for H2 holds the truth when employers vary as well as people |
+| `h2_interval_coverage.bad_at_margin.combined` | simulation | 0.914 | 0.895 to 0.9298 | 1000 | share of simulated datasets | wilson | none | MISSED. target 95% with assumed variances: how often the interval for H2 holds the truth when employers vary as well as people |
+| `h2_interval_coverage.bad_at_margin.combined.measured_variances` | simulation | 0.882 | 0.8605 to 0.9005 | 1000 | share of simulated datasets | wilson | none | MISSED. target 95% with measured variances (dev and calibration people): how often the interval for H2 holds the truth when employers vary as well as people |
+| `h2_interval_coverage.bad_at_margin.humans_alone` | simulation | 0.921 | 0.9026 to 0.9362 | 1000 | share of simulated datasets | wilson | none | MISSED. target 95% with assumed variances: how often the interval for H2 holds the truth when employers vary as well as people |
+| `h2_interval_coverage.bad_at_margin.humans_alone.measured_variances` | simulation | 0.899 | 0.8788 to 0.9162 | 1000 | share of simulated datasets | wilson | none | MISSED. target 95% with measured variances (dev and calibration people): how often the interval for H2 holds the truth when employers vary as well as people |
+| `h2_interval_coverage.harmless.combined` | simulation | 0.949 | 0.9336 to 0.961 | 1000 | share of simulated datasets | wilson | none | MISSED. target 95% with assumed variances: how often the interval for H2 holds the truth when employers vary as well as people |
+| `h2_interval_coverage.harmless.combined.measured_variances` | simulation | 0.95 | 0.9347 to 0.9619 | 1000 | share of simulated datasets | wilson | none | target 95% with measured variances (dev and calibration people): how often the interval for H2 holds the truth when employers vary as well as people |
+| `h2_interval_coverage.harmless.humans_alone` | simulation | 0.938 | 0.9213 to 0.9513 | 1000 | share of simulated datasets | wilson | none | MISSED. target 95% with assumed variances: how often the interval for H2 holds the truth when employers vary as well as people |
+| `h2_interval_coverage.harmless.humans_alone.measured_variances` | simulation | 0.947 | 0.9313 to 0.9593 | 1000 | share of simulated datasets | wilson | none | MISSED. target 95% with measured variances (dev and calibration people): how often the interval for H2 holds the truth when employers vary as well as people |
 | `threshold_above_limit` | simulation | 0.1805 | 0.1643 to 0.198 | 2000 | share of simulated thresholds | wilson | none | with assumed variances; the published threshold comes from one draw of the calibration people; this share of such thresholds has a true rate of bad mornings above the stated risk |
 | `threshold_above_limit.measured_variances` | simulation | 0.215 | 0.1976 to 0.2335 | 2000 | share of simulated thresholds | wilson | none | with measured variances (dev and calibration people); the published threshold comes from one draw of the calibration people; this share of such thresholds has a true rate of bad mornings above the stated risk |
 

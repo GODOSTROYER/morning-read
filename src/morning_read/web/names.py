@@ -188,6 +188,8 @@ def metric_title(metric: str) -> str:
     """No suffix after ":" means today's rule, or no rule at all."""
     name, _, policy = metric.partition(":")
     first, *rest = (_named(part) or part.replace("_", " ") for part in _PART.findall(name))
+    if name.startswith("h2_interval_coverage.") and not name.endswith(".measured_variances"):
+        rest.append("with assumed variances")
     title = first[:1].upper() + first[1:]
     if rest:
         title += ": " + ", ".join(rest)

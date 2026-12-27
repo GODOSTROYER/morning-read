@@ -297,19 +297,51 @@ def _beside_the_gates(sim: Simulation) -> Rows:
         "the third condition for SHIP, mornings with nothing, has no limit on this rate",
         gone=_unbuilt(sim, "empty_at_margin"))  # fmt: skip
     found.append(_promise_row(ABOVE, sim, ASSUMED, "sim.json"))
-    for name, (check, estimator) in H2_COVERAGE.items():
-        one = held.get("human_label_coverage", {}).get(check)
-        gone = one if isinstance(one, str) else ""
-        one = one if isinstance(one, dict) else {}
-        datasets = one.get("datasets")
-        # The simulation compares the share itself with its target. An older file has no such word.
+    return [*found, *_h2_rows(sim, measured=False)]
+
+
+def _h2_rows(sim: Simulation | None, *, measured: bool) -> Rows:
+    """Publish every H2 coverage check, with the variance source that produced it."""
+    variances = MEASURED if measured else ASSUMED
+    file = "power.json" if measured else "sim.json"
+    held = sim.assumptions.get("human_label_coverage", {}) if sim is not None else {}
+    rows: Rows = []
+    for base, (check, estimator) in H2_COVERAGE.items():
+        name = f"{base}.measured_variances" if measured else base
+        one = held.get(check)
+        if not isinstance(one, dict) or not one.get("datasets") or one.get(estimator) is None:
+            why = (
+                f"this case could not be built with {variances}: {one}"
+                if isinstance(one, str) and one
+                else f"reports/{file} does not hold it"
+            )
+            rows.append(
+                row(
+                    name, None, unit=BESIDE[base], source="simulation", status="not_run", reason=why
+                )
+            )
+            continue
+        datasets = one["datasets"]
+        # The stored word decides. Older files have only the share, never use its interval.
         told = one.get("result", {}).get(estimator)
-        missed = told is None and one.get(estimator, 0) < H2_TARGET
-        status = "missed" if missed else "ok" if told is None else RESULTS[told]
-        add(name, one[estimator] * datasets if datasets else None, datasets, BESIDE[name],
-            "target 95%: how often the interval for H2 holds the truth when employers vary "
-            "as well as people", status, gone)  # fmt: skip
-    return found
+        status = (
+            RESULTS[told]
+            if told is not None
+            else ("missed" if one[estimator] < H2_TARGET else "ok")
+        )
+        rows.append(
+            share(
+                name,
+                round(one[estimator] * datasets),
+                datasets,
+                unit=BESIDE[base],
+                source="simulation",
+                status=status,
+                reason=f"target {H2_TARGET:.0%} with {variances}: how often the interval for H2 "
+                "holds the truth when employers vary as well as people",
+            )
+        )
+    return rows
 
 
 def power_rows(report: Mapping[str, Any] | None) -> Rows:
@@ -318,7 +350,7 @@ def power_rows(report: Mapping[str, Any] | None) -> Rows:
     if report is None:
         gates = (f"power.gates.{name}" for name in GATES)
         names = {**dict.fromkeys(("power", *gates), unit), ABOVE_MEASURED: THRESHOLDS}
-        return _absent(names, "simulation")
+        return [*_absent(names, "simulation"), *_h2_rows(None, measured=True)]
     power = Simulation.model_validate(report)
     built = [
         share(f"power.{case.id}.{case.changed_per_week:.1f}.{word}", round(value * power.panels),
@@ -333,6 +365,7 @@ def power_rows(report: Mapping[str, Any] | None) -> Rows:
         *_unbuilt_rows(power, "power", unit, MEASURED, {}),
         *_gate_rows(power, "power", unit, MEASURED, "power.json"),
         _promise_row(ABOVE_MEASURED, power, MEASURED, "power.json"),
+        *_h2_rows(power, measured=True),
     ]
 
 

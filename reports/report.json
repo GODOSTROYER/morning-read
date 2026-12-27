@@ -2648,10 +2648,23 @@
       "label_source": "simulation",
       "low": 0.895,
       "n": 1000,
-      "reason": "target 95%: how often the interval for H2 holds the truth when employers vary as well as people",
+      "reason": "target 95% with assumed variances: how often the interval for H2 holds the truth when employers vary as well as people",
       "status": "missed",
       "unit": "share of simulated datasets",
       "value": 0.914
+    },
+    {
+      "baseline_id": null,
+      "high": 0.900548,
+      "id": "h2_interval_coverage.bad_at_margin.combined.measured_variances",
+      "interval_method": "wilson",
+      "label_source": "simulation",
+      "low": 0.860528,
+      "n": 1000,
+      "reason": "target 95% with measured variances (dev and calibration people): how often the interval for H2 holds the truth when employers vary as well as people",
+      "status": "missed",
+      "unit": "share of simulated datasets",
+      "value": 0.882
     },
     {
       "baseline_id": null,
@@ -2661,10 +2674,23 @@
       "label_source": "simulation",
       "low": 0.902625,
       "n": 1000,
-      "reason": "target 95%: how often the interval for H2 holds the truth when employers vary as well as people",
+      "reason": "target 95% with assumed variances: how often the interval for H2 holds the truth when employers vary as well as people",
       "status": "missed",
       "unit": "share of simulated datasets",
       "value": 0.921
+    },
+    {
+      "baseline_id": null,
+      "high": 0.916176,
+      "id": "h2_interval_coverage.bad_at_margin.humans_alone.measured_variances",
+      "interval_method": "wilson",
+      "label_source": "simulation",
+      "low": 0.87877,
+      "n": 1000,
+      "reason": "target 95% with measured variances (dev and calibration people): how often the interval for H2 holds the truth when employers vary as well as people",
+      "status": "missed",
+      "unit": "share of simulated datasets",
+      "value": 0.899
     },
     {
       "baseline_id": null,
@@ -2674,10 +2700,23 @@
       "label_source": "simulation",
       "low": 0.933565,
       "n": 1000,
-      "reason": "target 95%: how often the interval for H2 holds the truth when employers vary as well as people",
+      "reason": "target 95% with assumed variances: how often the interval for H2 holds the truth when employers vary as well as people",
       "status": "missed",
       "unit": "share of simulated datasets",
       "value": 0.949
+    },
+    {
+      "baseline_id": null,
+      "high": 0.96187,
+      "id": "h2_interval_coverage.harmless.combined.measured_variances",
+      "interval_method": "wilson",
+      "label_source": "simulation",
+      "low": 0.934686,
+      "n": 1000,
+      "reason": "target 95% with measured variances (dev and calibration people): how often the interval for H2 holds the truth when employers vary as well as people",
+      "status": "ok",
+      "unit": "share of simulated datasets",
+      "value": 0.95
     },
     {
       "baseline_id": null,
@@ -2687,10 +2726,23 @@
       "label_source": "simulation",
       "low": 0.921312,
       "n": 1000,
-      "reason": "target 95%: how often the interval for H2 holds the truth when employers vary as well as people",
+      "reason": "target 95% with assumed variances: how often the interval for H2 holds the truth when employers vary as well as people",
       "status": "missed",
       "unit": "share of simulated datasets",
       "value": 0.938
+    },
+    {
+      "baseline_id": null,
+      "high": 0.959253,
+      "id": "h2_interval_coverage.harmless.humans_alone.measured_variances",
+      "interval_method": "wilson",
+      "label_source": "simulation",
+      "low": 0.931325,
+      "n": 1000,
+      "reason": "target 95% with measured variances (dev and calibration people): how often the interval for H2 holds the truth when employers vary as well as people",
+      "status": "missed",
+      "unit": "share of simulated datasets",
+      "value": 0.947
     },
     {
       "baseline_id": null,
