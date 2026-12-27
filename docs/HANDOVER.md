@@ -24,19 +24,13 @@ The one place that says how far the build is. Other passages here and in the [RE
 | Self-test on planted changes | Done | `reports/selftest.json` |
 | Judging of fit by a model | Done | The full plan is accounted for in `fixtures/judge_fit/` and the pack records |
 | Scored run on the 120 evaluation people | Done | `docs/RESULTS.md` |
-| Full demo (M8) | Not yet | `m8` stands under `IN_CHECK` in the `Makefile` |
+| Full demo (M8) | Done | `m8` stands under `IN_CHECK` in the `Makefile` |
 | `make verify` passes | Not yet | It ends with "all steps passed". It runs already, and it fails while a step above is not done |
 
 The first 110 judge packs used Claude Opus 5.5 medium. After an interruption, the owner chose GPT-6.3 Astra High for unanswered packs and retries.
-The [results](RESULTS.md) describe this mixture. No single recorder was
-tested on every planted pair. The sample for independent labelling is
-committed. See [the M7 log](BUILD_LOG.md#m7) for the plan and evidence.
+The ungraded sample is committed. The draw, accepted recordings and any retries are documented in [the M7 log](BUILD_LOG.md#m7). The [results](RESULTS.md) describe the combined judge. Its quality check does not establish how well either recorder works alone.
 
-The licence scan still reports three long lines in history. Only the owner can
-review them and change the lists. See [finding 102](handoff/AUDIT_STATUS.md#102-the-licence-scan)
-before merging. Keep all the earlier commits, including the unsigned ones.
-
-The build drew the sample. Payment terms, consent and the grades themselves remain for you and the independent labellers.
+**Before merging, review the licence findings.** The three older versions of project text are described in [finding 102](handoff/AUDIT_STATUS.md#102-the-licence-scan). Only the owner can clear the exact historical versions. Leave future versions subject to the same limit. Keep the earlier commits, including the unsigned ones. This is why the licence scan, M1 and full verification are red.
 
 ## Before you start
 

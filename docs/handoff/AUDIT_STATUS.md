@@ -23,11 +23,13 @@ The tables track both audits through the resumed build. The notes below them pre
 
 The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-up tests and fixes are recorded under each milestone in the build log.
 
-**Build stage.** The seven files were frozen at a064b22. The later changes are in 3882808 and the wide panel is in 9879f30. The power and self-test records are in b17b1b6 and 0a72171. The first scored report, generated results and labelling sample are in 719288d. Finding 102 remains with the owner.
+**Build stage.** The seven files were frozen at a064b22. The later changes are in 3882808 and the wide panel is in 9879f30. The power and self-test records are in b17b1b6 and 0a72171. The scored report and generated results are in 719288d.
 
-**Recording checkpoint.** The judge draw was committed in a1bce32. Fresh Opus agents recorded judge-0001 to judge-0110 in eleven signed pushes through 2e4e409. The weekly limit stopped the next batch. The owner selected GPT-6.3 Astra High for the unanswered packs from judge-0111 and any retries. The original answers stay in place. [M7](../BUILD_LOG.md#m7) records the two formats and the limits of the pooled test. For new answers use `uv run mr packs import --task judge_fit --astra`. Name the changed files under `fixtures/judge_fit/astra/` individually along with the manifest. The earlier command in the original handoff was for Claude recordings. The reporting review tests and fixes are 3446719, f26a04e and 1d42003. The first draw and retries are accounted for. The planted-pair quality check ran before export of the remaining questions. The complete plan reconciled at c67d3de. The scored comparison is in 719288d. Both report builds reproduced the generated outputs.
+**Recording.** The judge draw is a1bce32. Claude Opus 5.5 medium recorded judge-0001 through judge-0110. The owner chose GPT-6.3 Astra High for the remaining packs and retries. See bc227be and 2464bb9 for replay, manifest checks and disclosure of both recorders. The two plans and per-batch receipts are in [M7](../BUILD_LOG.md#m7). The planted check applies to the combination. No live API call or human grade was used.
 
-**Acceptance.** The pending-report runs of M7, M8 and M9 exited zero. M8 skipped the real gains and losses case and R1 skipped four cases requiring the scored comparison. The release walkthrough and navigation fixes are 7de1dfa and 6cc4446. The scored M7 run passed both suites. Final browser and verification checks follow. No real grades or owner checks were supplied.
+**Acceptance.** The scored report and walkthrough passed their milestone checks. The full history is required to check the recorded scoring commit. Finding 102 needs an owner decision. The licence check and M1 still fail on the same three historical file versions, so full verification is red. No owner check was performed.
+
+**Release evidence.** The first scored commit was 719288d. The results-page checks and diagnostic note are in e212950 and 52ac04b. The release display and full-history browser workflow are in 611d7365 and ab009f7. Release verification now requires the generated pages and the inputs of the scored run (8a64ca38 and 279cda4). See [the test log](../BUILD_LOG.md#m8).
 
 ## First audit (commit e1f2dca), findings 1 to 53
 
@@ -91,28 +93,28 @@ The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-
 
 | No. | What it is about | Status | Commits | What is left |
 |---|---|---|---|---|
-| 101 | A finished page and two menu links gave errors | fixed | cabd1e2, 41ab0ce, 780a6ab | Container CI passed at 75a6cce. Full report acceptance pending |
+| 101 | A finished page and two menu links gave errors | fixed | cabd1e2, 41ab0ce, 780a6ab | R1 and M8 tested the scored pages and all their navigation links. |
 | 102 | `make check` fails on the repository itself | partly done | cabd1e2 | lint, format and types done; the scan's allow-list is the owner's, see below |
-| 103 | `/limits` said no target had been checked | code committed and waiting for a run | 056edd2, 1042874, 2c0d4ef, b9a2762, b75ec34, 780a6ab, bab2c18, 2662dbc | pending report lists misses from both variance sources. Final browser checks remain |
+| 103 | `/limits` said no target had been checked | fixed | 056edd2, 1042874, 2c0d4ef, b9a2762, b75ec34, 780a6ab, bab2c18, 2662dbc | The scored limits page displays the missed targets from the report. |
 | 104 | Two missed H2 coverage targets showed as "ok" | fixed | 4da6ad5, 8fd7c3c, bab2c18, 2662dbc | Both simulation files supply their own coverage rows. The limits test checks both sets. |
-| 105 | Report hid cases that measured variances could not build | fixed | 4da6ad5, 8fd7c3c, b814296, 2c0d4ef, 0df7e51 | Both measured gates remain unreachable. Full report page check pending |
+| 105 | Report hid cases that measured variances could not build | fixed | 4da6ad5, 8fd7c3c, b814296, 2c0d4ef, 0df7e51 | The measured gates remain unconfirmed and both reasons are visible. |
 | 106 | Number 4 misread uncertain labels on removed jobs | fixed | 4da6ad5, 3baf4ee | nothing |
-| 107 | Judged comparison shown beside runs with another threshold | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34 | awaiting the full browser run on the final report |
+| 107 | Judged comparison shown beside runs with another threshold | fixed | 96f5a55, 2c0d4ef, b9a2762, b75ec34, 611d7365 | Browser and page tests exercise the comparison using its retained threshold. |
 | 108 | RESULTS.md dropped drawn, returned and lost counts | fixed | 4da6ad5, b814296 | nothing |
 | 109 | README said the verdict rests on 240 people | fixed | 9cdb1ef | nothing |
 | 110 | "Raise my minimum by" set the floor to that figure | fixed | 083ee8e, 8754e9b | nothing |
 | 111 | A "preferred" minimum became the job's minimum | fixed | 70fefd5, a9a0dfb, 456a990, 06f8d41, 3b9083e | rebuild and count logged, make m4 passed, replacement sheet exported |
 | 112 | A skill minimum could set the overall minimum | fixed | 70fefd5, a9a0dfb, 456a990, 06f8d41, 3b9083e | rebuild and count logged, make m4 passed, replacement sheet exported |
-| 113 | The same preference question could come every morning | code committed and waiting for a run | 30621e5, 71e2e5a, 96f5a55, 3dee485, 2c0d4ef, b9a2762, b75ec34 | awaiting the full browser run on the final report |
+| 113 | The same preference question could come every morning | fixed | 30621e5, 71e2e5a, 96f5a55, 3dee485, 2c0d4ef, b9a2762, b75ec34 | Scored M8 checks the follow-up question across mornings. |
 | 114 | A stale self-test could be published as number 1 | fixed | 66f7500, 2395693, 25a9d9a, bdaba46, a4379b9, 7e910c9, 780a6ab | Shared-input, computation and history protections passed M6a |
 | 115 | The self-test's input list left out deciding code | fixed | 66f7500, 2395693, 7e910c9, 780a6ab | nothing |
-| 116 | Documented steps after a removal ended in failure | code committed and waiting for a run | 7db915a, 2395693, 4c46e6b, 931e245, 59e209e, 6cfc157, 2c0d4ef, 06f8d41, b9a2762, b75ec34, 780a6ab, 16d6b5c, 28aa309, 7e910c9, 5c01100, 80d9140 | M2 and M9 passed together including both removal cases. Final browser run pending |
+| 116 | Documented steps after a removal ended in failure | fixed | 7db915a, 2395693, 4c46e6b, 931e245, 59e209e, 6cfc157, 2c0d4ef, 06f8d41, b9a2762, b75ec34, 780a6ab, 16d6b5c, 28aa309, 7e910c9, 5c01100, 80d9140, 611d7365 | Both removal cases passed. The demo honours a retained null threshold. |
 | 117 | Human check of number 4 could be wrong unnoticed | fixed | fcdaf94, c76e3af | nothing |
 | 118 | A test of uncertain grades compared 0 with 0 | fixed | a816271 | nothing |
 | 119 | The broken-rules gate could look at the wrong run | fixed | fdd5523 | nothing |
 | 120 | Three build gates were never shown to fail | fixed | fdd5523 | nothing |
 | 121 | Human grade 2 and "cannot tell" were untested | fixed | fcdaf94 | nothing |
-| 122 | The page could ask two questions on one morning | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34 | awaiting the full browser run on the final report |
+| 122 | The page could ask two questions on one morning | fixed | 96f5a55, 2c0d4ef, b9a2762, b75ec34 | The two-question regression test passed on M8. |
 | 123 | Jobs were asked about with no free place | fixed | 4637a8f, 69a3ed4, e8726d2, 7470e78, de711dc | rerun after the rebuild, see M6 log |
 | 124 | Rule checkers disagreed when a city is a country's name | fixed | a1ebaf9, 147bb02, 2c6becb, 16d6b5c, 28aa309 | nothing |
 | 125 | Nothing compared the two rule checkers | fixed | a1ebaf9, fe10be1, 16d6b5c, 28aa309 | nothing; it covers `checks.evaluate`, not the vectorised `checks.tables` |
@@ -120,7 +122,7 @@ The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-
 | 127 | Double negatives were read as the opposite limit | fixed | 083ee8e, 8754e9b | nothing |
 | 128 | Some private reasons were kept or shown back | fixed | 083ee8e, 8754e9b, 3dee485, 2c0d4ef, 5e026b9, d0e5434 | Also drops private reasons between dated jobs, with broader reason openers limited to typed text |
 | 129 | A recorded message never showed "reason not kept" | fixed | 083ee8e, 8754e9b | nothing |
-| 130 | Typed answers could stay in memory over an hour | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34, 780a6ab | awaiting the full browser run on the final report |
+| 130 | Typed answers could stay in memory over an hour | fixed | 96f5a55, 2c0d4ef, b9a2762, b75ec34, 780a6ab | The expiry and reload tests passed on M8. |
 | 131 | One missed poll marked a job as closed | fixed | 92686ef, 66ff3c6, d094a41 | make m2 passed |
 | 132 | `mr remove` did not search the documents | fixed | 92686ef, 66ff3c6, d094a41, 7e910c9, 780a6ab | make m2 passed |
 | 133 | "+ ESOPs" removed the top of a pay range | fixed | 70fefd5, a9a0dfb, 456a990, 06f8d41, 3b9083e | rebuild and count logged, make m4 passed, replacement sheet exported |
@@ -131,17 +133,17 @@ The four interrupted commits were 9933fd1, 9c8300d, 2c0d4ef and f9b27c5. Follow-
 | 138 | A scored run started although a closed file had changed | fixed | 66f7500, 2395693, 25a9d9a | nothing |
 | 139 | Lists of scored inputs missed deciding files | fixed | 66f7500, 2395693, 7e910c9, 780a6ab | nothing |
 | 140 | Never-judged jobs were treated as judged bad | fixed | 4da6ad5, 6a9fb32 | nothing |
-| 141 | Pages did not say that variances are assumed | code committed and waiting for a run | 30a5016, 1d1380e, 4c30caf, 96f5a55, 2c0d4ef, 0df7e51, b75ec34, 780a6ab | pending-report page tests passed. Final scored page checks remain |
-| 142 | The third limit's false-SHIP rate includes another harm | code committed and waiting for a run | 4c30caf, cc07fe1, 96f5a55, 2c0d4ef, 0df7e51, b75ec34 | pending-report page tests passed. Final scored page checks remain |
-| 143 | Number 2 did not say it assumes correct grades | code committed and waiting for a run | cc07fe1, 96f5a55, 2c0d4ef, 0df7e51, b75ec34 | pending-report page tests passed. Final scored page checks remain |
+| 141 | Pages did not say that variances are assumed | fixed | 30a5016, 1d1380e, 4c30caf, 96f5a55, 2c0d4ef, 0df7e51, b75ec34, 780a6ab | M8 displays which variance sources were assumed. |
+| 142 | The third limit's false-SHIP rate includes another harm | fixed | 4c30caf, cc07fe1, 96f5a55, 2c0d4ef, 0df7e51, b75ec34 | M8 checks the explanation of the third limit. |
+| 143 | Number 2 did not say it assumes correct grades | fixed | cc07fe1, 96f5a55, 2c0d4ef, 0df7e51, b75ec34 | M8 checks the assumption about correct grades next to the second number. |
 | 144 | The number of employers behind a change was not printed | fixed | 4da6ad5, 3baf4ee, b814296 | nothing |
-| 145 | Judged figures linked to rows scored by code | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34, 780a6ab | awaiting the full browser run on the final report |
-| 146 | The count of scored runs could never appear | fixed | 9fc1aed, 6aa78b0, 41ab0ce | confirm with `make m8` |
-| 147 | Harmful simulated cases carried a harmless title | code committed and waiting for a run | 96f5a55, 3dee485, 2c0d4ef, b9a2762, b75ec34 | awaiting the full browser run on the final report |
-| 148 | Text above "Measured limits" pointed at wrong rows | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34 | awaiting the full browser run on the final report |
-| 149 | Leave-one-out ranges were not beside the headline effects | code committed and waiting for a run | 4da6ad5, b814296, 96f5a55, 2c0d4ef, b9a2762, b75ec34, 780a6ab | awaiting the full browser run on the final report |
-| 150 | `/limits` worded the lost-grade assumption badly | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34 | awaiting the full browser run on the final report |
-| 151 | Two limits promised in the log were missing | code committed and waiting for a run | 96f5a55, 2c0d4ef, b9a2762, b75ec34 | awaiting the full browser run on the final report |
+| 145 | Judged figures linked to rows scored by code | fixed | 96f5a55, 2c0d4ef, b9a2762, b75ec34, 780a6ab, 611d7365 | M8 checks the source and target of figure links, including empty comparisons. |
+| 146 | The count of scored runs could never appear | fixed | 9fc1aed, 6aa78b0, 41ab0ce | The scored report supplies the count to the demo. |
+| 147 | Harmful simulated cases carried a harmless title | fixed | 96f5a55, 3dee485, 2c0d4ef, b9a2762, b75ec34 | M8 checks the simulated case titles. |
+| 148 | Text above "Measured limits" pointed at wrong rows | fixed | 96f5a55, 2c0d4ef, b9a2762, b75ec34 | M8 verifies the measured limits point to the measured rows. |
+| 149 | Leave-one-out ranges were not beside the headline effects | fixed | 4da6ad5, b814296, 96f5a55, 2c0d4ef, b9a2762, b75ec34, 780a6ab, 611d7365 | The report and demo show the leave-one-out ranges. |
+| 150 | `/limits` worded the lost-grade assumption badly | fixed | 96f5a55, 2c0d4ef, b9a2762, b75ec34 | M8 checks the lost-grade wording. |
+| 151 | Two limits promised in the log were missing | fixed | 96f5a55, 2c0d4ef, b9a2762, b75ec34 | The limits page checks both disclosures. |
 | 152 | Three exact verdict limits were still untested | fixed | f71ca05 | nothing |
 | 153 | The git-order test broke after a second freeze | fixed | 66f7500, 2395693 | nothing |
 | 154 | Hand-edited simulation figures could pass | fixed | 4c30caf, cc07fe1, 0df7e51 | test_simulation and test_plan_quotes passed |

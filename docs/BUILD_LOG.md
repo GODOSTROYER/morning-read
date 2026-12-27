@@ -2092,6 +2092,15 @@ finding 171). What git shows:
   each source sets a risk limit. Keep the primary wording out of secondary
   results. The new test failed before the change. No verdict changed.
 
+- **Final comparison view.** Rebuilt the report twice. All five files
+  matched. The whole of M7 then printed `440 passed in 97.90s` and
+  `21 passed in 5.77s`. The offline browser reruns for the two verdicts
+  printed `241 passed, 1 warning in 338.93s` for M8 and
+  `124 passed in 137.41s` for R1. The extra check of the checkout depth
+  also passed separately. Commits 52ac04b and ab009f7 contain these fixes.
+  Move M8 into the list of completed implementations. The command
+  `make check` still ends at the three historical licence findings.
+
 ## M9
 
 - **2026-12-25. `mr jth` was built without the JTH files, and tested on invented rows only.** The
@@ -2232,3 +2241,11 @@ finding 171). What git shows:
   answer. Check the allowed addition and the forbidden reversal. Both new
   failures reproduced. The disposable clone reported `45 passed, 1 skipped`,
   with the raw text test left to the private build.
+
+- **Release handover.** Use the scored pages and sample as the evidence
+  for judging and scoring. Keep full verification marked open until the
+  owner resolves finding 102. The build did not review on the owner's
+  behalf, set payment terms, grade a reference field, create a person's
+  label, turn on scheduled capture, use licensed data, deploy or contact
+  anyone. The release checks after this commit are reported on the draft
+  pull request, as they must use the commit being delivered.

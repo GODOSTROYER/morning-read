@@ -7,8 +7,8 @@ T := tests/morning_read
 # Every folder under $(T) stands in one of these two lists. `make check` runs IN_CHECK, which does
 # not mean accepted: a milestone is accepted by its own command (`make m6b`, `make m7a`, ...).
 # BEING_BUILT holds milestones whose tests are written before their code.
-IN_CHECK := m1 m2 m3 m4 m5 m6a m6b r1 m7a m7b m9
-BEING_BUILT := m8
+IN_CHECK := m1 m2 m3 m4 m5 m6a m6b r1 m7a m7b m8 m9
+BEING_BUILT :=
 
 .PHONY: setup lint types check-license check-claims check \
         m1 m2 m3 m4 m5 m6a m6b m6 r1 m7a m7b m7 m8 m9 \
